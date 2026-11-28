@@ -124,3 +124,36 @@ class TestVerdicts(unittest.TestCase):
 
 if __name__ == "__main__":
     unittest.main()
+
+
+class TestImportVerdicts(unittest.TestCase):
+    def test_exported_documents_update_the_matching_rows(self):
+        import json
+
+        from tools.import_verdicts import apply_verdicts, read_export
+
+        with tempfile.TemporaryDirectory() as out, tempfile.TemporaryDirectory() as export:
+            write_sheet(os.path.join(out, "generated_only.csv"), [_row("maja"), _row("tköis")])
+            docs = {
+                "a.json": {"sheet": "generated_only", "form": "tköis", "verdict": "non-word"},
+                "b.json": {"data": {"sheet": "generated_only", "form": "gone", "verdict": "word"}},
+            }
+            for name, body in docs.items():
+                with open(os.path.join(export, name), "w", encoding="utf-8") as f:
+                    json.dump(body, f)
+            updated, unmatched = apply_verdicts(read_export(export), out)
+            rows = read_sheet(os.path.join(out, "generated_only.csv"))
+        self.assertEqual(updated, 1)
+        self.assertEqual(unmatched, [("generated_only", "gone")])
+        self.assertEqual([r["verdict"] for r in rows], ["", "non-word"])
+
+    def test_unknown_verdict_is_rejected(self):
+        import json
+
+        from tools.import_verdicts import read_export
+
+        with tempfile.TemporaryDirectory() as export:
+            with open(os.path.join(export, "a.json"), "w", encoding="utf-8") as f:
+                json.dump({"sheet": "s", "form": "f", "verdict": "maybe"}, f)
+            with self.assertRaises(ValueError):
+                read_export(export)
