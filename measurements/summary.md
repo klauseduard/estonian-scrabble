@@ -41,7 +41,7 @@ Most frequent corpus words that `hunspell_player` rejects: t√§helepanu (161), v√
 
 | sheet | rows | verdicts |
 |---|---|---|
-| `generated_only.csv` | 100 | not reviewed |
+| `generated_only.csv` | 100 | 78 reviewed, 96.2% words ¬± 4.3% |
 | `strict_only.csv` | 100 | not reviewed |
 | `clitic_forms.csv` | 100 | not reviewed |
 | `compound_random.csv` | 100 | not reviewed |
@@ -49,4 +49,4 @@ Most frequent corpus words that `hunspell_player` rejects: t√§helepanu (161), v√
 | `corpus_rejected_by_generated.csv` | 100 | not reviewed |
 | `corpus_rejected_by_hunspell_player.csv` | 100 | not reviewed |
 
-Seed 20261128. Corpus: corpus/ilu/ilu92_98.txt, corpus/aja/aja95_99.txt. Took 160 s.
+Seed 20261128. Corpus: corpus/ilu/ilu92_98.txt, corpus/aja/aja95_99.txt. Took 46 s.
