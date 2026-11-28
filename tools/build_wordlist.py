@@ -98,6 +98,11 @@ KNOWN_FORMS = (
     "nägi",
     "andmeid",
     "ilusaim",
+    "mõlemad",
+    "üksteise",
+    "iseenda",
+    "ärge",
+    "ei",
 )
 # Forms the list must not contain: the verb forms that the Hunspell clone of
 # maantee inherited from tee (tegema), and a compound no lexicon lists.
@@ -131,13 +136,10 @@ def parse_fs_lex(lines: Iterable[str]) -> List[Entry]:
     for line in lines:
         total += 1
         try:
-            entry = parse_line(line)
+            entries.extend(parse_line(line))
         except FsLexParseError as e:
             failures += 1
             logger.debug("skipped: %s", e)
-            continue
-        if entry is not None:
-            entries.append(entry)
     if total and failures / total > MAX_PARSE_FAILURE_SHARE:
         raise BuildError(
             f"{failures} of {total} fs_lex lines failed to parse; the format may have changed"

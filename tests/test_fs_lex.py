@@ -12,44 +12,44 @@ from tools.word_forms import is_playable, with_clitic
 
 class TestParseLine(unittest.TestCase):
     def test_compound_noun(self):
-        entry = parse_line(r"lisa:0094|m<aan_t<ee!\S\.26+9!%ee>e[I%")
+        (entry,) = parse_line(r"lisa:0094|m<aan_t<ee!\S\.26+9!%ee>e[I%")
         self.assertEqual(entry, Entry("maantee", "S", Kind.NOMINAL, compound=True))
 
     def test_principal_parts_after_the_lemma_are_ignored(self):
-        entry = parse_line(r"lisa:0901|j<alg_p<al]l j<alg_p<al]li j<alg_pal]li!\S\.22^E^!")
+        (entry,) = parse_line(r"lisa:0901|j<alg_p<al]l j<alg_p<al]li j<alg_pal]li!\S\.22^E^!")
         self.assertEqual(entry.lemma, "jalgpall")
 
     def test_single_token_entry(self):
-        self.assertEqual(parse_line(r"vvs:0093|t<ee!\S\.26!").lemma, "tee")
+        self.assertEqual(parse_line(r"vvs:0093|t<ee!\S\.26!")[0].lemma, "tee")
 
     def test_verb_lemma_gets_ma(self):
-        entry = parse_line(r"vvsv:0093|tegele[MA tegel[DA!\V\.31!&&!\V\.27!")
+        (entry,) = parse_line(r"vvsv:0093|tegele[MA tegel[DA!\V\.31!&&!\V\.27!")
         self.assertEqual(entry, Entry("tegelema", "V", Kind.VERB, compound=False))
 
     def test_irregular_verb_marker_is_stripped(self):
         line = r"vvsv:0093|**ole[MA <oll[A ole[B <ol[DUD ole[MATA!\V\.36! $b$<on"
-        self.assertEqual(parse_line(line).lemma, "olema")
+        self.assertEqual(parse_line(line)[0].lemma, "olema")
 
     def test_lemma_without_inflection_type_is_fixed(self):
-        entry = parse_line(r"vvsm:0093|<aastati!\D\!")
+        (entry,) = parse_line(r"vvsm:0093|<aastati!\D\!")
         self.assertEqual(entry, Entry("aastati", "D", Kind.FIXED, compound=False))
 
     def test_plural_only_noun_uses_the_plural_nominative(self):
-        entry = parse_line(r"vvs:0093|(anne) #<andme[D#!\S\.5.PL+9!")
+        (entry,) = parse_line(r"vvs:0093|(anne) #<andme[D#!\S\.5.PL+9!")
         self.assertEqual(entry.lemma, "andmed")
         self.assertEqual(entry.kind, Kind.NOMINAL)
 
     def test_proper_noun_is_excluded(self):
-        self.assertIsNone(parse_line(r"lisa:0094|<Aabel <Aabeli!\H\.2.SG+9!%i>e[I%"))
+        self.assertEqual(parse_line(r"lisa:0094|<Aabel <Aabeli!\H\.2.SG+9!%i>e[I%"), [])
 
     def test_particle_verb_is_excluded(self):
-        self.assertIsNone(parse_line(r"tesv:0902|maha=j<ahtu[MA!\V\.27!"))
+        self.assertEqual(parse_line(r"tesv:0902|maha=j<ahtu[MA!\V\.27!"), [])
 
     def test_fraction_is_excluded(self):
-        self.assertIsNone(parse_line(r"voor:0405|1/2-fin<aal 1/2-fin<aali!\S\.22^E^+7!"))
+        self.assertEqual(parse_line(r"voor:0405|1/2-fin<aal 1/2-fin<aali!\S\.22^E^+7!"), [])
 
     def test_empty_line_is_excluded(self):
-        self.assertIsNone(parse_line("\n"))
+        self.assertEqual(parse_line("\n"), [])
 
     def test_line_without_separator_raises(self):
         with self.assertRaises(FsLexParseError):
@@ -59,9 +59,39 @@ class TestParseLine(unittest.TestCase):
         with self.assertRaises(FsLexParseError):
             parse_line("lisav:0919|**<eel_k<eet[MA <eel_k<eet[A")
 
-    def test_negation_table_raises(self):
+    def test_table_without_forms_raises(self):
         with self.assertRaises(FsLexParseError):
-            parse_line(r"tes:0902|--, --, --!\P\.2!")
+            parse_line("tes:0902|--, --, --, --,")
+
+    def test_negation_table_gives_each_form(self):
+        line = "vvsv:0093|**-- -- --  $neg o$ära $neg ge$är[GE $neg gem$är[GEM $neg gu$är[GU"
+        self.assertEqual([e.lemma for e in parse_line(line)], ["ära", "ärge", "ärgem", "ärgu"])
+        self.assertTrue(all(e.kind is Kind.FIXED for e in parse_line(line)))
+
+    def test_pronoun_table_gives_each_form(self):
+        line = "lisa:0093|--, ise_enese & ise_<enda, ise_ennas[T & ise_<end,!\\P\\.0!"
+        self.assertEqual(
+            [e.lemma for e in parse_line(line)], ["iseenese", "iseenda", "iseennast", "iseend"]
+        )
+
+    def test_table_of_hyphenated_pairs_gives_nothing(self):
+        line = "tes:0902|--, --, aja_lehed-aja_kirja[D, aja_l<ehtede-aja_k<irja[DE,"
+        self.assertEqual(parse_line(line), [])
+
+    def test_genitive_only_lemma(self):
+        (entry,) = parse_line(r"lisa:0093|$sg_g$ mõlema!\P\.2+9! **$SG.N$: --")
+        self.assertEqual(entry, Entry("mõlema", "P", Kind.NOMINAL, compound=False))
+
+    def test_single_defective_form(self):
+        (entry,) = parse_line(r"vvs:0093|#kuulukse#!\V\!")
+        self.assertEqual(entry, Entry("kuulukse", "V", Kind.FIXED, compound=False))
+
+    def test_verb_tag_without_backslashes(self):
+        line = "lisav:0919|**s<un]d_l<iit[MA s<un]d_l<iit[A s<un]d_liida[B !V.34!"
+        self.assertEqual(parse_line(line)[0].lemma, "sundliitma")
+
+    def test_apostrophe_is_excluded(self):
+        self.assertEqual(parse_line(r"lisam:1019|see’p!\D\!"), [])
 
 
 class TestWordForms(unittest.TestCase):
