@@ -10,6 +10,9 @@ from tools.build_dawg import build_dawg, dawg_stale, read_generated_forms
 from wordlist import DictionaryUnavailableError, GeneratedWordList, make_wordlist
 
 FORMS = ["maantee", "maanteed", "maanteid", "kass", "kassid", "teeb", "on", "tk", "öis"]
+FORMS += ["midagi", "jaki"]
+# midagi already ends in the clitic; jaki is a genitive and takes one.
+NO_CLITIC = ["midagi"]
 
 
 class GeneratedListTestCase(unittest.TestCase):
@@ -19,6 +22,9 @@ class GeneratedListTestCase(unittest.TestCase):
         self.forms_file = os.path.join(self.dict_dir, "generated_forms.txt")
         with open(self.forms_file, "w", encoding="utf-8") as f:
             f.writelines(form + "\n" for form in sorted(FORMS))
+        self.no_clitic_file = os.path.join(self.dict_dir, "generated_no_clitic.txt")
+        with open(self.no_clitic_file, "w", encoding="utf-8") as f:
+            f.writelines(form + "\n" for form in NO_CLITIC)
         # Pin the blocklist so the test does not depend on data/.
         patcher = mock.patch("tools.build_dawg._load_blocked", return_value={"öis"})
         patcher.start()
@@ -34,6 +40,23 @@ class TestReadGeneratedForms(GeneratedListTestCase):
         self.assertIn("maanteegi", words)
         self.assertIn("kasski", words)
         self.assertIn("teebki", words)
+
+    def test_form_that_already_has_a_clitic_gets_no_second_one(self):
+        words = read_generated_forms(self.forms_file, clitics=True)
+        self.assertIn("midagi", words)
+        self.assertNotIn("midagigi", words)
+        self.assertIn("jakigi", words)
+
+    def test_doubled_clitic_stops_the_build(self):
+        with open(self.no_clitic_file, "w", encoding="utf-8"):
+            pass  # an empty list lets midagigi through
+        with self.assertRaises(ValueError):
+            read_generated_forms(self.forms_file, clitics=True)
+
+    def test_clitics_require_the_no_clitic_list(self):
+        os.remove(self.no_clitic_file)
+        with self.assertRaises(FileNotFoundError):
+            read_generated_forms(self.forms_file, clitics=True)
 
     def test_no_clitics(self):
         words = read_generated_forms(self.forms_file, clitics=False)
@@ -71,6 +94,11 @@ class TestGeneratedWordList(GeneratedListTestCase):
         with self.assertRaises(DictionaryUnavailableError) as ctx:
             GeneratedWordList(self.dict_dir)
         self.assertIn("tools.build_wordlist", str(ctx.exception))
+
+    def test_missing_no_clitic_file_raises(self):
+        os.remove(self.no_clitic_file)
+        with self.assertRaises(DictionaryUnavailableError):
+            GeneratedWordList(self.dict_dir)
 
     def test_dawg_is_built_when_missing_and_reused_after(self):
         self.assertTrue(dawg_stale(self.dict_dir, source="generated"))

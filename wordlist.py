@@ -228,15 +228,16 @@ class GeneratedWordList:
         self.logger = logging.getLogger(__name__)
         from tools.build_dawg import build_dawg, dawg_path, dawg_stale
 
-        forms_file = os.path.join(dict_dir, "generated_forms.txt")
-        if not os.path.exists(forms_file):
-            # No fallback to Hunspell: a server asked for the generated
-            # lexicon that silently validates with another one would make
-            # every measurement and every game result misleading.
-            raise DictionaryUnavailableError(
-                f"The generated word list {forms_file!r} does not exist. "
-                f"Build it with: {self.BUILD_COMMANDS}"
-            )
+        for name in ("generated_forms.txt", "generated_no_clitic.txt"):
+            path = os.path.join(dict_dir, name)
+            if not os.path.exists(path):
+                # No fallback to Hunspell: a server asked for the generated
+                # lexicon that silently validates with another one would make
+                # every measurement and every game result misleading.
+                raise DictionaryUnavailableError(
+                    f"The generated word list file {path!r} does not exist. "
+                    f"Build it with: {self.BUILD_COMMANDS}"
+                )
         if dawg_stale(dict_dir, source="generated"):
             # Pure Python, ~10 s, and the same result as a prebuilt DAWG.
             self.logger.info("Building the DAWG of the generated word list...")

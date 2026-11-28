@@ -16,8 +16,9 @@ Steps:
    words that do not inflect.
 4. Keep the playable forms (tools/word_forms.py) and check that known forms
    are present and known defects are absent.
-5. Write dict/generated_forms.txt (no clitics; tools/build_dawg.py adds them)
-   and dict/generated_forms.json with provenance and counts.
+5. Write dict/generated_forms.txt (no clitics; tools/build_dawg.py adds them),
+   dict/generated_no_clitic.txt (forms that already end in a clitic, such as
+   midagi) and dict/generated_forms.json with provenance and counts.
 
 EstNLTK is a build-time dependency only (55 packages, Python 3.12), so run:
 
@@ -55,6 +56,7 @@ FS_LEX_URL = (
 FS_LEX_FILE = os.path.join(DICT_DIR, "fs_lex")
 FORMS_FILE = os.path.join(DICT_DIR, "generated_forms.txt")
 METADATA_FILE = os.path.join(DICT_DIR, "generated_forms.json")
+NO_CLITIC_FILE = os.path.join(DICT_DIR, "generated_no_clitic.txt")
 
 # A format change upstream would show up as lines the parser rejects; above
 # this share, the list would shrink silently, so the build stops instead.
@@ -169,6 +171,23 @@ def generate_forms(entries: Iterable[Entry], synthesize) -> Dict[str, Set[str]]:
     return paradigms
 
 
+def forms_with_clitic(entries: Iterable[Entry], paradigms: Dict[str, Set[str]]) -> Set[str]:
+    """Forms that already end in the clitic -gi/-ki, so must not get a second one.
+
+    These are the forms of pronouns (midagi, kellegi) and of words that do
+    not inflect (isegi, ikkagi), whose -gi is part of the word. The string
+    alone cannot tell them apart from an ordinary genitive such as jaki or
+    koogi, which does take a clitic (jakigi), so the lexicon entry decides.
+    """
+    return {
+        form
+        for entry in entries
+        if entry.kind is Kind.FIXED or "P" in entry.pos
+        for form in paradigms[entry.lemma]
+        if form.endswith(("gi", "ki"))
+    }
+
+
 def check_known_forms(forms: Set[str]) -> None:
     """Fail when a known form is missing or a known non-form is present."""
     missing = [f for f in KNOWN_FORMS if f not in forms]
@@ -194,8 +213,12 @@ def build_wordlist() -> str:
     forms = {form for group in paradigms.values() for form in group if is_playable(form, blocked)}
     check_known_forms(forms)
 
+    no_clitic = forms_with_clitic(entries, paradigms) & forms
+
     with open(FORMS_FILE, "w", encoding="utf-8") as f:
         f.writelines(form + "\n" for form in sorted(forms))
+    with open(NO_CLITIC_FILE, "w", encoding="utf-8") as f:
+        f.writelines(form + "\n" for form in sorted(no_clitic))
 
     entries_by_kind = collections.Counter(e.kind.value for e in entries)
     uninflected = collections.Counter(
@@ -209,6 +232,7 @@ def build_wordlist() -> str:
         "lemmas": len(paradigms),
         "inflecting_entries_without_generated_forms": dict(uninflected),
         "forms": len(forms),
+        "forms_that_take_no_clitic": len(no_clitic),
         "clitics": False,
     }
     with open(METADATA_FILE, "w", encoding="utf-8") as f:

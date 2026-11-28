@@ -27,7 +27,7 @@ import logging
 import os
 import re
 import time
-from typing import Iterable, Set
+from typing import Iterable, Optional, Set
 
 from game.dawg import Dawg
 from tools.patch_dictionary import DICT_DIR, STRICT_BASE
@@ -39,6 +39,10 @@ _REPO_ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 BLOCKED_FILE = os.path.join(_REPO_ROOT, "data", "blocked_words.txt")
 DAWG_FILE = os.path.join(DICT_DIR, "dawg_strict.marshal")
 GENERATED_FORMS_FILE = os.path.join(DICT_DIR, "generated_forms.txt")
+GENERATED_NO_CLITIC_FILE = os.path.join(DICT_DIR, "generated_no_clitic.txt")
+# Forms with a doubled clitic. The AI would find them, and its moves cannot
+# be challenged, so the build stops if the no-clitic list failed to block them.
+_DOUBLE_CLITIC_FORMS = ("midagigi", "keegigi", "isegigi", "kunagigi")
 
 SOURCES = ("strict", "generated")
 _DAWG_NAMES = {"strict": "dawg_strict.marshal", "generated": "dawg_generated.marshal"}
@@ -122,25 +126,41 @@ def unmunch_strict_dictionary(dict_dir: str = DICT_DIR) -> Set[str]:
     return {w for w in words if w not in blocked and set(w) & VOWELS}
 
 
+def _read_lines(path: str) -> Set[str]:
+    with open(path, encoding="utf-8") as f:
+        return {line.strip() for line in f if line.strip()}
+
+
 def read_generated_forms(
-    path: str = GENERATED_FORMS_FILE, clitics: bool = True, blocked: Set[str] = frozenset()
+    path: str = GENERATED_FORMS_FILE,
+    clitics: bool = True,
+    blocked: Set[str] = frozenset(),
+    no_clitic_path: Optional[str] = None,
 ) -> Set[str]:
     """Read the generated list, re-apply the filters and add clitic forms.
 
     The filters run again because the blocklist may have changed since
     tools/build_wordlist.py ran; that build needs EstNLTK, this one does not.
+    With clitics, the list of forms that already end in one (midagi, isegi)
+    is required, because without it the result would hold midagigi.
     """
+    no_clitic: Set[str] = set()
+    if clitics:
+        if no_clitic_path is None:
+            no_clitic_path = os.path.join(os.path.dirname(path), "generated_no_clitic.txt")
+        no_clitic = _read_lines(no_clitic_path)
     words: Set[str] = set()
-    with open(path, encoding="utf-8") as f:
-        for line in f:
-            form = line.strip()
-            if not is_playable(form, blocked):
-                continue
-            words.add(form)
-            if clitics:
-                clitic_form = with_clitic(form)
-                if is_playable(clitic_form, blocked):
-                    words.add(clitic_form)
+    for form in _read_lines(path):
+        if not is_playable(form, blocked):
+            continue
+        words.add(form)
+        if clitics and form not in no_clitic:
+            clitic_form = with_clitic(form)
+            if is_playable(clitic_form, blocked):
+                words.add(clitic_form)
+    doubled = [f for f in _DOUBLE_CLITIC_FORMS if f in words]
+    if doubled:
+        raise ValueError(f"doubled clitic forms in the generated list: {doubled}")
     return words
 
 
@@ -195,6 +215,7 @@ def dawg_stale(dict_dir: str = DICT_DIR, source: str = "strict") -> bool:
     else:
         inputs = [
             os.path.join(dict_dir, "generated_forms.txt"),
+            os.path.join(dict_dir, "generated_no_clitic.txt"),
             os.path.join(os.path.dirname(os.path.abspath(__file__)), "word_forms.py"),
         ]
     sources = inputs + [BLOCKED_FILE, os.path.abspath(__file__)]
