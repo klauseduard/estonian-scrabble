@@ -61,7 +61,7 @@ class ScrabbleUITestCase(unittest.TestCase):
     def _make_ui(self, names=("Alice", "Bob"), valid_words=()):
         import main
 
-        with mock.patch("game.state.WordList") as mock_wordlist_cls:
+        with mock.patch("game.state.make_wordlist") as mock_wordlist_cls:
             wordlist = MockWordList()
             wordlist.words = {w.lower() for w in valid_words}
             mock_wordlist_cls.return_value = wordlist
@@ -96,7 +96,7 @@ class TestConstruction(unittest.TestCase):
     def test_constructs_from_plain_data_without_driving_any_ui(self):
         import main
 
-        with mock.patch("game.state.WordList") as mock_wordlist_cls:
+        with mock.patch("game.state.make_wordlist") as mock_wordlist_cls:
             mock_wordlist_cls.return_value = MockWordList()
             ui = main.ScrabbleUI(num_players=2, player_names=["Alice", "Bob"])
 
@@ -105,7 +105,7 @@ class TestConstruction(unittest.TestCase):
     def test_player_names_are_optional(self):
         import main
 
-        with mock.patch("game.state.WordList") as mock_wordlist_cls:
+        with mock.patch("game.state.make_wordlist") as mock_wordlist_cls:
             mock_wordlist_cls.return_value = MockWordList()
             ui = main.ScrabbleUI(num_players=3)
 
@@ -125,7 +125,7 @@ class TestSetupScreenWiring(unittest.TestCase):
         with (
             mock.patch("main.ask_player_count", return_value=3) as ask_count,
             mock.patch("main.ask_player_names", return_value=["X", "Y", "Z"]) as ask_names,
-            mock.patch("game.state.WordList") as mock_wordlist_cls,
+            mock.patch("game.state.make_wordlist") as mock_wordlist_cls,
         ):
             mock_wordlist_cls.return_value = MockWordList()
             ui = main.ScrabbleUI.from_setup_screens()
@@ -141,7 +141,7 @@ class TestSetupScreenWiring(unittest.TestCase):
         with (
             mock.patch("main.ask_player_count", return_value=2),
             mock.patch("main.ask_player_names", return_value=["A", "B"]),
-            mock.patch("game.state.WordList") as mock_wordlist_cls,
+            mock.patch("game.state.make_wordlist") as mock_wordlist_cls,
             mock.patch("main._make_presentation", wraps=main._make_presentation) as make_pres,
         ):
             mock_wordlist_cls.return_value = MockWordList()

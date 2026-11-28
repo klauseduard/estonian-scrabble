@@ -2,7 +2,7 @@ import random
 from dataclasses import dataclass
 from typing import Dict, List, Optional, Set, Tuple
 
-from wordlist import WordList
+from wordlist import make_wordlist
 
 from .constants import (
     DOUBLE_LETTER_SCORE,
@@ -47,7 +47,7 @@ class GameState:
         self.consecutive_passes = 0
         self.game_over = False
         self.first_move = True
-        self.wordlist = WordList()
+        self.wordlist = make_wordlist()
         self.word_validator = WordValidator(self.wordlist)
         self.tile_bag = self._create_tile_bag()
         self._initialize_game()

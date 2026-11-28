@@ -14,27 +14,35 @@ changes (~30 s total, done once and cached in dict/):
 Filters mirror WordList.strict.is_valid_word: playable alphabet only,
 length 2–15, no blocked words, no vowelless words.
 
-Usage: python -m tools.build_dawg
+With ``--source generated`` the DAWG is built instead from the flat list
+that tools/build_wordlist.py generates with Vabamorf, plus the -gi/-ki
+clitic form of each entry unless ``--no-clitics`` is given, and written to
+dict/dawg_generated.marshal for GeneratedWordList.
+
+Usage: python -m tools.build_dawg [--source strict|generated] [--no-clitics]
 """
 
+import argparse
 import logging
 import os
 import re
 import time
-from typing import Set
+from typing import Iterable, Set
 
 from game.dawg import Dawg
 from tools.patch_dictionary import DICT_DIR, STRICT_BASE
+from tools.word_forms import PLAYABLE, VOWELS, WORD_RE, is_playable, with_clitic
 
 logger = logging.getLogger(__name__)
 
 _REPO_ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 BLOCKED_FILE = os.path.join(_REPO_ROOT, "data", "blocked_words.txt")
 DAWG_FILE = os.path.join(DICT_DIR, "dawg_strict.marshal")
+GENERATED_FORMS_FILE = os.path.join(DICT_DIR, "generated_forms.txt")
 
-PLAYABLE = "abdefghijklmnoprstuvzõäöüšž"
-VOWELS = set("aeiouõäöü")
-_WORD_RE = re.compile(f"[{PLAYABLE}]{{2,15}}$")
+SOURCES = ("strict", "generated")
+_DAWG_NAMES = {"strict": "dawg_strict.marshal", "generated": "dawg_generated.marshal"}
+_WORD_RE = WORD_RE
 
 
 def _load_blocked() -> Set[str]:
@@ -114,18 +122,58 @@ def unmunch_strict_dictionary(dict_dir: str = DICT_DIR) -> Set[str]:
     return {w for w in words if w not in blocked and set(w) & VOWELS}
 
 
-def build_dawg(dict_dir: str = DICT_DIR) -> str:
-    """Unmunch + build + save the DAWG. Returns the output path."""
-    t0 = time.monotonic()
-    words = unmunch_strict_dictionary(dict_dir)
-    t1 = time.monotonic()
+def read_generated_forms(
+    path: str = GENERATED_FORMS_FILE, clitics: bool = True, blocked: Set[str] = frozenset()
+) -> Set[str]:
+    """Read the generated list, re-apply the filters and add clitic forms.
+
+    The filters run again because the blocklist may have changed since
+    tools/build_wordlist.py ran; that build needs EstNLTK, this one does not.
+    """
+    words: Set[str] = set()
+    with open(path, encoding="utf-8") as f:
+        for line in f:
+            form = line.strip()
+            if not is_playable(form, blocked):
+                continue
+            words.add(form)
+            if clitics:
+                clitic_form = with_clitic(form)
+                if is_playable(clitic_form, blocked):
+                    words.add(clitic_form)
+    return words
+
+
+def dawg_path(dict_dir: str = DICT_DIR, source: str = "strict") -> str:
+    """Where the DAWG for a source lives."""
+    return os.path.join(dict_dir, _DAWG_NAMES[source])
+
+
+def _save_dawg(words: Iterable[str], out: str) -> int:
     dawg = Dawg.build(iter(sorted(words)))
-    out = os.path.join(dict_dir, "dawg_strict.marshal")
     dawg.save(out)
+    return len(dawg)
+
+
+def build_dawg(dict_dir: str = DICT_DIR, source: str = "strict", clitics: bool = True) -> str:
+    """Collect the words of a source, build the DAWG and save it. Returns its path."""
+    t0 = time.monotonic()
+    if source == "strict":
+        words = unmunch_strict_dictionary(dict_dir)
+    elif source == "generated":
+        words = read_generated_forms(
+            os.path.join(dict_dir, "generated_forms.txt"), clitics, _load_blocked()
+        )
+    else:
+        raise ValueError(f"unknown DAWG source {source!r}; expected one of {SOURCES}")
+    t1 = time.monotonic()
+    out = dawg_path(dict_dir, source)
+    nodes = _save_dawg(words, out)
     logger.info(
-        "DAWG built: %d words -> %d nodes, %.1f MB, unmunch %.0fs + build %.0fs",
+        "DAWG built from %s: %d words -> %d nodes, %.1f MB, read %.0fs + build %.0fs",
+        source,
         len(words),
-        len(dawg),
+        nodes,
         os.path.getsize(out) / 1e6,
         t1 - t0,
         time.monotonic() - t1,
@@ -133,21 +181,39 @@ def build_dawg(dict_dir: str = DICT_DIR) -> str:
     return out
 
 
-def dawg_stale(dict_dir: str = DICT_DIR) -> bool:
+def dawg_stale(dict_dir: str = DICT_DIR, source: str = "strict") -> bool:
     """Whether the DAWG is missing or older than its inputs."""
-    out = os.path.join(dict_dir, "dawg_strict.marshal")
+    out = dawg_path(dict_dir, source)
     if not os.path.exists(out):
         return True
     built = os.path.getmtime(out)
-    sources = [
-        os.path.join(dict_dir, STRICT_BASE + ".dic"),
-        os.path.join(dict_dir, STRICT_BASE + ".aff"),
-        BLOCKED_FILE,
-        os.path.abspath(__file__),
-    ]
+    if source == "strict":
+        inputs = [
+            os.path.join(dict_dir, STRICT_BASE + ".dic"),
+            os.path.join(dict_dir, STRICT_BASE + ".aff"),
+        ]
+    else:
+        inputs = [
+            os.path.join(dict_dir, "generated_forms.txt"),
+            os.path.join(os.path.dirname(os.path.abspath(__file__)), "word_forms.py"),
+        ]
+    sources = inputs + [BLOCKED_FILE, os.path.abspath(__file__)]
     return any(os.path.exists(s) and os.path.getmtime(s) > built for s in sources)
+
+
+def _parse_args(argv=None) -> argparse.Namespace:
+    parser = argparse.ArgumentParser(description="Build a move-generation DAWG.")
+    parser.add_argument("--source", choices=SOURCES, default="strict")
+    parser.add_argument(
+        "--no-clitics",
+        dest="clitics",
+        action="store_false",
+        help="generated source only: leave out the -gi/-ki forms",
+    )
+    return parser.parse_args(argv)
 
 
 if __name__ == "__main__":
     logging.basicConfig(level=logging.INFO, format="%(levelname)s - %(message)s")
-    build_dawg()
+    args = _parse_args()
+    build_dawg(source=args.source, clitics=args.clitics)
