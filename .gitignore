@@ -68,3 +68,6 @@ htmlcov/
 *.swo
 # Local scratch file that has held a credential — keep it out of git
 hetx
+
+# Estonian text corpora for tools/measure_lexicons.py (no licence stated)
+corpus/
