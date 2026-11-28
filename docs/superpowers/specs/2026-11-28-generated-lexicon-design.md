@@ -1,6 +1,8 @@
 # Generated lexicon: design
 
-Status: approved in discussion on 2026-11-28, not yet implemented.
+Status: approved in discussion on 2026-11-28 and implemented the same day.
+The section "Changes during implementation" at the end lists where the
+implementation differs from this design.
 
 ## Goal
 
@@ -225,3 +227,20 @@ generation itself.
 - The EstNLTK build runs on Python 3.12 only. The project environment fails
   `uv sync` on Python 3.14 today, because pygame 2.5.2 has no wheel for it.
   That is a separate defect.
+
+## Changes during implementation
+
+- The clitic rule and the playability filter live in `tools/word_forms.py`
+  instead of `tools/fs_lex.py`. Both builders and the measurement tool import
+  them, and `tools/build_dawg.py` cannot import `tools/fs_lex.py` for them
+  without a circular import.
+- `parse_line` returns a list of entries, because some lines are tables of
+  explicit forms: the negation verb (ei, ära, ärge), the pronoun iseenese,
+  and lemmas known only from their genitive (mõlema, üksteise). With these,
+  every line of fs_lex parses.
+- The build runs as `python -m tools.build_wordlist` under
+  `uv run --with estnltk==1.7.5` instead of as a PEP 723 script, because a
+  script run by path cannot import the `tools` package.
+- The corpus tokeniser counts a capitalised word at the start of a sentence
+  only if the corpus also writes it in lowercase. Without this rule, names
+  that mostly open sentences (Jüri, Tallinnas) dominated the rejected words.
