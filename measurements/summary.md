@@ -41,12 +41,12 @@ Most frequent corpus words that `hunspell_player` rejects: tähelepanu (161), v�
 
 | sheet | rows | verdicts |
 |---|---|---|
-| `generated_only.csv` | 100 | 78 reviewed, 96.2% words ± 4.3% |
-| `strict_only.csv` | 100 | 83 reviewed, 59.0% words ± 10.6% |
+| `generated_only.csv` | 100 | 78 reviewed, 96.2% words (95%: 89.3%–98.7%) |
+| `strict_only.csv` | 100 | 83 reviewed, 59.0% words (95%: 48.3%–69.0%) |
 | `clitic_forms.csv` | 100 | not reviewed |
-| `compound_random.csv` | 100 | 99 reviewed, 0.0% words ± 0.0% |
-| `compound_real.csv` | 100 | 86 reviewed, 100.0% words ± 0.0% |
-| `corpus_rejected_by_generated.csv` | 100 | 79 reviewed, 89.9% words ± 6.7% |
-| `corpus_rejected_by_hunspell_player.csv` | 100 | 76 reviewed, 52.6% words ± 11.2% |
+| `compound_random.csv` | 100 | 99 reviewed, 0.0% words (95%: 0.0%–3.7%) |
+| `compound_real.csv` | 100 | 86 reviewed, 100.0% words (95%: 95.7%–100.0%) |
+| `corpus_rejected_by_generated.csv` | 100 | 79 reviewed, 89.9% words (95%: 81.3%–94.8%) |
+| `corpus_rejected_by_hunspell_player.csv` | 100 | 76 reviewed, 52.6% words (95%: 41.6%–63.5%) |
 
-Seed 20261128. Corpus: corpus/ilu/ilu92_98.txt, corpus/aja/aja95_99.txt. Took 50 s.
+Seed 20261128. Corpus: corpus/ilu/ilu92_98.txt, corpus/aja/aja95_99.txt. Took 45 s.

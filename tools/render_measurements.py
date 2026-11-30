@@ -26,6 +26,7 @@ SHEETS = (
     "compound_real",
     "corpus_rejected_by_generated",
     "corpus_rejected_by_hunspell_player",
+    "attested_compounds",
 )
 
 
