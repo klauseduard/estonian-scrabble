@@ -201,14 +201,29 @@ def write_sheet(path: str, rows: List[Dict[str, str]]) -> None:
         )
 
 
-def verdict_share(rows: List[Dict[str, str]]) -> Optional[Tuple[int, float, float]]:
-    """Reviewed rows, share of real words among them, and the 95% half-width."""
+def verdict_share(rows: List[Dict[str, str]]) -> Optional[Tuple[int, float, float, float]]:
+    """Reviewed rows, share of real words among them, and its 95% Wilson interval.
+
+    The Wilson interval, unlike p ± 1.96·sqrt(p(1-p)/n), stays honest at the
+    edges: 0 words in 99 rows gives 0-3.7%, not a width of zero.
+    """
     decided = [r["verdict"] for r in rows if r.get("verdict") in ("word", "non-word")]
     if not decided:
         return None
     n = len(decided)
     p = decided.count("word") / n
-    return n, p, 1.96 * math.sqrt(p * (1 - p) / n)
+    z = 1.96
+    centre = (p + z * z / (2 * n)) / (1 + z * z / n)
+    half = z * math.sqrt(p * (1 - p) / n + z * z / (4 * n * n)) / (1 + z * z / n)
+    return n, p, max(0.0, centre - half), min(1.0, centre + half)
+
+
+def describe_share(share: Optional[Tuple[int, float, float, float]]) -> str:
+    """verdict_share as summary text."""
+    if share is None:
+        return "not reviewed"
+    n, p, low, high = share
+    return f"{n} reviewed, {_pct(p)} words (95%: {_pct(low)}–{_pct(high)})"
 
 
 # -- validators --------------------------------------------------------------
@@ -453,11 +468,7 @@ def measure(corpus_folders: Sequence[str], encoding: str, out_dir: str = OUT_DIR
             (
                 f"`{name}.csv`",
                 len(rows),
-                (
-                    "not reviewed"
-                    if share is None
-                    else f"{share[0]} reviewed, {_pct(share[1])} words ± {_pct(share[2])}"
-                ),
+                describe_share(share),
             )
         )
     report.table(("sheet", "rows", "verdicts"), review_rows)

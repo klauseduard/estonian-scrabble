@@ -113,10 +113,17 @@ class TestVerdicts(unittest.TestCase):
     def test_verdict_share_ignores_unsure_and_empty(self):
         rows = [_row("a", "word"), _row("b", "word"), _row("c", "non-word"), _row("d", "unsure")]
         rows.append(_row("e"))
-        n, share, half_width = verdict_share(rows)
+        n, share, low, high = verdict_share(rows)
         self.assertEqual(n, 3)
         self.assertAlmostEqual(share, 2 / 3)
-        self.assertGreater(half_width, 0.5)
+        self.assertLess(low, share)
+        self.assertGreater(high, share)
+
+    def test_verdict_share_interval_has_width_at_zero(self):
+        rows = [_row(f"w{i}", "non-word") for i in range(99)]
+        n, share, low, high = verdict_share(rows)
+        self.assertEqual((n, share, low), (99, 0.0, 0.0))
+        self.assertAlmostEqual(high, 0.0373, places=3)
 
     def test_verdict_share_without_reviews(self):
         self.assertIsNone(verdict_share([_row("a")]))
