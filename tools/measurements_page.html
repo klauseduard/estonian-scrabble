@@ -55,7 +55,7 @@ td.num, th.num { text-align: right; }
 .bars { display: grid; gap: 10px; }
 .bar-row { display: grid; grid-template-columns: 9.5rem 1fr; gap: 12px; align-items: center; }
 .bar-label { font-family: var(--font-mono); font-size: 0.85rem; }
-.bar-track { display: grid; gap: 3px; min-width: 0; }
+.bar-track { display: grid; gap: 3px; min-width: 0; padding-right: 3.5rem; } /* room for the label after a full bar */
 .bar { height: 14px; background: var(--accent); border-radius: 2px; position: relative; }
 .bar.types { background: var(--accent-soft); outline: 1px solid var(--accent); outline-offset: -1px; }
 .bar span { position: absolute; left: calc(100% + 6px); top: -2px; font-size: 0.8rem; white-space: nowrap; font-variant-numeric: tabular-nums; }
@@ -77,7 +77,7 @@ input[type="search"] {
   background: var(--surface); color: var(--ink); width: 14rem; max-width: 100%;
 }
 .panel { background: var(--surface); border: 1px solid var(--rule); border-radius: 6px; }
-.word { display: inline-flex; gap: 2px; flex-wrap: nowrap; }
+.word { display: inline-flex; gap: 2px; flex-wrap: wrap; }
 .tile {
   font-family: var(--font-mono); font-weight: 600; font-size: 0.9rem; text-transform: uppercase;
   background: var(--tile); color: var(--tile-ink); border-radius: 3px; min-width: 1.25rem;
@@ -101,8 +101,15 @@ input[type="search"] {
 .verdict button:disabled { cursor: default; opacity: 0.75; }
 .note {
   font: inherit; font-size: 0.85rem; padding: 3px 6px; border: 1px solid var(--rule); border-radius: 4px;
-  background: transparent; color: var(--ink); width: 12rem; max-width: 40vw;
+  background: transparent; color: var(--ink); flex: 1 1 10rem; min-width: 0;
 }
+/* Each form is a block of two wrapping lines, so the verdict buttons stay in view at any width:
+   the word and its facts first, then the verdict and the note. */
+.rows { list-style: none; margin: 0; padding: 0; }
+.rows li { display: grid; gap: 8px; padding: 10px 12px; border-bottom: 1px solid var(--rule); min-width: 0; }
+.rows li:last-child { border-bottom: 0; }
+.rows .facts, .rows .act { display: flex; flex-wrap: wrap; gap: 6px 10px; align-items: center; min-width: 0; }
+.rows .meta { font-size: 0.8rem; color: var(--muted); font-variant-numeric: tabular-nums; }
 .status { font-size: 0.85rem; padding: 2px 10px; border-radius: 10px; background: var(--accent-soft); color: var(--accent); justify-self: start; }
 .status.warn { background: var(--no-soft); color: var(--no); }
 .tabs button .count { font-variant-numeric: tabular-nums; opacity: 0.8; margin-left: 6px; }
@@ -152,7 +159,7 @@ footer { color: var(--muted); font-size: 0.85rem; display: grid; gap: 6px; }
       <p id="sheet-about"></p>
       <input type="search" id="filter" placeholder="Filter forms" aria-label="Filter forms">
     </div>
-    <div class="scroll panel"><table id="sheet"></table></div>
+    <ol class="rows panel" id="sheet" aria-label="Forms to review"></ol>
     <p class="lede" id="sheet-count"></p>
     <p class="share" id="sheet-share"></p>
   </section>
@@ -214,7 +221,7 @@ function word(form) {
   return h("span", {class: "word", "aria-label": form},
     [...form].map(ch => h("span", {class: "tile"}, ch, h("sub", {text: String(POINTS[ch] ?? "")}))));
 }
-function chip(v) { return h("span", {class: "chip " + (v ? "yes" : "no"), text: v ? "yes" : "no"}); }
+function chip(name, v) { return h("span", {class: "chip " + (v ? "yes" : "no"), text: `${name}: ${v ? "yes" : "no"}`}); }
 
 let current = "generated_only";
 const VERDICT_LABELS = [["word", "word"], ["non-word", "non-word"], ["unsure", "unsure"]];
@@ -267,7 +274,7 @@ function verdictCell(row) {
 }
 function noteCell(row) {
   const e = entry(current, row);
-  const input = h("input", {class: "note", type: "text", id: "note-" + docId(current, row[0]), "aria-label": "Note for " + row[0]});
+  const input = h("input", {class: "note", type: "text", id: "note-" + docId(current, row[0]), "aria-label": "Note for " + row[0], placeholder: "note (optional)"});
   input.value = e.note;
   if (!canWrite) input.disabled = true;
   input.addEventListener("change", () => save(current, row[0], entry(current, row).verdict, input.value.trim()));
@@ -290,17 +297,13 @@ function renderSheet() {
   const shown = rows.filter(r => !q || r[0].includes(q));
   document.getElementById("sheet-about").textContent = SHEETS[current][1];
   const focusedId = document.activeElement && document.activeElement.id;
-  const table = document.getElementById("sheet");
-  table.replaceChildren(
-    h("thead", {}, h("tr", {}, ["form", "points", "in corpus", "player", "strict", "generated", "verdict", "note"].map((c, i) => h("th", {class: i === 1 || i === 2 ? "num" : "", text: c})))),
-    h("tbody", {}, shown.map(r => h("tr", {},
-      h("td", {}, word(r[0])),
-      h("td", {class: "num", text: String([...r[0]].reduce((s, ch) => s + (POINTS[ch] || 0), 0))}),
-      h("td", {class: "num", text: String(r[1])}),
-      h("td", {}, chip(r[2])), h("td", {}, chip(r[3])), h("td", {}, chip(r[4])),
-      h("td", {}, verdictCell(r)),
-      h("td", {}, noteCell(r)))))
-  );
+  const points = form => [...form].reduce((s, ch) => s + (POINTS[ch] || 0), 0);
+  document.getElementById("sheet").replaceChildren(...shown.map(r => h("li", {},
+    h("div", {class: "facts"},
+      word(r[0]),
+      h("span", {class: "meta", text: `${points(r[0])} points \u00b7 in corpus ${r[1]}`}),
+      chip("player", r[2]), chip("strict", r[3]), chip("generated", r[4])),
+    h("div", {class: "act"}, verdictCell(r), noteCell(r)))));
   if (focusedId) { const el = document.getElementById(focusedId); if (el) el.focus(); }
   const st = share(current);
   document.getElementById("sheet-count").textContent = `${shown.length} of ${rows.length} rows shown · ${st.reviewed} of ${st.total} reviewed.`;
