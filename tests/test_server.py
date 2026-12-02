@@ -25,7 +25,7 @@ class MockWordList:
 
 def _create_game(num_players: int = 2, valid_words=None) -> GameState:
     """Create a GameState with a mock wordlist and empty racks."""
-    with patch("game.state.WordList") as MockWL:
+    with patch("game.state.make_wordlist") as MockWL:
         mock_wl = MockWordList()
         if valid_words:
             mock_wl.words = {w.lower() for w in valid_words}

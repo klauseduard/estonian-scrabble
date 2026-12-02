@@ -21,7 +21,7 @@ class MockWordList:
 
 def create_game_with_mock_wordlist(valid_words=None) -> GameState:
     """Create a GameState with a mock wordlist and empty racks (no random draws)."""
-    with patch("game.state.WordList") as MockWL:
+    with patch("game.state.make_wordlist") as MockWL:
         mock_wl = MockWordList()
         if valid_words:
             mock_wl.words = {w.lower() for w in valid_words}
@@ -369,7 +369,7 @@ class TestBlankTiles(unittest.TestCase):
 
 def create_multiplayer_game(num_players, valid_words=None) -> GameState:
     """Create a GameState with a given number of players and a mock wordlist."""
-    with patch("game.state.WordList") as MockWL:
+    with patch("game.state.make_wordlist") as MockWL:
         mock_wl = MockWordList()
         if valid_words:
             mock_wl.words = {w.lower() for w in valid_words}

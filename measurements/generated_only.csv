@@ -1,0 +1,101 @@
+form,frequency,hunspell_player,hunspell_strict,generated,verdict,note
+aastanäitustegi,0,yes,no,yes,word,a bit boring gi-form though
+allaandjailgi,0,yes,no,yes,word,
+allopaatiais,0,no,no,yes,unsure,maybe it makes no sense to have this grammatical form
+ammumöödunugagi,0,yes,no,yes,word,
+boodidelgi,0,no,no,yes,non-word,I have not heard word 'BOOD'
+dekadentlust,0,yes,no,yes,word,
+erakapitale,0,yes,no,yes,word,
+erbiumide,0,no,no,yes,unsure,erbium is a word but this declination does not seem useful
+esindussaunaks,0,yes,no,yes,unsure,"esindussaun seems natural, but rarely necessary word"
+flamenkodegagi,0,no,no,yes,unsure,i am not sure flamenko needs to be declinated
+gigaseinagi,0,yes,no,yes,word,if this is the same as 'gigastenagi'
+gupidele,0,no,no,yes,word,
+harksabadega,0,yes,no,yes,word,
+hilistusiski,0,no,no,yes,unsure,
+huvipakkuvaile,0,yes,no,yes,word,
+idanaabritelt,0,yes,no,yes,word,
+ihnuskoigi,0,yes,no,yes,word,
+inimmaailmad,0,yes,no,yes,unsure,don't know if inimmailm is useful word
+iseseisvuseilt,0,yes,no,yes,unsure,not sure this form is useful
+jahilossidesse,0,yes,no,yes,word,
+joogataksitegi,0,yes,no,yes,unsure,"joogatama seems slang word, derived from 'jooga', not sure"
+jumalapärasest,0,yes,no,yes,unsure,don't know if jumalapärane is real word that is used
+jumalavallatugi,0,yes,no,yes,word,
+kaastegevaiski,0,yes,no,yes,word,
+kaseokstele,0,yes,no,yes,word,
+kasulastestki,0,yes,no,yes,word,
+kilomeetrises,0,yes,no,yes,word,
+kokkuhoituilt,0,yes,no,yes,word,
+komposiitides,0,no,no,yes,word,
+kontradmiralilt,0,no,no,yes,word,
+kontreeris,0,yes,no,yes,word,
+krässigegi,0,no,no,yes,non-word,"don't think krässima is Estonian word, slangish yes"
+kuueaastasest,1,yes,no,yes,word,
+kõrgaegadena,0,no,no,yes,word,
+kõrghetkelgi,0,no,no,yes,word,
+kõrgsohugi,0,no,no,yes,word,
+kõrvaklappide,0,yes,no,yes,word,
+külmsuitsutan,0,yes,no,yes,word,
+laiduväärsenagi,0,yes,no,yes,word,
+lipuvardaist,0,yes,no,yes,word,
+lumpeneiski,0,no,no,yes,unsure,yes if plural word lumpenid is legal
+luusuriks,0,no,no,yes,unsure,"looks like invented word 'luusur' does exist, never heard used"
+maakasutusil,0,yes,no,yes,unsure,is maakasutus a word that has natural plural form really?
+majaveinilgi,0,yes,no,yes,word,
+manageeritagugi,0,no,no,yes,word,"I hate this word, but I guess raw loan 'managerima' is used and if so, can't consider this here wrong either"
+mittepüsivalt,0,yes,no,yes,word,
+munarakuga,0,yes,no,yes,word,
+murdeeast,0,yes,no,yes,word,
+mälumängurikski,0,yes,no,yes,word,
+mõõtkavadeta,0,yes,no,yes,word,
+naljasoonetagi,0,yes,no,yes,word,
+nõuetekohaseni,0,yes,no,yes,word,
+orelifondini,0,yes,no,yes,non-word,"orelifond seems like someone would use it once they have created such funny fond, but so would 'konnafond' be a word -- invented as needed"
+pajuvenelasedki,0,yes,no,yes,word,
+parteikomiteeta,0,yes,no,yes,word,
+pedofiilikski,0,no,no,yes,word,
+platseeritama,0,yes,no,yes,unsure,
+ponsusingi,0,no,no,yes,unsure,
+põletusmärgidki,0,yes,no,yes,word,
+põlistusimegi,0,no,no,yes,word,
+pühakirjaltki,0,yes,no,yes,word,
+rehepaplustes,0,no,no,yes,unsure,unnecessary form for an invented word that is used as long as Kivirähk's book is still relevant
+reumahaigetest,0,yes,no,yes,word,
+riigikogudele,0,yes,no,yes,unsure,there is one Riigikogu IMHO
+ristivanemad,0,yes,no,yes,word,
+rusikajõul,0,yes,no,yes,unsure,naturally spelled as two words
+rändmuusikuis,0,yes,no,yes,word,
+sajakordistagem,0,yes,no,yes,word,
+sasipundardeski,0,yes,no,yes,word,
+seebikal,0,no,no,yes,word,
+sohitegemisega,0,yes,no,yes,word,
+soojuskadudeski,0,yes,no,yes,word,
+sponsitigi,0,no,no,yes,unsure,"I hate the word 'sponsima', is it now officialy allowed?"
+sõnamulinaikski,0,yes,no,yes,word,
+sõnavabadusena,0,yes,no,yes,word,
+tantedeta,0,no,no,yes,word,
+teflonilegi,0,no,no,yes,word,
+teksaspluusist,0,yes,no,yes,word,
+tillitagemgi,0,no,no,yes,word,
+toidunutsudeski,0,no,no,yes,word,
+tsiviilseaduste,0,yes,no,yes,word,
+tutsidega,0,no,no,yes,word,
+täidesaatjas,0,yes,no,yes,word,
+tärnistatamagi,0,no,no,yes,unsure,
+tõenäosuseist,0,yes,no,yes,word,
+tööandjanagi,0,yes,no,yes,word,
+töökohustustest,0,yes,no,yes,word,
+vaheltkasuski,0,yes,no,yes,word,
+vaimujõunagi,0,yes,no,yes,word,
+vastlapäevakski,0,yes,no,yes,word,
+veretustuksite,0,yes,no,yes,unsure,
+videoklipinigi,0,no,no,yes,word,
+viljarikkakski,0,yes,no,yes,unsure,"viljarikas seems useless as a ""fixed"" word but on can invent it in context"
+vormitekkestki,0,yes,no,yes,unsure,
+vuajeristlikul,0,no,no,yes,word,
+vääruskegi,0,yes,no,yes,word,
+võistlusturneel,0,yes,no,yes,word,
+õllejoojakski,0,yes,no,yes,word,
+õnnetukesetagi,0,yes,no,yes,word,
+ülemeelikutki,0,yes,no,yes,word,

@@ -1,0 +1,372 @@
+<title>Lexicon Measurements</title>
+<meta name="claude:viewport-fit-sides" content="cover">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=IBM+Plex+Mono:wght@400;600&family=IBM+Plex+Sans:wght@400;500;600&family=IBM+Plex+Sans+Condensed:wght@600&display=swap">
+<style>
+/* Layout: one reading column; figures first, then a tabbed sheet viewer whose table scrolls on its own. */
+:root {
+  --bg: #f6f7f5;
+  --surface: #ffffff;
+  --ink: #1d2422;
+  --muted: #5d6965;
+  --rule: #d9dfdc;
+  --accent: #1f6f5c;
+  --accent-soft: #dcefe8;
+  --tile: #efe6cf;
+  --tile-ink: #3a2f17;
+  --no: #b5473a;
+  --no-soft: #f6e1dd;
+  --font-body: "IBM Plex Sans", system-ui, sans-serif;
+  --font-head: "IBM Plex Sans Condensed", "IBM Plex Sans", system-ui, sans-serif;
+  --font-mono: "IBM Plex Mono", ui-monospace, monospace;
+}
+@media (prefers-color-scheme: dark) {
+  :root:not([data-theme="light"]) {
+    --bg: #141a18; --surface: #1b2321; --ink: #e3e9e6; --muted: #9aa8a3; --rule: #2e3a37;
+    --accent: #6cc3a8; --accent-soft: #1f3a33; --tile: #4a4130; --tile-ink: #f3e8cc;
+    --no: #e08374; --no-soft: #3d2420; color-scheme: dark;
+  }
+}
+:root[data-theme="dark"] {
+  --bg: #141a18; --surface: #1b2321; --ink: #e3e9e6; --muted: #9aa8a3; --rule: #2e3a37;
+  --accent: #6cc3a8; --accent-soft: #1f3a33; --tile: #4a4130; --tile-ink: #f3e8cc;
+  --no: #e08374; --no-soft: #3d2420; color-scheme: dark;
+}
+body {
+  background: var(--bg); color: var(--ink); font: 15px/1.55 var(--font-body);
+  padding-left: max(16px, env(safe-area-inset-left, 0px));
+  padding-right: max(16px, env(safe-area-inset-right, 0px));
+  padding-block: 32px 64px;
+}
+main { max-width: 960px; margin: 0 auto; display: grid; gap: 40px; }
+h1, h2 { font-family: var(--font-head); font-weight: 600; text-wrap: balance; margin: 0; }
+h1 { font-size: 2rem; line-height: 1.15; }
+h2 { font-size: 1.3rem; }
+p { margin: 0; max-width: 68ch; }
+.lede { color: var(--muted); }
+section { display: grid; gap: 14px; min-width: 0; }
+code, .mono { font-family: var(--font-mono); font-size: 0.92em; }
+.eyebrow { font-size: 0.75rem; letter-spacing: 0.08em; text-transform: uppercase; color: var(--muted); }
+.scroll { overflow-x: auto; }
+table { border-collapse: collapse; width: 100%; font-variant-numeric: tabular-nums; }
+th, td { text-align: left; padding: 7px 10px; border-bottom: 1px solid var(--rule); vertical-align: middle; }
+th { font-weight: 500; color: var(--muted); font-size: 0.85rem; }
+td.num, th.num { text-align: right; }
+.bars { display: grid; gap: 10px; }
+.bar-row { display: grid; grid-template-columns: 9.5rem 1fr; gap: 12px; align-items: center; }
+.bar-label { font-family: var(--font-mono); font-size: 0.85rem; }
+.bar-track { display: grid; gap: 3px; min-width: 0; padding-right: 3.5rem; } /* room for the label after a full bar */
+.bar { height: 14px; background: var(--accent); border-radius: 2px; position: relative; }
+.bar.types { background: var(--accent-soft); outline: 1px solid var(--accent); outline-offset: -1px; }
+.bar span { position: absolute; left: calc(100% + 6px); top: -2px; font-size: 0.8rem; white-space: nowrap; font-variant-numeric: tabular-nums; }
+.bar-axis { display: flex; justify-content: space-between; font-size: 0.75rem; color: var(--muted); margin-left: calc(9.5rem + 12px); margin-right: 3.5rem; }
+.legend { display: flex; gap: 16px; flex-wrap: wrap; font-size: 0.85rem; color: var(--muted); }
+.swatch { display: inline-block; width: 12px; height: 12px; border-radius: 2px; vertical-align: -1px; margin-right: 6px; background: var(--accent); }
+.swatch.types { background: var(--accent-soft); outline: 1px solid var(--accent); outline-offset: -1px; }
+.tabs { display: flex; flex-wrap: wrap; gap: 6px; }
+.tabs button {
+  font: inherit; font-size: 0.85rem; padding: 6px 10px; border-radius: 4px; cursor: pointer;
+  border: 1px solid var(--rule); background: var(--surface); color: var(--ink);
+}
+.tabs button[aria-selected="true"] { background: var(--accent); border-color: var(--accent); color: var(--bg); }
+.tabs button:focus-visible, input:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+.sheet-head { display: flex; flex-wrap: wrap; gap: 12px; align-items: end; justify-content: space-between; }
+.sheet-head p { min-width: 0; flex: 1 1 28rem; }
+input[type="search"] {
+  font: inherit; padding: 6px 10px; border: 1px solid var(--rule); border-radius: 4px;
+  background: var(--surface); color: var(--ink); width: 14rem; max-width: 100%;
+}
+.panel { background: var(--surface); border: 1px solid var(--rule); border-radius: 6px; }
+.word { display: inline-flex; gap: 2px; flex-wrap: wrap; }
+.tile {
+  font-family: var(--font-mono); font-weight: 600; font-size: 0.9rem; text-transform: uppercase;
+  background: var(--tile); color: var(--tile-ink); border-radius: 3px; min-width: 1.25rem;
+  padding: 1px 2px 0; text-align: center; position: relative; line-height: 1.35;
+}
+.tile sub { font-size: 0.55rem; font-weight: 400; position: relative; bottom: -0.1em; margin-left: 1px; }
+.chip { display: inline-block; font-size: 0.75rem; padding: 1px 7px; border-radius: 10px; }
+.chip.yes { background: var(--accent-soft); color: var(--accent); }
+.chip.no { background: var(--no-soft); color: var(--no); }
+.empty { color: var(--muted); font-style: italic; }
+.verdict { display: inline-flex; gap: 4px; flex-wrap: nowrap; }
+.verdict button {
+  font: inherit; font-size: 0.78rem; padding: 3px 8px; border-radius: 4px; cursor: pointer;
+  border: 1px solid var(--rule); background: transparent; color: var(--muted); white-space: nowrap;
+}
+.verdict button:hover:not(:disabled) { border-color: var(--accent); color: var(--ink); }
+.verdict button:focus-visible, .note:focus-visible { outline: 2px solid var(--accent); outline-offset: 1px; }
+.verdict button[aria-pressed="true"][data-v="word"] { background: var(--accent); border-color: var(--accent); color: var(--bg); }
+.verdict button[aria-pressed="true"][data-v="non-word"] { background: var(--no); border-color: var(--no); color: var(--bg); }
+.verdict button[aria-pressed="true"][data-v="unsure"] { background: var(--tile); border-color: var(--tile-ink); color: var(--tile-ink); }
+.verdict button:disabled { cursor: default; opacity: 0.75; }
+.note {
+  font: inherit; font-size: 0.85rem; padding: 3px 6px; border: 1px solid var(--rule); border-radius: 4px;
+  background: transparent; color: var(--ink); flex: 1 1 10rem; min-width: 0;
+}
+/* Each form is a block of two wrapping lines, so the verdict buttons stay in view at any width:
+   the word and its facts first, then the verdict and the note. */
+.rows { list-style: none; margin: 0; padding: 0; }
+.rows li { display: grid; gap: 8px; padding: 10px 12px; border-bottom: 1px solid var(--rule); min-width: 0; }
+.rows li:last-child { border-bottom: 0; }
+.rows .facts, .rows .act { display: flex; flex-wrap: wrap; gap: 6px 10px; align-items: center; min-width: 0; }
+.rows .meta { font-size: 0.8rem; color: var(--muted); font-variant-numeric: tabular-nums; }
+.status { font-size: 0.85rem; padding: 2px 10px; border-radius: 10px; background: var(--accent-soft); color: var(--accent); justify-self: start; }
+.status.warn { background: var(--no-soft); color: var(--no); }
+.tabs button .count { font-variant-numeric: tabular-nums; opacity: 0.8; margin-left: 6px; }
+.share { font-variant-numeric: tabular-nums; }
+footer { color: var(--muted); font-size: 0.85rem; display: grid; gap: 6px; }
+@media (max-width: 560px) {
+  .bar-row { grid-template-columns: 1fr; gap: 4px; }
+  .bar-axis { margin-left: 0; }
+}
+</style>
+
+<main>
+  <header style="display:grid;gap:10px">
+    <div class="eyebrow">Estonian Scrabble · generated lexicon vs Hunspell</div>
+    <h1>Lexicon Measurements</h1>
+    <p class="lede">Three validators decide what counts as a word: the player Hunspell dictionary with compounding, the strict dictionary that the AI plays from, and the list that Vabamorf generates from its lexicon. This page shows the numbers from <code>tools/measure_lexicons.py</code> and the seven review sheets it drew. Mark each form in the sheets below; your verdicts save with this page, and Claude copies them into <code>measurements/*.csv</code>.</p>
+  </header>
+
+  <section>
+    <h2>Corpus coverage</h2>
+    <p id="corpus-note"></p>
+    <div class="legend"><span><i class="swatch"></i>word tokens accepted</span><span><i class="swatch types"></i>word types accepted</span></div>
+    <div class="bars" id="bars"></div>
+    <div class="bar-axis" aria-hidden="true"><span>0%</span><span>25%</span><span>50%</span><span>75%</span><span>100%</span></div>
+    <p class="lede" id="frequent"></p>
+  </section>
+
+  <section>
+    <h2>Compounds</h2>
+    <p>Hunspell with compounding glues any two flagged entries together. The generated list accepts a compound only when the lexicon lists it.</p>
+    <div class="scroll panel"><table id="probe"></table></div>
+  </section>
+
+  <section>
+    <h2>Set comparison</h2>
+    <p id="sets-note"></p>
+    <div class="scroll panel"><table id="sets"></table></div>
+    <p class="lede" id="player-check"></p>
+  </section>
+
+  <section>
+    <h2>Review sheets</h2>
+    <p>For each form, choose <b>word</b> if it is a real Estonian word form that belongs on a Scrabble board, <b>non-word</b> if it is not, and <b>unsure</b> otherwise. Choosing the same button again clears it. A note is optional and saves when you leave the field.</p>
+    <span class="status" id="status" role="status">Connecting to the saved verdicts…</span>
+    <div class="tabs" role="tablist" id="tabs"></div>
+    <div class="sheet-head">
+      <p id="sheet-about"></p>
+      <input type="search" id="filter" placeholder="Filter forms" aria-label="Filter forms">
+    </div>
+    <ol class="rows panel" id="sheet" aria-label="Forms to review"></ol>
+    <p class="lede" id="sheet-count"></p>
+    <p class="share" id="sheet-share"></p>
+  </section>
+
+  <footer>
+    <span id="footer"></span>
+    <span>Tile values are those of Estonian Scrabble; a tile row shows what the word would cost to play.</span>
+  </footer>
+</main>
+
+<script>
+const DATA = /*DATA*/null;
+const POINTS = {a:1,e:1,i:1,o:1,u:1,s:1,t:1,k:1,l:1,d:2,m:2,n:2,r:2,g:3,v:3,b:4,h:4,j:4,p:4,"õ":4,"ä":5,"ü":5,"ö":6,f:8,"š":10,z:10,"ž":10};
+const SHEETS = {
+  generated_only: ["Only in the generated list", "Forms that Vabamorf generates but the strict Hunspell list lacks. Judge: is each a real Estonian word form?"],
+  strict_only: ["Only in strict Hunspell", "Forms that the AI can play today but the generated list lacks, mostly Hunspell derivations (-kene, -vus, -ja). Judge: is each a real word form?"],
+  clitic_forms: ["Clitic forms", "Forms with -gi or -ki that the generated list adds to every base form. Judge: is each acceptable on a Scrabble board?"],
+  compound_random: ["Invented compounds", "Two random simple nouns joined together. Judge: is any of these an established word?"],
+  compound_real: ["Listed compounds", "Compound lemmas from fs_lex. Judge: is each a real word?"],
+  corpus_rejected_by_generated: ["Corpus words the generated list rejects", "Words from the Tartu corpus that the generated list rejects. Judge: is each a real, playable word form?"],
+  corpus_rejected_by_hunspell_player: ["Corpus words player Hunspell rejects", "Words from the Tartu corpus that the player dictionary rejects. Judge: is each a real, playable word form?"],
+  attested_compounds: ["Compounds attested in Wikipedia", "Compound lemmas that fs_lex lacks but at least 3 Estonian Wikipedia articles use; \"in corpus\" is the number of articles. The list would add each one with its whole paradigm. Judge: is each an established word you would accept on the board?"],
+};
+
+function h(tag, attrs, ...kids) {
+  const el = document.createElement(tag);
+  for (const [k, v] of Object.entries(attrs || {})) {
+    if (k === "class") el.className = v; else if (k === "text") el.textContent = v; else el.setAttribute(k, v);
+  }
+  for (const kid of kids.flat()) if (kid != null) el.append(kid);
+  return el;
+}
+function rich(text) {
+  // Backtick spans become code; everything else stays text.
+  return text.split(/(`[^`]+`)/).map(p => p.startsWith("`") ? h("code", {text: p.slice(1, -1)}) : p);
+}
+function pct(s) { return parseFloat(s); }
+
+function renderBars() {
+  const wrap = document.getElementById("bars");
+  for (const [name, types, tokens] of DATA.corpus.rows) {
+    const track = h("div", {class: "bar-track"},
+      h("div", {class: "bar", style: `width:${pct(tokens)}%`}, h("span", {text: tokens})),
+      h("div", {class: "bar types", style: `width:${pct(types)}%`}, h("span", {text: types})));
+    wrap.append(h("div", {class: "bar-row"}, h("div", {class: "bar-label", text: name}), track));
+  }
+  document.getElementById("corpus-note").append(...rich(DATA.corpusNote));
+  const f = DATA.frequent;
+  document.getElementById("frequent").append(...rich(f.generated), " ", ...rich(f.hunspell_player));
+}
+
+function renderTable(id, t, numericFrom) {
+  const table = document.getElementById(id);
+  table.append(h("thead", {}, h("tr", {}, t.head.map((c, i) => h("th", {class: i >= numericFrom ? "num" : "", text: c})))));
+  table.append(h("tbody", {}, t.rows.map(r => h("tr", {}, r.map((c, i) => h("td", {class: i >= numericFrom ? "num" : ""}, ...rich(c)))))));
+}
+
+function word(form) {
+  return h("span", {class: "word", "aria-label": form},
+    [...form].map(ch => h("span", {class: "tile"}, ch, h("sub", {text: String(POINTS[ch] ?? "")}))));
+}
+function chip(name, v) { return h("span", {class: "chip " + (v ? "yes" : "no"), text: `${name}: ${v ? "yes" : "no"}`}); }
+
+let current = "generated_only";
+const VERDICT_LABELS = [["word", "word"], ["non-word", "non-word"], ["unsure", "unsure"]];
+// Saved verdicts by document id; a saved entry overrides the CSV value.
+const saved = new Map();
+let db = null, canWrite = false, connected = false, renderPending = false;
+const writes = new Map();  // document id -> promise of the last write, so writes to one doc never overlap
+
+function docId(sheet, form) {
+  return sheet + "~" + encodeURIComponent(form).replace(/%/g, "+");
+}
+function entry(sheet, row) {
+  const s = saved.get(docId(sheet, row[0]));
+  return s ? {verdict: s.verdict || "", note: s.note || ""} : {verdict: row[5] || "", note: row[6] || ""};
+}
+function setStatus(text, warn) {
+  const el = document.getElementById("status");
+  el.textContent = text;
+  el.classList.toggle("warn", Boolean(warn));
+}
+
+function save(sheet, form, verdict, note) {
+  const id = docId(sheet, form);
+  saved.set(id, {sheet, form, verdict, note});
+  renderSheet();
+  if (!db || !canWrite) return;
+  const body = {sheet, form, verdict, note, updated: new Date().toISOString()};
+  setStatus("Saving…");
+  const prev = writes.get(id) || Promise.resolve();
+  const next = prev.catch(() => {}).then(() => db.collection("verdicts").doc(id).set(body));
+  writes.set(id, next);
+  next.then(() => { if (writes.get(id) === next) setStatus("Saved"); })
+    .catch(e => {
+      if (e && e.code === "invalid_argument") { canWrite = false; setStatus("You can view verdicts here but not change them.", true); renderSheet(); }
+      else if (e && e.code === "quota_exceeded") setStatus("The page's storage is full; verdicts are not saving.", true);
+      else setStatus("That verdict did not save. Choose it again to retry.", true);
+    });
+}
+
+function verdictCell(row) {
+  const e = entry(current, row);
+  const group = h("span", {class: "verdict", role: "group", "aria-label": "Verdict for " + row[0]});
+  for (const [v, label] of VERDICT_LABELS) {
+    const b = h("button", {type: "button", "data-v": v, "aria-pressed": String(e.verdict === v), text: label});
+    if (!canWrite) b.disabled = true;
+    b.addEventListener("click", () => save(current, row[0], e.verdict === v ? "" : v, entry(current, row).note));
+    group.append(b);
+  }
+  return group;
+}
+function noteCell(row) {
+  const e = entry(current, row);
+  const input = h("input", {class: "note", type: "text", id: "note-" + docId(current, row[0]), "aria-label": "Note for " + row[0], placeholder: "note (optional)"});
+  input.value = e.note;
+  if (!canWrite) input.disabled = true;
+  input.addEventListener("change", () => save(current, row[0], entry(current, row).verdict, input.value.trim()));
+  // A snapshot that arrived while this field had focus re-renders now, so typing is never overwritten.
+  input.addEventListener("blur", () => { if (renderPending) { renderPending = false; setTimeout(renderSheet, 0); } });
+  return input;
+}
+
+function share(sheet) {
+  const rows = DATA.sheets[sheet] || [];
+  const verdicts = rows.map(r => entry(sheet, r).verdict);
+  const decided = verdicts.filter(v => v === "word" || v === "non-word");
+  return {reviewed: verdicts.filter(Boolean).length, total: rows.length, decided: decided.length,
+          words: decided.filter(v => v === "word").length};
+}
+
+function renderSheet() {
+  const rows = DATA.sheets[current] || [];
+  const q = document.getElementById("filter").value.trim().toLowerCase();
+  const shown = rows.filter(r => !q || r[0].includes(q));
+  document.getElementById("sheet-about").textContent = SHEETS[current][1];
+  const focusedId = document.activeElement && document.activeElement.id;
+  const points = form => [...form].reduce((s, ch) => s + (POINTS[ch] || 0), 0);
+  document.getElementById("sheet").replaceChildren(...shown.map(r => h("li", {},
+    h("div", {class: "facts"},
+      word(r[0]),
+      h("span", {class: "meta", text: `${points(r[0])} points \u00b7 in corpus ${r[1]}`}),
+      chip("player", r[2]), chip("strict", r[3]), chip("generated", r[4])),
+    h("div", {class: "act"}, verdictCell(r), noteCell(r)))));
+  if (focusedId) { const el = document.getElementById(focusedId); if (el) el.focus(); }
+  const st = share(current);
+  document.getElementById("sheet-count").textContent = `${shown.length} of ${rows.length} rows shown · ${st.reviewed} of ${st.total} reviewed.`;
+  const shareEl = document.getElementById("sheet-share");
+  if (st.decided) {
+    // Wilson interval: honest at 0% and 100%, where p ± 1.96·sqrt(p(1-p)/n) collapses to zero width.
+    const n = st.decided, p = st.words / n, z = 1.96;
+    const centre = (p + z * z / (2 * n)) / (1 + z * z / n);
+    const half = z * Math.sqrt(p * (1 - p) / n + z * z / (4 * n * n)) / (1 + z * z / n);
+    const lo = Math.max(0, centre - half), hi = Math.min(1, centre + half);
+    shareEl.textContent = `Real words among the ${n} decided rows: ${(100 * p).toFixed(0)}% (95% confidence: ${(100 * lo).toFixed(1)}–${(100 * hi).toFixed(1)}%).`;
+  } else {
+    shareEl.textContent = "No row in this sheet has a word or non-word verdict yet.";
+  }
+  for (const b of document.querySelectorAll(".tabs button")) {
+    b.setAttribute("aria-selected", String(b.dataset.sheet === current));
+    const c = share(b.dataset.sheet);
+    b.querySelector(".count").textContent = `${c.reviewed}/${c.total}`;
+  }
+}
+
+function renderTabs() {
+  const tabs = document.getElementById("tabs");
+  for (const [key, [label]] of Object.entries(SHEETS)) {
+    const b = h("button", {role: "tab", "data-sheet": key}, label, h("span", {class: "count"}));
+    b.addEventListener("click", () => { current = key; try { localStorage.setItem("sheet", key); } catch (e) {} renderSheet(); });
+    tabs.append(b);
+  }
+  try { const s = localStorage.getItem("sheet"); if (s && SHEETS[s]) current = s; } catch (e) {}
+  document.getElementById("filter").addEventListener("input", renderSheet);
+}
+
+async function connect() {
+  db = window.claude ? await window.claude.use("db") : null;
+  if (!db) { setStatus("Verdicts cannot be saved in this view. Open the page on claude.ai while signed in.", true); return; }
+  const user = await window.claude.use("user");
+  const may = user ? await user.can("data.write") : null;
+  canWrite = may !== false;  // null means not told: keep the controls and let a refused write decide
+  const timer = setTimeout(() => { if (!connected) setStatus("The saved verdicts can't be reached yet; changes may not save.", true); }, 10000);
+  db.collection("verdicts").onSnapshot(snap => {
+    for (const d of snap.docs) saved.set(d.id, d.data());
+    for (const ch of snap.docChanges()) if (ch.type === "removed") saved.delete(ch.doc.id);
+    const typing = document.activeElement && document.activeElement.classList.contains("note");
+    if (typing) renderPending = true;
+    if (!snap.metadata.fromCache && !connected) {
+      connected = true; clearTimeout(timer);
+      setStatus(canWrite ? `Connected · ${saved.size} verdicts saved on this page` : "You can view verdicts here but not change them.", !canWrite);
+    }
+    if (!typing) renderSheet();
+  }, err => {
+    clearTimeout(timer);
+    setStatus(err.code === "revoked" ? "Saving is no longer available on this page." : "The saved verdicts could not be loaded.", true);
+  });
+  renderSheet();
+}
+
+renderBars();
+renderTable("probe", DATA.probe, 1);
+renderTable("sets", DATA.sets, 1);
+document.getElementById("sets-note").append(...rich(DATA.strictTotal + " The generated list includes clitic forms; generated_base is the same list without them."));
+document.getElementById("player-check").append(...rich(DATA.playerCheck));
+document.getElementById("footer").append(...rich(DATA.footer));
+renderTabs();
+renderSheet();
+connect();
+</script>

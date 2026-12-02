@@ -205,3 +205,84 @@ class StrictWordList:
     def is_valid_word(self, word: str) -> bool:
         """Check a word against the strict (no-compound) dictionary."""
         return _is_valid(self._dict, self._blocked, word)
+
+
+class GeneratedWordList:
+    """Word validator over the list that Vabamorf generates from its lexicon.
+
+    The alternative to the Hunspell pair above, selected with
+    SCRABBLE_LEXICON=generated. A word is valid when it is in the list —
+    every form of every lemma in fs_lex (tools/build_wordlist.py), with the
+    clitic forms that tools/build_dawg.py adds. The list accepts a compound
+    only when the lexicon lists it, so humans and the AI can share it:
+    ``strict`` is the object itself.
+    """
+
+    BUILD_COMMANDS = (
+        "uv run --python 3.12 --isolated --no-dev --with estnltk==1.7.5 "
+        "python -m tools.build_wordlist && "
+        "uv run --python 3.12 --isolated python -m tools.build_dawg --source generated"
+    )
+
+    def __init__(self, dict_dir: str = _DICT_DIR):
+        self.logger = logging.getLogger(__name__)
+        from tools.build_dawg import build_dawg, dawg_path, dawg_stale
+
+        for name in ("generated_forms.txt", "generated_no_clitic.txt"):
+            path = os.path.join(dict_dir, name)
+            if not os.path.exists(path):
+                # No fallback to Hunspell: a server asked for the generated
+                # lexicon that silently validates with another one would make
+                # every measurement and every game result misleading.
+                raise DictionaryUnavailableError(
+                    f"The generated word list file {path!r} does not exist. "
+                    f"Build it with: {self.BUILD_COMMANDS}"
+                )
+        if dawg_stale(dict_dir, source="generated"):
+            # Pure Python, ~10 s, and the same result as a prebuilt DAWG.
+            self.logger.info("Building the DAWG of the generated word list...")
+            build_dawg(dict_dir, source="generated")
+        path = dawg_path(dict_dir, source="generated")
+        try:
+            from game.dawg import Dawg
+
+            self._dawg = Dawg.load(path)
+        except Exception as e:
+            raise DictionaryUnavailableError(
+                f"Could not load the generated word list DAWG from {path!r}: {e}"
+            ) from e
+        self.logger.info(f"Loaded generated word list ({len(self._dawg)} DAWG nodes)")
+
+    def is_valid_word(self, word: str) -> bool:
+        """Check whether a word is in the generated list."""
+        return self._dawg.is_word(word.lower())
+
+    @property
+    def strict(self) -> "GeneratedWordList":
+        """The AI validates against the same list as the humans."""
+        return self
+
+    @property
+    def dawg(self):
+        """The DAWG of the list, for AI move generation."""
+        return self._dawg
+
+
+LEXICON_ENV = "SCRABBLE_LEXICON"
+_LEXICONS = {"hunspell": WordList, "generated": GeneratedWordList}
+
+
+def make_wordlist():
+    """Construct the word list that SCRABBLE_LEXICON selects (default: hunspell).
+
+    An unknown value raises instead of falling back to the default, so a typo
+    in a deployment cannot run a different lexicon than the one intended.
+    """
+    name = os.environ.get(LEXICON_ENV, "hunspell").strip().lower() or "hunspell"
+    try:
+        cls = _LEXICONS[name]
+    except KeyError:
+        raise ValueError(
+            f"{LEXICON_ENV}={name!r} is not a lexicon; expected one of {sorted(_LEXICONS)}"
+        ) from None
+    return cls()
