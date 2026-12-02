@@ -40,6 +40,10 @@ BLOCKED_FILE = os.path.join(_REPO_ROOT, "data", "blocked_words.txt")
 DAWG_FILE = os.path.join(DICT_DIR, "dawg_strict.marshal")
 GENERATED_FORMS_FILE = os.path.join(DICT_DIR, "generated_forms.txt")
 GENERATED_NO_CLITIC_FILE = os.path.join(DICT_DIR, "generated_no_clitic.txt")
+# The compounds that Estonian Wikipedia attests but fs_lex lacks, written by
+# tools/attested_compounds.py. Optional, like the blocklist: without it the
+# generated list holds the fs_lex forms alone.
+ATTESTED_FORMS_FILE = os.path.join(DICT_DIR, "attested_forms.txt")
 # Forms with a doubled clitic. The AI would find them, and its moves cannot
 # be challenged, so the build stops if the no-clitic list failed to block them.
 _DOUBLE_CLITIC_FORMS = ("midagigi", "keegigi", "isegigi", "kunagigi")
@@ -181,9 +185,16 @@ def build_dawg(dict_dir: str = DICT_DIR, source: str = "strict", clitics: bool =
     if source == "strict":
         words = unmunch_strict_dictionary(dict_dir)
     elif source == "generated":
-        words = read_generated_forms(
-            os.path.join(dict_dir, "generated_forms.txt"), clitics, _load_blocked()
-        )
+        blocked = _load_blocked()
+        forms = os.path.join(dict_dir, "generated_forms.txt")
+        words = read_generated_forms(forms, clitics, blocked)
+        attested = os.path.join(dict_dir, "attested_forms.txt")
+        if os.path.exists(attested):
+            before = len(words)
+            words |= read_generated_forms(attested, clitics, blocked)
+            logger.info("Attested compounds add %d words", len(words) - before)
+        else:
+            logger.info("No %s: the list holds the fs_lex forms only", attested)
     else:
         raise ValueError(f"unknown DAWG source {source!r}; expected one of {SOURCES}")
     t1 = time.monotonic()
@@ -216,6 +227,7 @@ def dawg_stale(dict_dir: str = DICT_DIR, source: str = "strict") -> bool:
         inputs = [
             os.path.join(dict_dir, "generated_forms.txt"),
             os.path.join(dict_dir, "generated_no_clitic.txt"),
+            os.path.join(dict_dir, "attested_forms.txt"),
             os.path.join(os.path.dirname(os.path.abspath(__file__)), "word_forms.py"),
         ]
     sources = inputs + [BLOCKED_FILE, os.path.abspath(__file__)]

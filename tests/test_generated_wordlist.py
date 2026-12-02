@@ -116,6 +116,39 @@ class TestGeneratedWordList(GeneratedListTestCase):
             GeneratedWordList(self.dict_dir)
 
 
+class TestAttestedForms(GeneratedListTestCase):
+    def _write_attested(self, forms):
+        path = os.path.join(self.dict_dir, "attested_forms.txt")
+        with open(path, "w", encoding="utf-8") as f:
+            f.writelines(form + "\n" for form in forms)
+        return path
+
+    def test_attested_forms_join_the_list_with_their_clitics(self):
+        self._write_attested(["autokaupmees", "autokaupmehed"])
+        wl = GeneratedWordList(self.dict_dir)
+        self.assertTrue(wl.is_valid_word("autokaupmees"))
+        self.assertTrue(wl.is_valid_word("autokaupmehedki"))
+        self.assertTrue(wl.is_valid_word("maantee"))
+
+    def test_attested_forms_pass_the_same_filters(self):
+        self._write_attested(["öis", "midagi"])
+        wl = GeneratedWordList(self.dict_dir)
+        self.assertFalse(wl.is_valid_word("öis"))
+        self.assertFalse(wl.is_valid_word("midagigi"))
+
+    def test_list_without_attested_file_holds_the_generated_forms(self):
+        wl = GeneratedWordList(self.dict_dir)
+        self.assertTrue(wl.is_valid_word("maantee"))
+        self.assertFalse(wl.is_valid_word("autokaupmees"))
+
+    def test_new_attested_file_makes_the_dawg_stale(self):
+        path = build_dawg(self.dict_dir, source="generated")
+        built = os.path.getmtime(path)
+        attested = self._write_attested(["autokaupmees"])
+        os.utime(attested, (built + 10, built + 10))
+        self.assertTrue(dawg_stale(self.dict_dir, source="generated"))
+
+
 class TestMakeWordlist(unittest.TestCase):
     def setUp(self):
         self.hunspell = mock.Mock(name="WordList")

@@ -6,8 +6,8 @@ Morphology cannot add them safely: Vabamorf's analyser splits an invented
 eendteder as readily as a real raudtee. What separates the two is use, so this
 tool admits a compound only when a corpus attests it.
 
-Three stages, each cached in corpus/etwiki/ so that the later ones can be
-rerun alone:
+Four stages. The first two cache their results in corpus/etwiki/, so the
+later ones can be rerun alone:
 
 1. ``count``: stream the Estonian Wikipedia dump and count, for each
    lowercase word, the articles that use it (tools/measure_lexicons.py's
@@ -19,12 +19,16 @@ rerun alone:
    on the Tartu corpus and against the review verdicts that the sheets in
    measurements/ already hold. Writes measurements/attested.md and a review
    sheet of attested lemmas.
+4. ``export``: write the forms of the compounds attested in at least 3
+   articles to dict/attested_forms.txt, which tools/build_dawg.py adds to
+   the generated list.
 
     uv run --python 3.12 --isolated python -m tools.attested_compounds count DUMP
     uv run --python 3.12 --isolated --no-dev --with estnltk==1.7.5 \\
         python -m tools.attested_compounds analyse
     uv run --python 3.12 --isolated python -m tools.attested_compounds measure \\
         --corpus corpus/ilu --corpus corpus/aja
+    uv run --python 3.12 --isolated python -m tools.attested_compounds export
 """
 
 import argparse
@@ -41,6 +45,7 @@ from dataclasses import dataclass
 from typing import Dict, Iterable, Iterator, List, Optional, Sequence, Set, Tuple
 
 from tools.build_dawg import (
+    ATTESTED_FORMS_FILE,
     GENERATED_FORMS_FILE,
     GENERATED_NO_CLITIC_FILE,
     _load_blocked,
@@ -70,6 +75,11 @@ TYPES_FILE = os.path.join(WORK_DIR, "types.tsv")
 LEMMAS_FILE = os.path.join(WORK_DIR, "lemmas.tsv")
 THRESHOLDS = (2, 3, 5)
 SHEET_THRESHOLD = 3
+# What the served list admits: the threshold and kind that the review of
+# measurements/attested_compounds.csv measured (98.9% words). Derivations
+# were never reviewed, so they stay out.
+EXPORT_THRESHOLD = SHEET_THRESHOLD
+EXPORT_KINDS = frozenset({"compound"})
 SHEET_SIZE = 100
 # Article-count bands for the precision split in the report.
 ARTICLE_BANDS = ((3, 4), (5, 9), (10, 10**9))
@@ -453,6 +463,35 @@ def measure(corpus_folders: Sequence[str], encoding: str, out_dir: str = OUT_DIR
     return path
 
 
+# -- stage 4: export -----------------------------------------------------------
+
+
+def export(out_path: str = ATTESTED_FORMS_FILE) -> str:
+    """Write the forms of the admitted lemmas for tools/build_dawg.py, with provenance.
+
+    The forms go without clitics, as in generated_forms.txt: the DAWG build
+    adds -gi/-ki to both files under the same rules.
+    """
+    lemmas, meta = read_lemmas()
+    chosen = admitted(lemmas, EXPORT_THRESHOLD, set(EXPORT_KINDS))
+    forms = sorted({form for e in chosen for form in e.forms})
+    with open(out_path, "w", encoding="utf-8") as f:
+        f.writelines(form + "\n" for form in forms)
+    metadata = {
+        "source": meta["source"],
+        "threshold_articles": EXPORT_THRESHOLD,
+        "kinds": sorted(EXPORT_KINDS),
+        "lemmas": len(chosen),
+        "forms": len(forms),
+        "clitics": False,
+    }
+    with open(os.path.splitext(out_path)[0] + ".json", "w", encoding="utf-8") as f:
+        json.dump(metadata, f, indent=2, ensure_ascii=False)
+        f.write("\n")
+    logger.info("Wrote %d forms of %d lemmas to %s", len(forms), len(chosen), out_path)
+    return out_path
+
+
 def main(argv=None) -> None:
     logging.basicConfig(level=logging.INFO, format="%(levelname)s - %(message)s")
     parser = argparse.ArgumentParser(description=__doc__.split("\n\n")[0])
@@ -463,13 +502,16 @@ def main(argv=None) -> None:
     p_measure = sub.add_parser("measure", help="measure the attested lemmas")
     p_measure.add_argument("--corpus", action="append", required=True)
     p_measure.add_argument("--encoding", default="utf-8")
+    sub.add_parser("export", help="write the admitted forms to dict/ for the DAWG build")
     args = parser.parse_args(argv)
     if args.stage == "count":
         print(count_types(args.dump))
     elif args.stage == "analyse":
         print(analyse())
-    else:
+    elif args.stage == "measure":
         print(measure(args.corpus, args.encoding))
+    else:
+        print(export())
 
 
 if __name__ == "__main__":

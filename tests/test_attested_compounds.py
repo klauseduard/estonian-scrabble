@@ -1,12 +1,17 @@
 """Tests for the corpus-attested compounds: markup, word extraction, lemma choice."""
 
+import json
+import os
+import tempfile
 import unittest
+from unittest import mock
 
 from tools.attested_compounds import (
     Lemma,
     admitted,
     choose_lemma,
     document_words,
+    export,
     forms_with_clitics,
     strip_markup,
 )
@@ -93,6 +98,28 @@ class TestAdmitted(unittest.TestCase):
         self.assertIn("majagi", forms)
         self.assertIn("raudteejaamades", forms)
         self.assertNotIn("raudteejaamadeski", forms)  # 17 letters
+
+
+class TestExport(unittest.TestCase):
+    def test_writes_attested_compounds_only_with_provenance(self):
+        lemmas = [
+            Lemma("autokaupmees", "compound", "S", {"autokaupmees": 3}, {"autokaupmees"}),
+            Lemma("eendteder", "compound", "S", {"eendteder": 2}, {"eendteder"}),
+            Lemma("patuke", "derivation", "S", {"patukesed": 9}, {"patukesed"}),
+        ]
+        meta = {"source": "etwiki-test\t3 articles"}
+        with tempfile.TemporaryDirectory() as tmp:
+            out = os.path.join(tmp, "attested_forms.txt")
+            with mock.patch("tools.attested_compounds.read_lemmas", return_value=(lemmas, meta)):
+                export(out)
+            with open(out, encoding="utf-8") as f:
+                self.assertEqual(f.read().split(), ["autokaupmees"])
+            with open(os.path.join(tmp, "attested_forms.json"), encoding="utf-8") as f:
+                written = json.load(f)
+        self.assertEqual(written["source"], "etwiki-test\t3 articles")
+        self.assertEqual(written["threshold_articles"], 3)
+        self.assertEqual(written["kinds"], ["compound"])
+        self.assertEqual((written["lemmas"], written["forms"]), (1, 1))
 
 
 if __name__ == "__main__":

@@ -24,8 +24,17 @@ COPY wordlist.py .
 
 ENV PATH="/app/.venv/bin:$PATH"
 
-# Pre-download and patch the Estonian Hunspell dictionary so first request is fast
+# Pre-download and patch the Estonian Hunspell dictionary, so that
+# SCRABBLE_LEXICON=hunspell at `docker run` still starts without a download.
 RUN python -c "from wordlist import WordList; WordList()"
+
+# The generated word list serves humans and the AI. Its sources need EstNLTK
+# and the Wikipedia dump, so they are built outside the image and copied into
+# dict/ before `docker build` (see CLAUDE.md); a missing file fails the build
+# here instead of the server failing at the first game.
+COPY dict/generated_forms.txt dict/generated_no_clitic.txt dict/attested_forms.txt dict/
+RUN python -m tools.build_dawg --source generated
+ENV SCRABBLE_LEXICON=generated
 
 EXPOSE 8080
 
