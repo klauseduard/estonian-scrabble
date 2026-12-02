@@ -71,6 +71,8 @@ LEMMAS_FILE = os.path.join(WORK_DIR, "lemmas.tsv")
 THRESHOLDS = (2, 3, 5)
 SHEET_THRESHOLD = 3
 SHEET_SIZE = 100
+# Article-count bands for the precision split in the report.
+ARTICLE_BANDS = ((3, 4), (5, 9), (10, 10**9))
 SHEET_NAME = "attested_compounds"
 
 # -- stage 1: count ------------------------------------------------------------
@@ -432,6 +434,16 @@ def measure(corpus_folders: Sequence[str], encoding: str, out_dir: str = OUT_DIR
         f"{SHEET_THRESHOLD}, sampled with seed {SEED}. The frequency column holds the "
         f"number of articles that use the best-attested form. Verdicts: "
         f"{describe_share(verdict_share(read_sheet(sheet_path)))}.",
+        "",
+    ]
+    # The threshold decision needs the precision near it, not only overall.
+    reviewed = read_sheet(sheet_path)
+    lines += ["| Articles | Rows | Verdicts |", "|---|---|---|"]
+    for low, high in ARTICLE_BANDS:
+        band = [r for r in reviewed if low <= int(r["frequency"]) <= high]
+        label = f"{low}–{high}" if high < 10**9 else f"{low} or more"
+        lines.append(f"| {label} | {len(band)} | {describe_share(verdict_share(band))} |")
+    lines += [
         "",
         f"Took {time.monotonic() - t0:.0f} s.",
     ]

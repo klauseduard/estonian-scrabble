@@ -22,6 +22,12 @@ ajatäiteks, autokaupmehed, ebahumaanne, esikupingile, euroliistude, hellusepisa
 
 ## Review sheet
 
-`attested_compounds.csv`: 100 compound lemmas admitted at threshold 3, sampled with seed 20261128. The frequency column holds the number of articles that use the best-attested form. Verdicts: not reviewed.
+`attested_compounds.csv`: 100 compound lemmas admitted at threshold 3, sampled with seed 20261128. The frequency column holds the number of articles that use the best-attested form. Verdicts: 94 reviewed, 98.9% words (95%: 94.2%–99.8%).
+
+| Articles | Rows | Verdicts |
+|---|---|---|
+| 3–4 | 42 | 40 reviewed, 97.5% words (95%: 87.1%–99.6%) |
+| 5–9 | 25 | 22 reviewed, 100.0% words (95%: 85.1%–100.0%) |
+| 10 or more | 33 | 32 reviewed, 100.0% words (95%: 89.3%–100.0%) |
 
 Took 33 s.
