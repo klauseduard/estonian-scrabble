@@ -10,7 +10,8 @@ Steps:
 
 1. Download fs_lex from a pinned commit of Filosoft/vabamorf into dict/ and
    verify its SHA-256, so the list never changes without a code change.
-2. Parse it (tools/fs_lex.py), dropping proper nouns and particle verbs.
+2. Parse it (tools/fs_lex.py), dropping proper nouns, particle verbs and the
+   names that it also lists in lowercase (data/name_attributes.txt).
 3. Inflect each lemma with EstNLTK's Vabamorf synthesizer: all 29 nominal
    codes for nominals, all 58 verb codes for verbs, the lemma alone for
    words that do not inflect. The synthesizer returns nothing for the entries
@@ -61,9 +62,9 @@ FS_LEX_FILE = os.path.join(DICT_DIR, "fs_lex")
 FORMS_FILE = os.path.join(DICT_DIR, "generated_forms.txt")
 METADATA_FILE = os.path.join(DICT_DIR, "generated_forms.json")
 NO_CLITIC_FILE = os.path.join(DICT_DIR, "generated_no_clitic.txt")
-MODEL_WORDS_FILE = os.path.join(
-    os.path.dirname(os.path.dirname(os.path.abspath(__file__))), "data", "model_words.txt"
-)
+_DATA_DIR = os.path.join(os.path.dirname(os.path.dirname(os.path.abspath(__file__))), "data")
+MODEL_WORDS_FILE = os.path.join(_DATA_DIR, "model_words.txt")
+NAME_ATTRIBUTES_FILE = os.path.join(_DATA_DIR, "name_attributes.txt")
 
 # A format change upstream would show up as lines the parser rejects; above
 # this share, the list would shrink silently, so the build stops instead.
@@ -120,8 +121,8 @@ KNOWN_FORMS = (
 )
 # Forms the list must not contain: the verb forms that the Hunspell clone of
 # maantee inherited from tee (tegema), a compound no lexicon lists, and a
-# guessed paradigm that the lexicon line contradicts.
-KNOWN_NON_FORMS = ("maanteeb", "maanteeme", "laudmaja", "eilaned")
+# guessed paradigm that the lexicon line contradicts, and two names.
+KNOWN_NON_FORMS = ("maanteeb", "maanteeme", "laudmaja", "eilaned", "jalta", "moskva")
 
 
 class BuildError(RuntimeError):
@@ -161,6 +162,16 @@ def parse_fs_lex(lines: Iterable[str]) -> List[Entry]:
         )
     logger.info("Parsed %d lines: %d entries, %d unreadable", total, len(entries), failures)
     return entries
+
+
+def is_attribute(entry: Entry) -> bool:
+    """Whether the entry is an attribute in the genitive that does not inflect (inglise, jalta)."""
+    return entry.kind is Kind.FIXED and entry.pos.startswith("G")
+
+
+def without_names(entries: Iterable[Entry], names: Set[str]) -> List[Entry]:
+    """The entries without the attributes that are names; see tools/name_attributes.py."""
+    return [e for e in entries if not (is_attribute(e) and e.lemma in names)]
 
 
 Synthesize = Callable[[str, str, str], List[str]]
@@ -207,6 +218,11 @@ def _checked_guess(entry: Entry, guess: Synthesize) -> Set[str]:
     if any(form not in guess(entry.lemma, code, pos) for code, form in expected.items()):
         return set()
     return _inflect(entry, guess)
+
+
+def _load_names(path: str = NAME_ATTRIBUTES_FILE) -> Set[str]:
+    with open(path, encoding="utf-8") as f:
+        return {line.strip() for line in f if line.strip() and not line.startswith("#")}
 
 
 def read_model_words(path: str = MODEL_WORDS_FILE) -> List[Tuple[str, Optional[str]]]:
@@ -291,7 +307,7 @@ def build_wordlist() -> str:
 
     t0 = time.monotonic()
     with open(fetch_fs_lex(), encoding="utf-8") as f:
-        entries = parse_fs_lex(f)
+        entries = without_names(parse_fs_lex(f), _load_names())
     model_words = read_model_words()
     check_models(model_words, entries)
     paradigms = generate_forms(entries, synthesize, guess)
