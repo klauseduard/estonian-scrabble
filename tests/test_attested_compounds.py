@@ -186,6 +186,15 @@ class TestExported(unittest.TestCase):
             ["tantsimine"],
         )
 
+    def test_reviewed_derivation(self):
+        """The dictionary has it, so one article is enough; the others stay out."""
+        lemmas = [
+            Lemma("futurist", "derivation", "S", {"futuristid": 1}, set()),
+            Lemma("vesilik", "derivation", "A", {"vesiliku": 40}, set()),
+        ]
+        chosen = exported(lemmas, self.MINE, reviewed={"futurist"})
+        self.assertEqual([e.lemma for e in chosen], ["futurist"])
+
     def test_mine_noun_needs_its_verb_in_the_list(self):
         self.assertEqual(
             self._names(Lemma("blorgimine", "derivation", "S", {"blorgimine": 9}, set())), []

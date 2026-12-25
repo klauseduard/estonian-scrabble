@@ -65,6 +65,7 @@ NO_CLITIC_FILE = os.path.join(DICT_DIR, "generated_no_clitic.txt")
 _DATA_DIR = os.path.join(os.path.dirname(os.path.dirname(os.path.abspath(__file__))), "data")
 MODEL_WORDS_FILE = os.path.join(_DATA_DIR, "model_words.txt")
 NAME_ATTRIBUTES_FILE = os.path.join(_DATA_DIR, "name_attributes.txt")
+REVIEWED_DERIVATIONS_FILE = os.path.join(_DATA_DIR, "reviewed_derivations.txt")
 
 # A format change upstream would show up as lines the parser rejects; above
 # this share, the list would shrink silently, so the build stops instead.
