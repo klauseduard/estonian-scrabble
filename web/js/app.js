@@ -399,8 +399,10 @@ function handleServerMessage(msg) {
 function _onError(msg) {
   soloDifficulty = null;
   if (!rejoin) {
-    /* An invitation to a room that is gone: offer everything else again */
-    if (msg.code === "room_not_found") lobbyView.classList.remove("lobby--invited");
+    /* An invitation that no longer works: offer everything else again */
+    if (["room_not_found", "game_started", "room_full"].includes(msg.code)) {
+      lobbyView.classList.remove("lobby--invited");
+    }
     showError(msg.message);
   } else if (msg.code === "room_not_found") {
     _endRejoin(TEXT.roomGone);
@@ -411,6 +413,7 @@ function _onError(msg) {
 }
 
 function _onConnectionLost() {
+  soloDifficulty = null;
   if (rejoin) {
     _scheduleRejoin();
     return;
@@ -497,6 +500,10 @@ function _onGameState(msg) {
   if (gameView.classList.contains("hidden")) {
     showView(gameView);
   }
+  /* Only here: the values are those of the moment when the server sent them,
+     and drawing the same state again must not set the clocks back */
+  _syncTurnTimer(msg.turn_time_remaining);
+  _syncGameClock(msg.game_clock);
   _renderGame();
 }
 
@@ -818,8 +825,6 @@ function _renderGame() {
 
   updateRack(gameState.rack || []);
   _renderMoveHistory(gameState.move_history || []);
-  _syncTurnTimer(gameState.turn_time_remaining);
-  _syncGameClock(gameState.game_clock);
 
   _renderScorePanel();
   _renderGameInfo(isMyTurn);
@@ -1324,9 +1329,13 @@ function _timeLimits() {
 }
 
 async function _playAgainstComputer(difficulty) {
-  lobbyError.textContent = "";
-  if (!(await _connectFromLobby())) return;
+  if (soloDifficulty !== null) return;  /* a second tap while the game starts */
   soloDifficulty = difficulty;
+  lobbyError.textContent = "";
+  if (!(await _connectFromLobby())) {
+    soloDifficulty = null;
+    return;
+  }
   ws.createRoom(nameInput.value.trim() || TEXT.soloName, false, ..._timeLimits());
 }
 
