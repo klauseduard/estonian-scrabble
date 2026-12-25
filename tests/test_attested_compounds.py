@@ -168,6 +168,15 @@ class TestExported(unittest.TestCase):
             ["autokaupmees"],
         )
 
+    def test_name_stays_out(self):
+        """The corpus counts say nothing about case, so Emajõgi looks like a word."""
+        lemmas = [
+            Lemma("emajõgi", "compound", "S", {"emajõe": 201}, set()),
+            Lemma("jõesuu", "compound", "S", {"jõesuu": 50}, set()),
+        ]
+        chosen = exported(lemmas, self.MINE, names={"emajõgi"})
+        self.assertEqual([e.lemma for e in chosen], ["jõesuu"])
+
     def test_action_noun_in_mine_at_the_threshold(self):
         self.assertEqual(
             self._names(

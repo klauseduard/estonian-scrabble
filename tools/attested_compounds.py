@@ -45,7 +45,18 @@ import re
 import time
 import xml.etree.ElementTree as ET
 from dataclasses import dataclass
-from typing import Callable, Dict, Iterable, Iterator, List, Optional, Sequence, Set, Tuple
+from typing import (
+    AbstractSet,
+    Callable,
+    Dict,
+    Iterable,
+    Iterator,
+    List,
+    Optional,
+    Sequence,
+    Set,
+    Tuple,
+)
 
 from tools.build_dawg import (
     ATTESTED_FORMS_FILE,
@@ -308,6 +319,12 @@ def merge_paradigms(lemma: str, old: Set[str], better: Set[str], attested: Set[s
     return old | better if (attested & old) - {lemma} else better
 
 
+def read_names() -> Set[str]:
+    """The proper nouns of fs_lex, in lowercase."""
+    with open(FS_LEX_FILE, encoding="utf-8") as f:
+        return {name for name in map(proper_noun, f) if name}
+
+
 def analyse(types_path: str = TYPES_FILE, out_path: str = LEMMAS_FILE) -> str:
     """Analyse the words the generated list lacks and inflect their lemmas."""
     from estnltk.vabamorf.morf import Vabamorf, synthesize
@@ -322,8 +339,7 @@ def analyse(types_path: str = TYPES_FILE, out_path: str = LEMMAS_FILE) -> str:
     logger.info("%d of %d types are not in the generated list", len(candidates), len(counts))
 
     vm = Vabamorf.instance()
-    with open(FS_LEX_FILE, encoding="utf-8") as f:
-        names = {name for name in map(proper_noun, f) if name}
+    names = read_names()
     lemmas: Dict[str, Lemma] = {}
     roots: Dict[str, str] = {}
     reasons: collections.Counter = collections.Counter()
@@ -409,17 +425,21 @@ def admitted(lemmas: Iterable[Lemma], threshold: int, kinds: Set[str]) -> List[L
 
 
 def exported(
-    lemmas: Iterable[Lemma], known_words: Set[str], threshold: int = EXPORT_THRESHOLD
+    lemmas: Iterable[Lemma],
+    known_words: Set[str],
+    threshold: int = EXPORT_THRESHOLD,
+    names: AbstractSet[str] = frozenset(),
 ) -> List[Lemma]:
     """The lemmas that the served list admits: compounds, and -mine nouns of known verbs.
 
     A -mine noun is regular, so its only risk is a verb that does not exist.
-    The other derivations (-lik, -line, -ja, ...) were never reviewed and stay out.
+    The other derivations (-lik, -line, -ja, ...) were never reviewed and stay out,
+    and so do the *names* (Emajõgi, Kalevipoeg), which the counts do not tell apart.
     """
     return [
         e
         for e in admitted(lemmas, threshold, {"compound", "derivation"})
-        if e.kind == "compound" or is_mine_noun(e, known_words)
+        if (e.kind == "compound" and e.lemma not in names) or is_mine_noun(e, known_words)
     ]
 
 
@@ -501,6 +521,7 @@ def measure(corpus_folders: Sequence[str], encoding: str, out_dir: str = OUT_DIR
             f"| {pairs} |"
         )
 
+    names = read_names()
     row("none (generated list)", set(), "–", 0)
     for kinds, label in (
         ({"compound"}, "compounds"),
@@ -511,7 +532,7 @@ def measure(corpus_folders: Sequence[str], encoding: str, out_dir: str = OUT_DIR
             row(label, forms_with_clitics(chosen), str(threshold), len(chosen))
         if kinds == {"compound"}:
             for threshold in THRESHOLDS:
-                chosen = exported(lemmas, generated, threshold)
+                chosen = exported(lemmas, generated, threshold, names)
                 label_mine = "compounds and -mine nouns"
                 row(label_mine, forms_with_clitics(chosen), str(threshold), len(chosen))
     lines += ["", f"The served list holds the compounds and -mine nouns at {EXPORT_THRESHOLD}.", ""]
@@ -575,7 +596,7 @@ def export(out_path: str = ATTESTED_FORMS_FILE) -> str:
     adds -gi/-ki to both files under the same rules.
     """
     lemmas, meta = read_lemmas()
-    chosen = exported(lemmas, _read_lines(GENERATED_FORMS_FILE))
+    chosen = exported(lemmas, _read_lines(GENERATED_FORMS_FILE), names=read_names())
     forms = sorted({form for e in chosen for form in e.forms})
     with open(out_path, "w", encoding="utf-8") as f:
         f.writelines(form + "\n" for form in forms)
