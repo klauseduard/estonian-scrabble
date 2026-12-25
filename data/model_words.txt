@@ -619,6 +619,14 @@ virmaline narmaline
 vooluline kiirevooluline
 vorbiline lesbiline
 
+# From the same list: doubtful words that were accepted one by one (December 2026).
+genitaal portaal
+memuaar repertuaar
+neegerlik triksterlik
+nirum ergum
+nope hape
+seemnelise ase
+
 # The names of the notes. Scrabble lists allow them in English as well.
 do -
 re -
