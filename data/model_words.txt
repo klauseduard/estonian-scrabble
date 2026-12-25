@@ -135,3 +135,47 @@ veekeetja söögikeetja
 veemõõtja sõitja
 väljaspoole -
 üldlevinud -
+
+# Words with a z that the dictionaries of the Institute of the Estonian
+# Language list and fs_lex lacks. The model has the type that they state:
+# zoo <26> as büroo, zen <-i, -i> as pan, dzeeta <16> as beeta.
+zen pan
+zoo büroo
+zurnaa hurmaa
+dzeeta beeta
+fazenda agenda
+organza agenda
+protozoa boa
+vuvuzela tarantella
+aškenazi safari
+kamikadze kamikaze
+jeziid invaliid
+zodiaak sodiaak
+zoofaag fütofaag
+zoohoor antropohoor
+zoonüüm sünonüüm
+zootsiid herbitsiid
+zootsönoos tsönoos
+zooantroponoos zoonoos
+panzootia pansootia
+zoogaamia monogaamia
+zootoomia anatoomia
+zooklorell tsitadell
+zooksantell tsitadell
+zoobentos bentos
+zoogeograaf geograaf
+zoogeograafia geograafia
+zoohügieen hügieen
+zooinsener insener
+zookauplus kauplus
+zooloogiaõpik õpik
+protozooloogia zooloogia
+zooparasiit parasiit
+zoopark park
+zoopatoloogia patoloogia
+zooplankter plankter
+zooplankton plankton
+zoopsühholoogia psühholoogia
+zoosemiootika semiootika
+zoospoor spoor
+zooökoloogia ökoloogia
