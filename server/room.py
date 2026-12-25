@@ -405,7 +405,11 @@ class Room:
         A client that has just reloaded knows nothing else, so whatever a
         player can be asked to do must be in here and not only in an event.
         """
-        state = serialize_game_state(self.game, i, last_move=self.last_move)
+        last_move = self.last_move
+        if last_move is not None and last_move.get("challengeable"):
+            # Until the next player acts; the record of the move itself stays as it is
+            last_move = {**last_move, "challengeable": self._challengeable_player is not None}
+        state = serialize_game_state(self.game, i, last_move=last_move)
         state["your_player_index"] = i
         state["move_history"] = self.move_history
         state["ai_players"] = sorted(self.ai_players)

@@ -2,12 +2,18 @@
  * Tile rack rendering, drag-and-drop, and tap-to-select interaction.
  */
 
-import { getLetterPoints } from "./constants.js?v=20261225c";
+import { getLetterPoints } from "./constants.js?v=20261225d";
 
 /** @type {HTMLElement|null} */
 let rackEl = null;
 
-/** @type {string[]} */
+/**
+ * A letter, or the place that a tile on the board left empty. The other tiles
+ * then stay where the player's finger expects them.
+ * @typedef {string|{gapOf: string}} Place
+ */
+
+/** @type {Place[]} */
 let currentRack = [];
 
 /** @type {number|null} Selected tile index for tap-to-place. */
@@ -22,8 +28,8 @@ let exchangeMode = false;
 /** @type {((tileIdx: number) => void)|null} */
 let onTileSelect = null;
 
-/** @type {((tileIndices: number[]) => void)|null} */
-let onExchangeConfirm = null;
+/** @type {((count: number) => void)|null} */
+let onExchangeChange = null;
 
 /** @type {number|null} Index of tile being dragged within the rack for reordering. */
 let reorderDragIdx = null;
@@ -31,7 +37,7 @@ let reorderDragIdx = null;
 /** @type {boolean} True while a drag is in progress — suppresses click events. */
 let isDragging = false;
 
-/** @type {string[]} Locally ordered rack — survives server state updates. */
+/** @type {Place[]} Locally ordered rack — survives server state updates. */
 let localRackOrder = [];
 
 /**
@@ -39,11 +45,11 @@ let localRackOrder = [];
  * @param {HTMLElement} container
  * @param {object} callbacks
  * @param {(tileIdx: number) => void} callbacks.onTileSelect
- * @param {(tileIndices: number[]) => void} callbacks.onExchangeConfirm
+ * @param {(count: number) => void} callbacks.onExchangeChange - how many tiles are chosen
  */
 export function initRack(container, callbacks) {
   onTileSelect = callbacks.onTileSelect;
-  onExchangeConfirm = callbacks.onExchangeConfirm;
+  onExchangeChange = callbacks.onExchangeChange;
 
   rackEl = document.createElement("div");
   rackEl.className = "rack";
@@ -55,57 +61,54 @@ export function initRack(container, callbacks) {
 /**
  * Reconcile server rack with local order.
  *
- * When the server sends a new rack (e.g. after drawing tiles), we want to
- * preserve the player's manual ordering for tiles that are still present,
- * and append any newly drawn tiles at the end.
+ * The tiles that are still there keep the player's own order. A tile that went
+ * to the board leaves a gap, and returns to it. New tiles fill the other gaps,
+ * and then come at the end.
  *
  * @param {string[]} serverRack
- * @returns {string[]} merged rack in local order
+ * @param {number} gaps - how many places may stay empty
+ * @returns {Place[]} merged rack in local order
  */
-function _reconcileRackOrder(serverRack) {
-  /* Build a frequency map of the server rack */
-  const serverCounts = new Map();
-  for (const letter of serverRack) {
-    serverCounts.set(letter, (serverCounts.get(letter) || 0) + 1);
-  }
+function _reconcileRackOrder(serverRack, gaps) {
+  const left = [...serverRack];
+  const take = (letter) => {
+    const at = left.indexOf(letter);
+    if (at >= 0) left.splice(at, 1);
+    return at >= 0;
+  };
+  const places = localRackOrder.map((place) =>
+    (typeof place !== "string" || take(place) ? place : { gapOf: place }));
 
-  /* Keep tiles from local order that still exist in server rack */
-  const result = [];
-  const usedCounts = new Map();
-  for (const letter of localRackOrder) {
-    const available = (serverCounts.get(letter) || 0) - (usedCounts.get(letter) || 0);
-    if (available > 0) {
-      result.push(letter);
-      usedCounts.set(letter, (usedCounts.get(letter) || 0) + 1);
-    }
-  }
+  const fill = (wanted) => places.forEach((place, i) => {
+    if (typeof place === "string" || left.length === 0) return;
+    if (wanted && !left.includes(place.gapOf)) return;
+    const letter = wanted ? place.gapOf : left[0];
+    take(letter);
+    places[i] = letter;
+  });
+  fill(true);
+  if (gaps === 0) fill(false);
+  places.push(...left);
 
-  /* Append any new tiles from server that weren't in local order */
-  for (const letter of serverRack) {
-    const used = usedCounts.get(letter) || 0;
-    const needed = (serverCounts.get(letter) || 0);
-    if (used < needed) {
-      result.push(letter);
-      usedCounts.set(letter, used + 1);
-    }
-  }
-
-  return result;
+  let spare = gaps;
+  const merged = places.filter((place) => typeof place === "string" || spare-- > 0);
+  /* After a reload nobody knows which places the tiles on the board left */
+  while (merged.length < serverRack.length + gaps) merged.push({ gapOf: "" });
+  return merged;
 }
 
 /**
- * Update the rack display.
+ * Update the rack from the server's state.
  * @param {string[]} rack - array of letters (or "_" for blank)
+ * @param {number} gaps - how many tiles of this turn lie on the board
  */
-export function updateRack(rack) {
-  if (!rackEl) return;
+export function updateRack(rack, gaps = 0) {
+  localRackOrder = _reconcileRackOrder(rack, gaps);
+  _drawRack();
+}
 
-  /* Reconcile with local ordering */
-  if (localRackOrder.length === 0) {
-    localRackOrder = [...rack];
-  } else {
-    localRackOrder = _reconcileRackOrder(rack);
-  }
+function _drawRack() {
+  if (!rackEl) return;
   currentRack = localRackOrder;
 
   /* Clear existing children safely */
@@ -114,6 +117,12 @@ export function updateRack(rack) {
   }
 
   currentRack.forEach((letter, idx) => {
+    if (typeof letter !== "string") {
+      const gap = document.createElement("div");
+      gap.className = "rack-gap";
+      rackEl.appendChild(gap);
+      return;
+    }
     const tile = document.createElement("div");
     tile.className = "rack-tile";
     tile.dataset.idx = String(idx);
@@ -253,28 +262,6 @@ export function updateRack(rack) {
 
     rackEl.appendChild(tile);
   });
-
-  /* Exchange confirm button (shown only in exchange mode) */
-  if (exchangeMode) {
-    const confirmBtn = document.createElement("button");
-    confirmBtn.className = "btn btn--exchange-confirm";
-    confirmBtn.textContent = `Vaheta ${exchangeSelection.size} täh${exchangeSelection.size !== 1 ? "te" : "t"}`;
-    confirmBtn.disabled = exchangeSelection.size === 0;
-    confirmBtn.addEventListener("click", () => {
-      if (onExchangeConfirm && exchangeSelection.size > 0) {
-        onExchangeConfirm([...exchangeSelection]);
-      }
-    });
-    rackEl.appendChild(confirmBtn);
-
-    const cancelBtn = document.createElement("button");
-    cancelBtn.className = "btn btn--exchange-cancel";
-    cancelBtn.textContent = "Tühista";
-    cancelBtn.addEventListener("click", () => {
-      setExchangeMode(false);
-    });
-    rackEl.appendChild(cancelBtn);
-  }
 }
 
 /**
@@ -286,7 +273,7 @@ function _reorderTile(fromIdx, toIdx) {
   /* FLIP animation: record positions before DOM rebuild */
   const oldPositions = [];
   if (rackEl) {
-    rackEl.querySelectorAll(".rack-tile").forEach((el, i) => {
+    [...rackEl.children].forEach((el, i) => {
       oldPositions[i] = el.getBoundingClientRect();
     });
   }
@@ -294,12 +281,11 @@ function _reorderTile(fromIdx, toIdx) {
   const tile = localRackOrder.splice(fromIdx, 1)[0];
   localRackOrder.splice(toIdx, 0, tile);
   selectedTileIdx = null;
-  currentRack = localRackOrder;
-  updateRack(currentRack);
+  _drawRack();
 
   /* FLIP animation: compute deltas and animate */
   if (rackEl && oldPositions.length > 0) {
-    const newTiles = rackEl.querySelectorAll(".rack-tile");
+    const newTiles = [...rackEl.children];
     /* Build mapping: new visual index -> old visual index */
     const mapping = [];
     for (let i = 0; i < newTiles.length; i++) {
@@ -366,7 +352,12 @@ export function setExchangeMode(enabled) {
   if (rackEl) {
     rackEl.classList.toggle("rack--exchange-mode", enabled);
   }
-  updateRack(currentRack);
+  _drawRack();
+}
+
+/** @returns {number[]} The tiles chosen for an exchange, as places in this rack. */
+export function getExchangeSelection() {
+  return [...exchangeSelection];
 }
 
 /**
@@ -383,7 +374,7 @@ export function shuffleRack() {
     }
   } while (localRackOrder.join() === before);  /* a tap must have a visible effect */
   selectedTileIdx = null;
-  updateRack(localRackOrder);
+  _drawRack();
 }
 
 /** Reset local rack ordering (call when starting a new game). */
@@ -444,7 +435,8 @@ function _handleTileClick(idx) {
     } else {
       exchangeSelection.add(idx);
     }
-    updateRack(currentRack);
+    _refreshSelection();
+    if (onExchangeChange) onExchangeChange(exchangeSelection.size);
     return;
   }
 

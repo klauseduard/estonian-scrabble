@@ -250,6 +250,23 @@ setInterval(refresh, 10000);
 </html>"""
 
 
+async def _announce(room: Room, text: str, about_move: bool = False):
+    """Say something in the chat in the name of the game.
+
+    *about_move* marks a message that repeats a move, which the client already
+    shows in the list of moves.
+    """
+    await room.broadcast(
+        {
+            "type": "chat",
+            "player_name": "Süsteem",
+            "text": text,
+            "system": True,
+            "about_move": about_move,
+        }
+    )
+
+
 async def _send_error(ws: WebSocket, message: str, code: Optional[str] = None):
     """Send an error message to a single client.
 
@@ -348,13 +365,7 @@ async def _turn_timeout(room: Room, player_idx: int, limit: float):
             "timeout": True,
         }
     )
-    await room.broadcast(
-        {
-            "type": "chat",
-            "player_name": "Süsteem",
-            "text": f"Aeg sai otsa — {player_name} jättis käigu vahele.",
-        }
-    )
+    await _announce(room, f"Aeg sai otsa — {player_name} jättis käigu vahele.", about_move=True)
     if game.game_over:
         await room.broadcast_game_over()
     else:
@@ -444,13 +455,7 @@ async def _execute_ai_turn(room: Room):
                 "player_name": player_name,
             }
         )
-        await room.broadcast(
-            {
-                "type": "chat",
-                "player_name": "Süsteem",
-                "text": f"{player_name} jättis käigu vahele.",
-            }
-        )
+        await _announce(room, f"{player_name} jättis käigu vahele.", about_move=True)
         if game.game_over:
             await room.broadcast_game_over()
         else:
@@ -503,13 +508,7 @@ async def _execute_ai_turn(room: Room):
 
         # Post move to chat
         chat_text = _score_text(words, bonus)
-        await room.broadcast(
-            {
-                "type": "chat",
-                "player_name": "Süsteem",
-                "text": f"{player_name}: {chat_text}",
-            }
-        )
+        await _announce(room, f"{player_name}: {chat_text}", about_move=True)
 
         if game.game_over:
             await room.broadcast_game_over()
@@ -965,23 +964,11 @@ async def _do_commit(ws: WebSocket, room: Room, force: bool = False):
 
     # Post move to chat with score breakdown
     chat_text = _score_text(words, bonus)
-    await room.broadcast(
-        {
-            "type": "chat",
-            "player_name": "Süsteem",
-            "text": f"{player_name}: {chat_text}",
-        }
-    )
+    await _announce(room, f"{player_name}: {chat_text}", about_move=True)
     if force:
         forced_words = ", ".join(room.forced_unknown_words).upper()
         notice = f"Sõna {forced_words} ei ole sõnastikus — vajab teiste mängijate heakskiitu."
-        await room.broadcast(
-            {
-                "type": "chat",
-                "player_name": "Süsteem",
-                "text": notice,
-            }
-        )
+        await _announce(room, notice)
         room.set_force_ack_required(player_name)
 
     if game.game_over:
@@ -1042,13 +1029,7 @@ async def _handle_pass_turn(ws: WebSocket, room: Room):
         }
     )
 
-    await room.broadcast(
-        {
-            "type": "chat",
-            "player_name": "Süsteem",
-            "text": f"{player_name} jättis käigu vahele.",
-        }
-    )
+    await _announce(room, f"{player_name} jättis käigu vahele.", about_move=True)
 
     if game.game_over:
         await room.broadcast_game_over()
@@ -1100,12 +1081,10 @@ async def _handle_exchange_tiles(ws: WebSocket, room: Room, data: Dict[str, Any]
         }
     )
 
-    await room.broadcast(
-        {
-            "type": "chat",
-            "player_name": "Süsteem",
-            "text": f"{player_name} vahetas {'ühe tähe' if count == 1 else f'{count} tähte'}.",
-        }
+    await _announce(
+        room,
+        f"{player_name} vahetas {'ühe tähe' if count == 1 else f'{count} tähte'}.",
+        about_move=True,
     )
 
     _arm_turn_timer(room)
@@ -1186,13 +1165,7 @@ async def _handle_force_ack(ws: WebSocket, room: Room):
 
     all_acked = room.add_force_ack(player_index)
 
-    await room.broadcast(
-        {
-            "type": "chat",
-            "player_name": "Süsteem",
-            "text": f"{player_name} kiitis sõna heaks.",
-        }
-    )
+    await _announce(room, f"{player_name} kiitis sõna heaks.")
 
     # While a challenge against this word is pending, keep the snapshot —
     # clearing it here would make a later challenge-accept silently fail
@@ -1265,12 +1238,8 @@ async def _handle_challenge(ws: WebSocket, room: Room):
             "challenged": room._challengeable_player,
         }
     )
-    await room.broadcast(
-        {
-            "type": "chat",
-            "player_name": "Süsteem",
-            "text": f"{challenger_name} vaidlustab mängija {room._challengeable_player} käigu.",
-        }
+    await _announce(
+        room, f"{challenger_name} vaidlustab mängija {room._challengeable_player} käigu."
     )
 
 
@@ -1313,13 +1282,7 @@ async def _handle_challenge_accept(ws: WebSocket, room: Room):
             "challenged": challenged,
         }
     )
-    await room.broadcast(
-        {
-            "type": "chat",
-            "player_name": "Süsteem",
-            "text": f"{challenged} võttis käigu tagasi.",
-        }
-    )
+    await _announce(room, f"{challenged} võttis käigu tagasi.")
     _arm_turn_timer(room)
     await room.broadcast_game_state()
     await _maybe_run_ai_turn(room)
@@ -1355,13 +1318,7 @@ async def _handle_challenge_refuse(ws: WebSocket, room: Room):
             "challenged": challenged,
         }
     )
-    await room.broadcast(
-        {
-            "type": "chat",
-            "player_name": "Süsteem",
-            "text": f"{challenged} keeldus käiku tagasi võtmast.",
-        }
-    )
+    await _announce(room, f"{challenged} keeldus käiku tagasi võtmast.")
     await _settle_dropped_challenge(room)
 
 
@@ -1493,15 +1450,9 @@ async def _cleanup_connection(room: Room | None, ws: WebSocket, on_purpose: bool
                         "challenged": player_name,
                     }
                 )
-                await room.broadcast(
-                    {
-                        "type": "chat",
-                        "player_name": "Süsteem",
-                        "text": (
-                            f"{player_name} katkestas ühenduse — "
-                            "vaidlustus tühistati, sõna jäi lauale."
-                        ),
-                    }
+                await _announce(
+                    room,
+                    f"{player_name} katkestas ühenduse — " "vaidlustus tühistati, sõna jäi lauale.",
                 )
                 await _settle_dropped_challenge(room)
     elif room.get_player_index(ws) == 0:

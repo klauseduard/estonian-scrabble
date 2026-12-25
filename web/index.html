@@ -14,69 +14,72 @@
   <link rel="preconnect" href="https://fonts.googleapis.com">
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
   <link href="https://fonts.googleapis.com/css2?family=JetBrains+Mono:wght@700&family=Noto+Sans:wght@400;600;700&display=swap" rel="stylesheet">
-  <link rel="stylesheet" href="css/style.css?v=20261225c">
-  <link rel="stylesheet" href="css/board.css?v=20261225c">
-  <link rel="stylesheet" href="css/responsive.css?v=20261225c">
+  <link rel="stylesheet" href="css/style.css?v=20261225d">
+  <link rel="stylesheet" href="css/board.css?v=20261225d">
+  <link rel="stylesheet" href="css/table.css?v=20261225d">
+  <link rel="stylesheet" href="css/first.css?v=20261225d">
+  <link rel="stylesheet" href="css/responsive.css?v=20261225d">
 </head>
 <body>
 
   <div id="connection-banner" class="connection-banner hidden" role="status"></div>
 
-  <!-- ===== LOBBY VIEW ===== -->
-  <div id="lobby-view" class="view lobby">
-    <div class="lobby__wrapper">
-      <div class="lobby__card">
-        <h1 class="lobby__title">Eesti Scrabble</h1>
-        <p class="lobby__subtitle">Sõnamäng sõprade või arvuti vastu</p>
+  <!-- ===== FIRST PAGE ===== -->
+  <div id="lobby-view" class="first">
+    <!-- A piece of the board, drawn by drawPicture() in board.js -->
+    <div id="first-picture" class="first__picture" aria-hidden="true"></div>
 
-        <div class="lobby__section">
-          <label for="player-name" class="label">Sinu nimi</label>
-          <input type="text" id="player-name" class="input" maxlength="20" placeholder="Sisesta oma nimi" autocomplete="off">
-        </div>
+    <div class="first__page">
+      <h1 class="first__title">Eesti Scrabble</h1>
+      <p class="first__sub">Sõnamäng sõprade või arvuti vastu</p>
 
-        <div class="lobby__solo">
-          <h3 class="lobby__action-heading">Mängi arvuti vastu</h3>
-          <div class="lobby__solo-buttons">
-            <button id="solo-easy-btn" class="btn btn--primary">Lihtne vastane</button>
-            <button id="solo-strong-btn" class="btn btn--primary">Tugev vastane</button>
-          </div>
-        </div>
-
-        <div class="lobby__actions">
-          <div class="lobby__action-col lobby__create">
-            <h3 class="lobby__action-heading">Mängi teistega</h3>
-            <div class="timer-control">
-              <span class="timer-control__label">Ajakontroll</span>
-              <div class="chip-row" id="timer-mode-row" role="radiogroup" aria-label="Ajakontroll">
-                <button type="button" class="chip chip--active" data-mode="none">Piiramatu</button>
-                <button type="button" class="chip" data-mode="turn" title="Aeg käigu kohta">Käiguaeg</button>
-                <button type="button" class="chip" data-mode="game" title="Aeg kogu mängu kohta, nagu males">Malekell</button>
-              </div>
-              <div class="chip-row hidden" id="timer-value-row" role="radiogroup" aria-label="Ajapiirang"></div>
-            </div>
-            <label class="lobby__checkbox">
-              <input type="checkbox" id="public-toggle"> Avalik
-            </label>
-            <button id="create-btn" class="btn btn--primary btn--full">Loo mäng</button>
-          </div>
-          <div class="lobby__action-divider"></div>
-          <div class="lobby__action-col">
-            <h3 class="lobby__action-heading">Liitu koodiga</h3>
-            <input type="text" id="room-code-input" class="input input--code input--compact" maxlength="4" placeholder="ABCD" autocomplete="off">
-            <button id="join-btn" class="btn btn--primary btn--full">Liitu</button>
-          </div>
-        </div>
-
-        <p id="lobby-error" class="error-text" aria-live="polite"></p>
+      <div class="first__row">
+        <label for="player-name" class="first__label">Sinu nimi</label>
+        <input type="text" id="player-name" class="field" maxlength="20" placeholder="Sisesta oma nimi" autocomplete="off">
       </div>
+      <p id="lobby-error" class="first__error" aria-live="polite"></p>
 
-      <div id="public-rooms" class="lobby__public-rooms">
-        <div id="public-rooms-list" class="lobby__rooms-list">
-          <p class="lobby__rooms-empty">Avalikke mänge hetkel ei ole</p>
+      <section class="first__solo">
+        <h2>Mängi arvuti vastu</h2>
+        <div class="first__pair">
+          <button id="solo-easy-btn" class="key key--main">Lihtne vastane</button>
+          <button id="solo-strong-btn" class="key key--main">Tugev vastane</button>
         </div>
-      </div>
+      </section>
 
-      <p class="lobby__footer-note">See on hobiprojekt ja juhuslikke kaasmängijaid leiab siin harva. Loo mäng ja saada link sõpradele või mängi arvuti vastu.</p>
+      <section class="first__create">
+        <h2>Mängi teistega</h2>
+        <div class="first__row">
+          <p id="timer-label" class="first__quiet">Ajakontroll</p>
+          <div class="choice" id="timer-mode-row" role="radiogroup" aria-labelledby="timer-label">
+            <button type="button" class="key" role="radio" aria-checked="true" data-mode="none">Piiramatu</button>
+            <button type="button" class="key" role="radio" aria-checked="false" data-mode="turn" title="Aeg käigu kohta">Käiguaeg</button>
+            <button type="button" class="key" role="radio" aria-checked="false" data-mode="game" title="Aeg kogu mängu kohta, nagu males">Malekell</button>
+          </div>
+          <div class="choice hidden" id="timer-value-row" role="radiogroup" aria-label="Ajapiirang"></div>
+        </div>
+        <div class="first__pair">
+          <label class="check"><input type="checkbox" id="public-toggle"> Avalik</label>
+          <button id="create-btn" class="key key--main">Loo mäng</button>
+        </div>
+      </section>
+
+      <section class="first__join">
+        <div class="first__row">
+          <h2>Liitu koodiga</h2>
+          <div class="first__pair">
+            <input type="text" id="room-code-input" class="field field--code" maxlength="4" placeholder="ABCD" autocomplete="off" aria-label="Toa kood">
+            <button id="join-btn" class="key">Liitu</button>
+          </div>
+        </div>
+      </section>
+
+      <section id="public-rooms" class="first__rooms hidden">
+        <h2>Avalikud mängud</h2>
+        <ul id="public-rooms-list"></ul>
+      </section>
+
+      <p class="first__note">See on hobiprojekt ja juhuslikke kaasmängijaid leiab siin harva. Loo mäng ja saada link sõpradele või mängi arvuti vastu.</p>
     </div>
   </div>
 
@@ -101,62 +104,77 @@
   </div>
 
   <!-- ===== GAME VIEW ===== -->
-  <div id="game-view" class="view game hidden">
-    <div class="game__layout">
-      <!-- Left: scores -->
-      <aside id="score-panel" class="panel score-panel"></aside>
-
-      <!-- Center: board -->
-      <main class="game__center">
-        <div id="forced-word-alert" class="forced-word-alert hidden">
-          <span id="forced-word-text"></span>
-          <button id="forced-word-challenge" class="btn btn--warning btn--small">Vaidlusta</button>
-          <button id="forced-word-ok" class="btn btn--secondary btn--small">OK</button>
+  <div id="game-view" class="table hidden">
+    <section id="score-panel" class="scores" aria-label="Skoor">
+      <!-- The players come before this, from app.js -->
+      <div id="score-meta" class="scores__meta">
+        <div id="bag" class="bag" role="img">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linejoin="round" stroke-linecap="round" aria-hidden="true"><path d="M9 4h6l-1.5 3.5h-3zM10.5 7.5C6 10 4.5 13.5 4.5 16.5c0 2.5 2 3.5 7.5 3.5s7.5-1 7.5-3.5c0-3-1.5-6.5-6-9"/></svg>
+          <span class="bag__count"></span><span class="bag__label"></span>
         </div>
-        <div class="turn-row">
-          <div id="turn-indicator" class="turn-indicator"></div>
-          <div id="turn-timer" class="turn-timer hidden" aria-live="off"></div>
-          <!-- In this row on a phone, in the window's corner otherwise -->
-          <button id="info-btn" class="info-btn" title="Abi / Info">?</button>
-        </div>
-        <div id="board-container" class="board-container"></div>
-      </main>
-
-      <!-- Right: game info + chat / move history -->
-      <aside id="game-info-panel" class="panel game-info-panel">
-        <div id="game-room-code" class="game-room-code"></div>
-        <div id="tiles-remaining" class="tiles-remaining"></div>
-        <div class="panel-tabs" role="tablist">
-          <button id="tab-chat" class="panel-tab panel-tab--active" role="tab" aria-selected="true">Vestlus</button>
-          <button id="tab-history" class="panel-tab" role="tab" aria-selected="false">Käigud</button>
-        </div>
-        <div id="chat-section" class="panel-section" role="tabpanel">
-          <div id="chat-messages" class="chat-messages"></div>
-          <div class="chat-input-area">
-            <textarea id="chat-input" class="input chat-input" maxlength="200" rows="2" placeholder="Kirjuta sõnum..."></textarea>
-            <button id="chat-send" class="btn btn--primary btn--small chat-send-btn">Saada</button>
-          </div>
-        </div>
-        <div id="history-section" class="panel-section hidden" role="tabpanel">
-          <ol id="move-history" class="move-history" aria-label="Käikude ajalugu"></ol>
-        </div>
-      </aside>
-    </div>
-
-    <!-- Bottom bar: rack + controls -->
-    <div class="game__bottom">
-      <!-- The score of the move, or why it is not allowed -->
-      <div id="score-preview" class="score-preview" aria-live="polite"></div>
-      <div id="rack-container" class="rack-container"></div>
-      <div class="game__controls">
-        <button id="submit-btn" class="btn btn--primary" disabled>Kinnita käik</button>
-        <button id="arrange-btn" class="btn btn--secondary"></button>
-        <button id="force-submit-btn" class="btn btn--warning hidden" disabled>Palu heakskiitu</button>
-        <button id="pass-btn" class="btn btn--danger" disabled>Jäta vahele</button>
-        <button id="exchange-btn" class="btn btn--secondary" disabled>Vaheta</button>
-        <button id="challenge-btn" class="btn btn--warning hidden" disabled>Vaidlusta</button>
+        <span id="table-room" class="room"></span>
       </div>
+    </section>
+    <main id="board-container" class="table__board"></main>
+
+    <!-- Messages and moves: a sheet over the board on a phone, a part of the
+         column beside the board otherwise -->
+    <section id="talk" class="talk" aria-label="Vestlus ja käigud">
+      <div class="talk__head" role="tablist">
+        <button id="tab-chat" class="talk__tab" role="tab" aria-selected="true" aria-controls="chat-section">Vestlus <span class="unread hidden" aria-hidden="true"></span></button>
+        <button id="tab-history" class="talk__tab" role="tab" aria-selected="false" aria-controls="history-section">Käigud</button>
+        <button id="talk-close" class="talk__close" aria-label="Sulge">✕</button>
+      </div>
+      <div id="history-section" class="talk__part" role="tabpanel">
+        <h3 class="talk__title">Käigud</h3>
+        <ol id="move-history" class="talk__list" aria-label="Käikude ajalugu"></ol>
+      </div>
+      <div id="chat-section" class="talk__part" role="tabpanel">
+        <h3 class="talk__title">Vestlus</h3>
+        <ul id="chat-messages" class="talk__list"></ul>
+        <div class="talk__write">
+          <input type="text" id="chat-input" class="field" maxlength="200" placeholder="Kirjuta sõnum..." aria-label="Kirjuta sõnum..." autocomplete="off" enterkeyhint="send">
+          <button id="chat-send" class="key">Saada</button>
+        </div>
+      </div>
+    </section>
+
+    <!-- One line above the rack: what the others played, the score of the move,
+         why it is refused, or a question, with the buttons that belong to it -->
+    <div id="line" class="line" aria-live="polite">
+      <span id="line-text" class="line__text"></span>
+      <button id="force-submit-btn" class="key key--ask hidden">Palu heakskiitu</button>
+      <button id="challenge-btn" class="key key--ask hidden">Vaidlusta</button>
+      <button id="forced-word-ok" class="key hidden">OK</button>
     </div>
+
+    <div id="rack-container" class="table__rack"></div>
+
+    <div id="controls" class="controls">
+      <button id="menu-btn" class="key key--icon on-phone" aria-label="Muud tegevused" aria-expanded="false" aria-controls="more">
+        <svg viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><circle cx="5" cy="12" r="1.8"/><circle cx="12" cy="12" r="1.8"/><circle cx="19" cy="12" r="1.8"/></svg>
+      </button>
+      <button id="talk-btn" class="key key--icon on-phone" aria-label="Vestlus ja käigud" aria-expanded="false" aria-controls="talk">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linejoin="round" aria-hidden="true"><path d="M4 5h16v11H10l-4 4v-4H4z"/></svg>
+        <span class="unread hidden" aria-hidden="true"></span>
+      </button>
+      <button id="arrange-btn" class="key"></button>
+      <button id="submit-btn" class="key key--main" disabled>Kinnita käik</button>
+      <!-- A menu over its button on a phone, two more rows of buttons otherwise -->
+      <div id="more" class="more">
+        <button id="exchange-btn" class="key" disabled>Vaheta</button>
+        <button id="pass-btn" class="key" disabled>Jäta vahele</button>
+        <button id="info-btn" class="key" aria-label="Abi / Info"><span class="on-phone">Abi / Info</span><span class="on-desktop">?</span></button>
+        <button id="menu-leave-btn" class="key on-phone">Lahku mängust</button>
+        <p id="menu-room" class="more__room on-phone"></p>
+      </div>
+      <button id="exchange-cancel-btn" class="key">Tühista</button>
+      <button id="exchange-ok-btn" class="key key--main"></button>
+    </div>
+    <div id="shade" class="shade"></div>
+
+    <!-- Error toast -->
+    <div id="error-toast" class="toast hidden" aria-live="assertive"></div>
 
     <!-- Challenge prompt (shown to challenged player) -->
     <div id="challenge-prompt" class="challenge-prompt hidden">
@@ -225,8 +243,6 @@
       </div>
     </div>
 
-    <!-- Error toast -->
-    <div id="error-toast" class="error-toast hidden" aria-live="assertive"></div>
   </div>
 
   <!-- ===== GAME OVER OVERLAY ===== -->
@@ -241,6 +257,6 @@
     </div>
   </div>
 
-  <script type="module" src="js/app.js?v=20261225c"></script>
+  <script type="module" src="js/app.js?v=20261225d"></script>
 </body>
 </html>

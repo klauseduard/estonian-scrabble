@@ -1,0 +1,310 @@
+/* ================================================================
+   The game table: one layout for all screens
+   Phone: scores, board, line, rack and one row of buttons. The messages,
+   the moves and the rare actions open over the board.
+   Wide screens ("beside"): the board on the left, everything else in one
+   column beside it. The page itself never scrolls.
+   ================================================================ */
+
+.table {
+  --rack-gap: 5px;
+  --rack-tile-size: min(48px, calc((100vw - 8px - 6 * var(--rack-gap)) / 7));
+  /* Everything on a phone's screen that is not a square: scores, line, rack,
+     buttons, the gaps with the padding, the grid lines */
+  --around: calc(46px + 44px + var(--rack-tile-size) + 48px + 36px + 16px);
+  --cell-size: min(calc((100vw - 24px) / 15), calc((var(--screen) - var(--around)) / 15));
+
+  position: fixed;
+  inset: 0;
+  overflow: hidden;
+  height: var(--screen);
+  padding: 4px 4px 8px;
+  display: grid;
+  grid-template: 46px 1fr 44px auto 48px / minmax(0, 1fr);
+  gap: 6px;
+  touch-action: manipulation;
+}
+
+.on-desktop { display: none; }
+
+/* ---- Board: things inside squares follow the size of the square ---- */
+
+.table__board { display: flex; align-items: center; justify-content: center; min-height: 0; min-width: 0; }
+
+.table .board-tile { border-radius: max(3px, calc(var(--cell-size) * 0.08)); }
+.table .board-tile--last-move,
+.table .board-tile--current-turn { border-width: max(2px, calc(var(--cell-size) * 0.055)); }
+.table .cell--center .cell__label + .cell__star { font-size: calc(var(--cell-size) * 0.3); }
+
+@media (max-width: 599px) {
+  .table .board-tile__letter { font-size: calc(var(--cell-size) * 0.62); }
+  .table .board-tile__points { font-size: 7px; right: 1px; }
+  .table .board-tile:not(.board-tile--blank) .board-tile__letter { margin-right: 4px; }
+  .table .cell__label { font-size: 8px; }
+}
+
+/* ---- Scores: everybody in equal cells, so nobody can be outside the screen ---- */
+
+.scores { display: flex; gap: 3px; min-width: 0; }
+
+.player {
+  flex: 1 1 0;
+  min-width: 0;
+  padding: 3px 7px;
+  border-radius: 5px;
+  background: var(--panel-bg);
+  display: flex;
+  flex-direction: column;
+  justify-content: center;
+}
+.player__name { font-size: 12px; font-weight: 600; line-height: 1.3; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.player__nums { display: flex; align-items: baseline; justify-content: space-between; gap: 4px; }
+.player__score { font-size: 17px; font-weight: 700; line-height: 1.2; }
+.player__clock { font-size: 11px; font-variant-numeric: tabular-nums; color: var(--text-muted); white-space: nowrap; }
+.player__clock--urgent { color: var(--refused); font-weight: 700; }
+.player__last { display: none; }
+.player--turn { background: linear-gradient(var(--turn-bg), var(--turn-bg)), var(--panel-bg); box-shadow: inset 0 -3px 0 var(--text-gold); }
+.player--turn .player__name { color: var(--text-gold); }
+.player--turn .player__clock:not(.player__clock--urgent) { color: var(--text-light); }
+
+.scores__meta { flex: none; display: flex; align-items: center; }
+.bag { min-width: 36px; display: flex; flex-direction: column; align-items: center; font-size: 14px; font-weight: 700; line-height: 1.2; }
+.bag svg { width: 18px; height: 18px; color: var(--text-muted); }
+.bag__label, .room { display: none; }
+
+/* ---- The line above the rack ---- */
+
+.line { display: flex; align-items: center; gap: 8px; min-width: 0; padding: 0 4px; font-size: 13px; }
+.line__text {
+  flex: 1;
+  min-width: 0;
+  font-weight: 600;
+  line-height: 1.2;
+  overflow: hidden;
+  display: -webkit-box;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 3;
+}
+.line--good .line__text { color: var(--turn-green); }
+.line--refused .line__text { color: var(--refused); }
+.line .key { flex: none; padding: 0 12px; }
+
+/* ---- Rack ---- */
+
+.table__rack { display: flex; justify-content: center; min-width: 0; }
+
+/* ---- Buttons ---- */
+
+.controls { display: grid; grid-template-columns: 48px 48px minmax(0, 1fr) minmax(0, 1.5fr); gap: 6px; font-size: 13px; }
+.controls .key { min-height: 48px; }
+
+/* While tiles are chosen for an exchange, two other buttons take the place */
+#exchange-cancel-btn, #exchange-ok-btn { display: none; }
+.controls--exchange { grid-template-columns: minmax(0, 1fr) minmax(0, 1.5fr); }
+.controls--exchange > * { display: none; }
+.controls--exchange > #exchange-cancel-btn, .controls--exchange > #exchange-ok-btn { display: inline-flex; }
+
+.unread {
+  min-width: 19px;
+  height: 19px;
+  padding: 0 5px;
+  border-radius: 10px;
+  background: var(--btn-danger);
+  color: #FFFFFF;
+  font-size: 12px;
+  font-weight: 700;
+  line-height: 19px;
+  text-align: center;
+}
+.key .unread { position: absolute; top: -5px; right: -5px; }
+.talk__tab .unread { display: inline-block; margin-left: 4px; }
+
+.shade { position: absolute; inset: 0; z-index: 20; background: rgba(0, 0, 0, 0.45); display: none; }
+.table--open .shade { display: block; }
+
+/* ---- Messages and moves ---- */
+
+.talk { display: flex; flex-direction: column; min-height: 0; }
+.talk__head { flex: none; display: flex; border-bottom: 1px solid var(--panel-border); }
+.talk__tab {
+  flex: 1;
+  min-height: 44px;
+  border: none;
+  border-bottom: 3px solid transparent;
+  background: none;
+  font: inherit;
+  font-weight: 600;
+  color: var(--text-muted);
+  cursor: pointer;
+}
+.talk__tab[aria-selected="true"] { color: var(--text-light); border-bottom-color: var(--text-gold); }
+.talk__close { flex: none; width: 48px; border: none; background: none; font: inherit; color: var(--text-light); cursor: pointer; }
+.talk__tab:focus-visible, .talk__close:focus-visible { outline: 2px solid var(--text-gold); outline-offset: -2px; }
+.talk__part { flex: 1; display: flex; flex-direction: column; gap: 8px; min-height: 0; padding-top: 8px; }
+.talk__title { display: none; }
+.talk:not(.talk--moves) #history-section,
+.talk--moves #chat-section { display: none; }
+
+.talk__list { flex: 1; min-height: 0; list-style: none; overflow-y: auto; overscroll-behavior: contain; font-size: 14px; }
+.talk__list li { padding: 0.35em 0.6em; border-radius: 4px; overflow-wrap: anywhere; line-height: 1.35; }
+.talk__list li + li { margin-top: 2px; }
+.talk__list b { font-weight: 700; color: var(--text-gold); margin-right: 0.35em; }
+.talk__list .by-game { color: var(--text-muted); font-style: italic; }
+.talk__list .is-new { background: rgba(255, 255, 255, 0.1); box-shadow: inset 3px 0 0 var(--btn-danger); }
+.move { display: flex; gap: 0.5em; background: rgba(255, 255, 255, 0.05); }
+.move span { flex: 1; min-width: 0; }
+.move em { font-style: normal; font-weight: 700; white-space: nowrap; }
+.talk__write { flex: none; display: flex; gap: 6px; }
+.talk__write .field { height: 44px; }
+
+/* ---- The message box ---- */
+
+.toast {
+  position: absolute;
+  z-index: 1000;
+  width: max-content;
+  max-width: calc(100vw - 24px);
+  padding: 8px 14px;
+  border: 1px solid #E8A030;
+  border-radius: 8px;
+  background: var(--panel-bg);
+  color: var(--text-light);
+  font-size: 13px;
+  font-weight: 600;
+  text-align: center;
+  box-shadow: 0 4px 16px rgba(0, 0, 0, 0.3);
+  animation: fadeIn 0.3s ease-out;
+  pointer-events: none;  /* it must not take the taps meant for what is under it */
+}
+.toast--error { background: var(--btn-danger); border-color: transparent; color: #FFFFFF; }
+
+/* ---- Phone (and every window that is not wide) ---- */
+
+@media not all and (min-aspect-ratio: 5/4) and (min-width: 560px) {
+  .talk {
+    position: fixed;
+    left: 0;
+    right: 0;
+    bottom: 0;
+    z-index: 30;
+    height: min(calc(var(--screen) * 0.64), 440px);
+    padding: 4px 8px 8px;
+    border-top: 1px solid var(--panel-border);
+    border-radius: 12px 12px 0 0;
+    background: var(--panel-bg);
+    box-shadow: 0 -10px 30px rgba(0, 0, 0, 0.45);
+    visibility: hidden;
+    transform: translateY(100%);
+    transition: transform 0.18s ease-out, visibility 0s 0.18s;
+  }
+  .talk--open { visibility: visible; transform: none; transition: transform 0.18s ease-out; }
+
+  .more {
+    position: absolute;
+    left: 4px;
+    bottom: 62px;
+    z-index: 30;
+    min-width: 220px;
+    padding: 6px;
+    border: 1px solid var(--panel-border);
+    border-radius: 10px;
+    background: var(--panel-bg);
+    box-shadow: 0 10px 30px rgba(0, 0, 0, 0.45);
+    display: none;
+  }
+  .more--open { display: block; }
+  .more__room { padding: 8px 12px 4px; font-size: 13px; color: var(--text-muted); }
+  .more .key { width: 100%; justify-content: flex-start; border: none; background: none; font-size: 15px; }
+  .more #info-btn { border-top: 1px solid var(--panel-border); border-radius: 0; margin-top: 4px; }
+
+  .toast { top: 8px; left: 50%; transform: translateX(-50%); }
+}
+
+/* ---- Beside: a wide window ---- */
+
+@media (min-aspect-ratio: 5/4) and (min-width: 560px) {
+  .table {
+    --text: clamp(14px, calc(var(--screen) * 0.0145), 19px);
+    --col: clamp(300px, 28em, 42vw);
+    --rack-gap: 6px;
+    --rack-tile-size: min(clamp(48px, calc(var(--screen) * 0.05), 56px), calc((var(--col) - 6 * var(--rack-gap)) / 7));
+    /* 48px is as large as the board needs to be. Because it is a fixed size,
+       the browser's own zoom makes the board smaller or larger on a big
+       monitor, and the game needs no setting for it. */
+    --cell-size: min(calc((var(--screen) - 32px) / 15), calc((100vw - var(--col) - 64px) / 15), 48px);
+
+    padding: 8px;
+    font-size: var(--text);
+    grid-template:
+      "board scores" auto
+      "board talk" minmax(0, 1fr)
+      "board line" minmax(44px, auto)
+      "board rack" auto
+      "board controls" auto / auto var(--col);
+    gap: 10px 1.4em;
+    justify-content: center;
+    /* The column is as high as the board, and both stand in the middle */
+    height: min(var(--screen), calc(15 * var(--cell-size) + 32px));
+    margin: auto 0;
+  }
+  .on-phone { display: none !important; }
+  .on-desktop { display: inline; }
+
+  .table__board { grid-area: board; }
+
+  .scores { grid-area: scores; display: grid; grid-template-columns: 1fr 1fr; gap: 6px; }
+  .player { padding: 0.35em 0.8em; }
+  .player__name { font-size: 1em; }
+  .player__score { font-size: 1.4em; }
+  .player__clock { font-size: 1em; }
+  .player__last { display: block; font-size: 0.9em; line-height: 1.35; color: var(--text-muted); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  .player__last:empty::before { content: "\00a0"; }  /* the cells keep one height */
+  .scores__meta { grid-column: 1 / -1; justify-content: space-between; color: var(--text-muted); }
+  .bag { min-width: 0; font-size: 1em; font-weight: 400; }
+  .bag svg, .bag__count { display: none; }
+  .bag__label, .room { display: inline; }
+
+  .talk { grid-area: talk; }
+  .talk__close { display: none; }
+  .talk__list { font-size: 1em; }
+
+  .line { grid-area: line; padding: 0; font-size: 1em; }
+  .table__rack { grid-area: rack; justify-content: flex-start; }
+
+  .controls { grid-area: controls; grid-template-columns: 1fr 1fr 44px; font-size: 1em; }
+  .controls .key { min-height: 44px; }
+  #submit-btn { grid-column: 2 / -1; }
+  .more { display: contents; }
+  .controls--exchange { grid-template-columns: 1fr 1.5fr; }
+  .controls--exchange > .more { display: none; }
+
+  .shade { display: none !important; }
+
+  /* Over the messages, never over the board */
+  .toast { position: relative; grid-area: talk; align-self: start; justify-self: stretch; width: auto; max-width: 100%; }
+}
+
+/* A tall column shows the moves and the messages together */
+@media (min-aspect-ratio: 5/4) and (min-width: 560px) and (min-height: 700px) {
+  .talk__head { display: none; }
+  .talk__title { display: block; flex: none; font-size: 1em; font-weight: 600; color: var(--text-muted); border-bottom: 1px solid var(--panel-border); padding-bottom: 0.3em; }
+  .talk:not(.talk--moves) #history-section,
+  .talk--moves #chat-section { display: flex; }
+  #history-section { padding-top: 0; flex-grow: 1.6; }
+}
+
+/* A phone on its side: no room for the messages in the column */
+@media (min-aspect-ratio: 5/4) and (min-width: 560px) and (max-height: 519px) {
+  .table { gap: 6px 10px; --col: clamp(290px, 28em, 46vw); --rack-tile-size: calc((var(--col) - 36px) / 7); }
+  .player { padding: 1px 8px; }
+  .player__score { font-size: 1.2em; }
+  .player__last, .scores__meta { display: none; }
+  .talk { visibility: hidden; }
+  #talk-btn { display: inline-flex !important; order: 1; }
+  .controls { grid-template-columns: 1fr 1fr 44px 44px; }
+  #info-btn { order: 2; }
+  .controls--exchange { grid-template-columns: 1fr 1.5fr; }
+  .controls--exchange > #talk-btn { display: none !important; }
+  .talk--open { visibility: visible; grid-area: scores / scores / controls / controls; z-index: 30; background: var(--page-bg); }
+  .talk__close { display: block; }
+}

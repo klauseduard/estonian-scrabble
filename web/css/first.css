@@ -1,0 +1,117 @@
+/* ================================================================
+   The first page
+   A piece of the board with Estonian words on it says what game this
+   is. On a phone it lies above the page, on a wide screen beside it.
+   ================================================================ */
+
+.first {
+  --cell-size: calc(100vw / 10.4);
+  min-height: var(--screen);
+  display: flex;
+  flex-direction: column;
+}
+
+.first__picture {
+  position: relative;
+  flex: none;
+  height: calc(var(--cell-size) * 5.9);
+  overflow: hidden;
+  background: var(--grid-line);
+}
+
+.first__picture .board {
+  position: absolute;
+  left: 50%;
+  top: 50%;
+  /* The middle of SÕNAMÄNG is the middle of the picture */
+  transform: translate(calc((var(--cell-size) + 1px) * -8), calc((var(--cell-size) + 1px) * -7.5));
+  border-radius: 0;
+  pointer-events: none;
+}
+
+.first__page {
+  width: 100%;
+  max-width: 470px;
+  margin: 0 auto;
+  padding: 14px 16px 24px;
+}
+
+.first__title { font-size: 26px; font-weight: 700; line-height: 1.2; }
+.first__sub { color: var(--text-muted); margin-bottom: 12px; }
+.first__label { display: block; font-weight: 600; margin-bottom: 4px; }
+.first__quiet { color: var(--text-muted); margin-bottom: 4px; }
+.first__error { color: var(--refused); font-size: 14px; }
+.first__error:not(:empty) { margin-top: 6px; }
+.first__note { margin-top: 20px; font-size: 13px; color: var(--text-muted); }
+
+.first h2 { font-size: 1em; font-weight: 700; margin-bottom: 8px; }
+.first section { margin-top: 16px; }
+.first section + section { margin-top: 20px; padding-top: 16px; border-top: 1px solid var(--panel-border); }
+
+.first__pair { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; align-items: center; }
+.first__create .first__pair { margin-top: 8px; }
+.first__pair .key { min-height: 48px; }
+
+/* One of several: the chosen one looks like a tile */
+.choice { display: grid; grid-auto-flow: column; grid-auto-columns: 1fr; gap: 6px; }
+.choice + .choice { margin-top: 6px; }
+.choice .key { padding: 0 4px; font-weight: 400; color: var(--text-muted); }
+.choice .key[aria-checked="true"] {
+  background: var(--tile-face);
+  border-color: var(--tile-border);
+  color: var(--text-dark);
+  font-weight: 600;
+}
+
+.check { display: flex; align-items: center; gap: 10px; min-height: 48px; cursor: pointer; }
+.check input { width: 22px; height: 22px; accent-color: var(--btn-primary); }
+
+.first__rooms ul { list-style: none; }
+.first__rooms li { display: flex; align-items: center; gap: 8px; padding: 4px 0; }
+.first__rooms li + li { border-top: 1px solid var(--panel-border); }
+.first__rooms span { flex: 1; color: var(--text-muted); }
+.first__rooms .key { min-width: 88px; }
+
+/* A game is being set up: no other tap counts */
+.lobby--busy { cursor: progress; }
+
+/* Opened from an invitation: the friend only enters a name and joins */
+.lobby--invited .first__solo,
+.lobby--invited .first__create,
+.lobby--invited .first__rooms { display: none; }
+.lobby--invited .first__join { border-top: none; padding-top: 0; }
+
+/* The picture beside the page; a phone on its side leaves it less room */
+@media (min-aspect-ratio: 5/4) and (min-width: 560px) {
+  .first {
+    --cell-size: max(calc(50vw / 11), calc(var(--screen) / 13));
+    --text: clamp(14px, calc(var(--screen) * 0.0145), 19px);
+    flex-direction: row;
+    font-size: var(--text);
+  }
+  /* The page may be longer than the screen; the picture then stays */
+  .first__picture { flex: 1 1 40%; position: sticky; top: 0; align-self: flex-start; height: var(--screen); }
+  .first__picture .board { top: calc(var(--screen) / 2); }
+  .first__page { flex: 1 1 60%; align-self: center; }
+}
+
+@media (min-aspect-ratio: 5/4) and (min-width: 800px) {
+  .first__picture { flex-basis: 50%; }
+  .first__page {
+    flex-basis: 50%;
+    max-width: none;
+    padding: 10px max(32px, calc((50vw - 34em) / 2));
+  }
+  .first__title { font-size: 2.1em; }
+  .first__sub { margin-bottom: 0.6em; }
+  .first section { margin-top: 0.9em; }
+  .first section + section { margin-top: 1em; padding-top: 0.9em; }
+  .first__note { margin-top: 0.8em; font-size: 0.9em; }
+  .first .key, .first .field, .first .check { min-height: 44px; height: 44px; }
+
+  /* What a field is stands on the left, the field on the right */
+  .first__row { display: grid; grid-template-columns: 8em 1fr; align-items: center; }
+  .first__row > * { margin-bottom: 0; }
+  .first__row .choice + .choice { grid-column: 2; }
+  .first__error { padding-left: 8em; }
+}

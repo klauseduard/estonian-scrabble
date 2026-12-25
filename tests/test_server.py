@@ -1791,6 +1791,53 @@ class TestRematch(_RoomScenario):
         self.assertIs(room_manager.get_room(room.code), room)
 
 
+class TestSystemMessages(_RoomScenario):
+    """The client shows moves in their own list, so the chat must tell them apart."""
+
+    def test_message_that_repeats_a_move_is_marked(self):
+        from server.app import _handle_pass_turn
+
+        room, ws = self._start("Alice", "Bob")
+        self._run(_handle_pass_turn(ws["Alice"], room))
+        frame = self._frames(ws["Bob"], "chat")[-1]
+        self.assertEqual((frame["system"], frame["about_move"]), (True, True))
+
+    def test_other_system_message(self):
+        from server.app import _handle_challenge
+
+        room, ws = self._start("Alice", "Bob")
+        self._force(room, ws["Alice"])
+        self._run(_handle_challenge(ws["Bob"], room))
+        frame = self._frames(ws["Bob"], "chat")[-1]
+        self.assertEqual((frame["system"], frame["about_move"]), (True, False))
+
+    def test_message_from_a_player_is_no_system_message(self):
+        from server.app import _handle_chat
+
+        room, ws = self._start("Alice", "Bob")
+        self._run(_handle_chat(ws["Alice"], room, {"text": "Tere"}))
+        self.assertNotIn("system", self._frames(ws["Bob"], "chat")[-1])
+
+
+class TestChallengeWindow(_RoomScenario):
+    def test_first_tile_of_the_next_player_closes_it_for_everybody(self):
+        """The third player kept the button, and a tap on it could only fail."""
+        room, _ws = self._start("Alice", "Bob", "Cia")
+        room.last_move = {"action": "word", "player_name": "Alice", "challengeable": True}
+        room.save_snapshot("Alice")
+
+        def challengeable(name):
+            ws = next(p["ws"] for p in room.players if p["name"] == name)
+            ws.send_json.reset_mock()
+            self._run(room.broadcast_game_state())
+            return self._frames(ws, "game_state")[-1]["last_move"]["challengeable"]
+
+        self.assertTrue(challengeable("Cia"))
+        room.clear_challenge()  # as when Bob places a tile
+        self.assertFalse(challengeable("Cia"))
+        self.assertFalse(challengeable("Bob"))
+
+
 class TestOneRoomPerConnection(_RoomScenario):
     """A second tap while the first game still starts must not seat a player twice.
 

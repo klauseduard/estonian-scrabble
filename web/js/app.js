@@ -3,8 +3,8 @@
  * Handles view routing (lobby <-> game) and orchestrates all modules.
  */
 
-import ScrabbleWebSocket from "./websocket.js?v=20261225c";
-import { initBoard, updateBoard, showBlankPicker } from "./board.js?v=20261225c";
+import ScrabbleWebSocket from "./websocket.js?v=20261225d";
+import { drawPicture, initBoard, updateBoard, showBlankPicker } from "./board.js?v=20261225d";
 import {
   initRack,
   updateRack,
@@ -13,10 +13,11 @@ import {
   clearSelection,
   setExchangeMode,
   isExchangeMode,
+  getExchangeSelection,
   resetRackOrder,
   shuffleRack,
   localToServerIdx,
-} from "./rack.js?v=20261225c";
+} from "./rack.js?v=20261225d";
 
 /* ------------------------------------------------------------------ */
 /*  State                                                              */
@@ -101,7 +102,24 @@ const TEXT = {
       ? `${names[0]} tahab uuesti mängida ja ootab sind.`
       : `${_listOf(names)} tahavad uuesti mängida ja ootavad sind.`,
   rematchWaiting: (names) => `${_listOf(names)} on veel puudu. Mäng algab ise, kui kõik on kohal.`,
-  exchanged: (name, n) => `${name} vahetas ${n === 1 ? "ühe tähe" : `${n} tähte`}`,
+  yourTurn: "Sinu käik",
+  waiting: (name) => `Ootab: ${name}`,
+  bag: (n) => `Tähti kotis: ${n}`,
+  room: (code) => `Tuba: ${code}`,
+  talk: "Vestlus ja käigud",
+  unread: (n) => (n === 1 ? "1 lugemata sõnum" : `${n} lugemata sõnumit`),
+  chooseTiles: "Vali tähed, mille tahad vahetada.",
+  exchangeSome: (n) => `Vaheta ${n} täh${n === 1 ? "t" : "te"}`,
+  passed: "jättis vahele",
+  exchanged: (n) => `vahetas ${n === 1 ? "ühe tähe" : `${n} tähte`}`,
+  askPass: "Kas jätad käigu vahele?",
+  askPassYes: "Jäta vahele",
+  askPassNo: "Tühista",
+  notInDictionary: (name, words) => `${name}: ${_listOf(words)} ei ole sõnastikus!`,
+  needsApproval: (words) =>
+    `Sõna ${words.join(", ")} ei ole sõnastikus — vajab teiste mängijate heakskiitu.`,
+  nameMissing: "Palun sisesta oma nimi.",
+  codeMissing: "Palun sisesta 4-täheline toa kood.",
 };
 
 /** "A", "A ja B", "A, B ja C" */
@@ -157,14 +175,16 @@ const challengeText = document.getElementById("challenge-text");
 const challengeAcceptBtn = document.getElementById("challenge-accept-btn");
 const challengeRefuseBtn = document.getElementById("challenge-refuse-btn");
 const scorePanel = document.getElementById("score-panel");
-const gameInfoPanel = document.getElementById("game-info-panel");
-const turnIndicator = document.getElementById("turn-indicator");
-const forcedWordAlert = document.getElementById("forced-word-alert");
-const forcedWordText = document.getElementById("forced-word-text");
-const forcedWordChallenge = document.getElementById("forced-word-challenge");
+const scoreMeta = document.getElementById("score-meta");
+const bag = document.getElementById("bag");
+const line = document.getElementById("line");
+const lineText = document.getElementById("line-text");
 const forcedWordOk = document.getElementById("forced-word-ok");
-const tilesRemaining = document.getElementById("tiles-remaining");
-const scorePreview = document.getElementById("score-preview");
+const controls = document.getElementById("controls");
+const exchangeCancelBtn = document.getElementById("exchange-cancel-btn");
+const exchangeOkBtn = document.getElementById("exchange-ok-btn");
+const menuBtn = document.getElementById("menu-btn");
+const menu = document.getElementById("more");
 const errorToast = document.getElementById("error-toast");
 
 /* Game over elements */
@@ -180,27 +200,26 @@ const rematchLine = document.getElementById("rematch-line");
 const askDialog = document.getElementById("ask-dialog");
 const connectionBanner = document.getElementById("connection-banner");
 
-/* Chat elements */
+/* Messages and moves */
+const talk = document.getElementById("talk");
+const talkBtn = document.getElementById("talk-btn");
 const chatMessages = document.getElementById("chat-messages");
 const chatInput = document.getElementById("chat-input");
 const chatSendBtn = document.getElementById("chat-send");
-
-/* Panel tab elements (chat / move history) */
 const tabChatBtn = document.getElementById("tab-chat");
 const tabHistoryBtn = document.getElementById("tab-history");
-const chatSection = document.getElementById("chat-section");
-const historySection = document.getElementById("history-section");
 const moveHistoryEl = document.getElementById("move-history");
 
-/* Turn timer elements/state (issue #38) */
-const turnTimerEl = document.getElementById("turn-timer");
-let turnTimerDeadline = null;
-let turnTimerInterval = null;
+/** @type {number} Messages from other people that this player has not seen. */
+let unread = 0;
 
-/* Chess clock state (issue #39): server snapshot + when we received it */
-let gameClock = null;
-let gameClockReceivedAt = 0;
-let gameClockInterval = null;
+/**
+ * The clocks as the server sent them, and when; between two states they run here.
+ * turn: seconds left for this turn; game: a chess clock for each player.
+ * @type {{at: number, turn: number|null, game: object|null}}
+ */
+let clocks = { at: 0, turn: null, game: null };
+let clockInterval = null;
 
 /* ------------------------------------------------------------------ */
 /*  View routing                                                       */
@@ -248,7 +267,7 @@ async function _connectFromLobby() {
   if (await connectWebSocket()) return true;
   _setBusy(false);
   ws = null;
-  showError(TEXT.serverUnreachable);
+  _lobbyError(TEXT.serverUnreachable);
   return false;
 }
 
@@ -326,7 +345,7 @@ function _endRejoin(message = null) {
   _backToLobby();
   nameInput.value = seat.name;
   roomCodeInput.value = seat.code;
-  lobbyError.textContent = message;
+  _lobbyError(message);
 }
 
 /* A phone suspends the page while the player is in another app, so the time
@@ -373,14 +392,14 @@ function handleServerMessage(msg) {
       _onReconnected(msg);
       break;
     case "player_disconnected":
-      _showLastMoveBanner({ action: "disconnected", player_name: msg.player_name });
+      _showEvent({ action: "disconnected", player_name: msg.player_name });
       break;
     case "player_reconnected":
-      _showLastMoveBanner({ action: "reconnected_other", player_name: msg.player_name });
+      _showEvent({ action: "reconnected_other", player_name: msg.player_name });
       _playTurnSound();
       break;
     case "game_started":
-      _onGameStarted(msg);
+      _onGameStarted();
       break;
     case "game_state":
       _onGameState(msg);
@@ -404,8 +423,7 @@ function handleServerMessage(msg) {
       _onRematchStatus(msg);
       break;
     case "force_approved":
-      forcedWordAlert.classList.add("hidden");
-      break;
+      break;  /* the state that follows no longer asks */
     case "error":
       _onError(msg);
       break;
@@ -487,10 +505,6 @@ function _onPlayerJoined(msg) {
   if (soloDifficulty !== null) return;
   _renderWaitingPlayers();
   _playTurnSound();
-  _showLastMoveBanner({
-    action: "joined",
-    player_name: msg.player_name,
-  });
 }
 
 function _onPlayerLeft(msg) {
@@ -537,13 +551,8 @@ function _clearLastGame() {
   gameOverOverlay.classList.add("hidden");
 }
 
-function _onGameStarted(msg) {
+function _onGameStarted() {
   _clearLastGame();
-  const name = msg.first_player || "?";
-  _showLastMoveBanner({
-    action: "started",
-    player_name: name,
-  });
   _playTurnSound();
 }
 
@@ -561,8 +570,7 @@ function _onGameState(msg) {
   }
   /* Only here: the values are those of the moment when the server sent them,
      and drawing the same state again must not set the clocks back */
-  _syncTurnTimer(msg.turn_time_remaining);
-  _syncGameClock(msg.game_clock);
+  _syncClocks(msg.turn_time_remaining, msg.game_clock);
   _renderGame();
 }
 
@@ -575,20 +583,24 @@ function _onGameOver(msg) {
   /* The result is on the screen, and there is no game to return to */
   _forgetSeat();
   toast.hide();
+  _closeSheets();
   _renderGameOver(msg.scores);
 }
 
 function _onChallenge(msg) {
   const myName = _getMyName();
   /* The question to approve waits until the challenge is settled */
-  forcedWordAlert.classList.add("hidden");
+  if (gameState?.approval) {
+    gameState.approval.challenged = true;
+    _renderActions();
+  }
   if (myName === msg.challenged) {
     /* I'm being challenged — show accept/refuse prompt */
     challengeText.textContent = `${msg.challenger} vaidlustab sinu käigu. Kas võtad tagasi?`;
     challengePrompt.classList.remove("hidden");
   } else {
     /* Someone else is challenging — just show notification */
-    _showLastMoveBanner({
+    _showEvent({
       action: "challenge_pending",
       player_name: msg.challenger,
       challenged: msg.challenged,
@@ -599,14 +611,14 @@ function _onChallenge(msg) {
 function _onChallengeResolved(msg) {
   challengePrompt.classList.add("hidden");
   if (msg.result === "accepted") {
-    _showLastMoveBanner({
+    _showEvent({
       action: "challenge_accepted",
       player_name: msg.challenged,
       challenger: msg.challenger,
     });
     _playTurnSound();
   } else if (msg.result === "refused") {
-    _showLastMoveBanner({
+    _showEvent({
       action: "challenge_refused",
       player_name: msg.challenged,
       challenger: msg.challenger,
@@ -625,22 +637,26 @@ function _getMyName() {
 }
 
 function _onChat(msg) {
-  const div = document.createElement("div");
-  div.className = "chat-message";
+  if (msg.about_move) return;  /* the moves have their own list */
 
-  const nameSpan = document.createElement("span");
-  nameSpan.className = "chat-message__name";
-  nameSpan.textContent = msg.player_name;
+  const seen = _chatIsVisible();
+  if (seen) _forgetNewMarks();
 
-  const textSpan = document.createElement("span");
-  textSpan.className = "chat-message__text";
-  textSpan.textContent = msg.text;
-
-  div.appendChild(nameSpan);
-  div.appendChild(textSpan);
-  chatMessages.appendChild(div);
-
-  /* Auto-scroll to bottom */
+  const item = document.createElement("li");
+  if (msg.system) {
+    item.className = "by-game";
+    item.textContent = msg.text;
+  } else {
+    const name = document.createElement("b");
+    name.textContent = `${msg.player_name}:`;
+    item.append(name, msg.text);
+    if (!seen && msg.player_name !== _getMyName()) {
+      item.className = "is-new";
+      unread++;
+      _renderUnread();
+    }
+  }
+  chatMessages.appendChild(item);
   chatMessages.scrollTop = chatMessages.scrollHeight;
 }
 
@@ -707,10 +723,6 @@ function _renderWaitingPlayers() {
 }
 
 /* ------------------------------------------------------------------ */
-/*  Game rendering                                                     */
-/* ------------------------------------------------------------------ */
-
-/* ------------------------------------------------------------------ */
 /*  Turn notifications                                                 */
 /* ------------------------------------------------------------------ */
 
@@ -754,19 +766,9 @@ function _updateTabTitle(isMyTurn) {
     : DEFAULT_TITLE;
 }
 
-/**
- * Show a last-move banner above the board.
- * @param {object} lastMove - from server
- */
-function _showLastMoveBanner(lastMove) {
-  const text = _moveText(lastMove);
-  if (text) toast.show(text, "error-toast last-move-toast");
-}
-
-/** All moves since this player's last one, a line for each. */
-function _showRecentMoves(moves) {
-  const lines = moves.map(_moveText).filter(Boolean);
-  toast.show(lines.join("\n"), "error-toast last-move-toast", 2500 + 1500 * lines.length);
+/** Tell about an event that is not a move; moves stand in the line above the rack. */
+function _showEvent(event) {
+  toast.show(_moveText(event));
 }
 
 /** One sentence about a move or another event, or "" when there is nothing to say. */
@@ -774,19 +776,14 @@ function _moveText(lastMove) {
   if (!lastMove) return "";
   let text = "";
   if (lastMove.action === "word") {
-    const words = (lastMove.words || []).map((w) => w.word.toUpperCase()).join(", ");
-    text = `${lastMove.player_name} pani lauale ${words} — ${lastMove.total_score} punkti`;
+    text = `${lastMove.player_name} pani lauale ${_wordsOf(lastMove)} — ${lastMove.total_score}\u00a0punkti`;
     if (lastMove.bonus) text += `, neist ${lastMove.bonus} lisapunkti`;
   } else if (lastMove.action === "pass") {
     text = lastMove.timeout
       ? `Aeg sai otsa — ${lastMove.player_name} jättis käigu vahele`
       : `${lastMove.player_name} jättis käigu vahele`;
   } else if (lastMove.action === "exchange") {
-    text = TEXT.exchanged(lastMove.player_name, lastMove.tile_count);
-  } else if (lastMove.action === "started") {
-    text = `Mäng algas! ${lastMove.player_name} alustab.`;
-  } else if (lastMove.action === "joined") {
-    text = `${lastMove.player_name} liitus mänguga`;
+    text = `${lastMove.player_name} ${TEXT.exchanged(lastMove.tile_count)}`;
   } else if (lastMove.action === "disconnected") {
     text = `${lastMove.player_name} katkestas ühenduse`;
   } else if (lastMove.action === "reconnected_other") {
@@ -800,6 +797,18 @@ function _moveText(lastMove) {
   }
 
   return text;
+}
+
+/** What a player did in a few words, for the places where the name stands before it. */
+function _shortMoveText(move) {
+  if (move.action === "word") return `${_wordsOf(move)} ${move.total_score}`;
+  if (move.action === "pass") return TEXT.passed;
+  if (move.action === "exchange") return TEXT.exchanged(move.tile_count);
+  return "";
+}
+
+function _wordsOf(move) {
+  return (move.words || []).map((w) => w.word.toUpperCase()).join(", ");
 }
 
 /**
@@ -820,38 +829,13 @@ function _handleTurnChange(isMyTurn) {
   const turnChanged = prevCurrentPlayerIdx !== null && prevCurrentPlayerIdx !== currentIdx;
   prevCurrentPlayerIdx = currentIdx;
 
-  if (turnChanged) {
-    /* Show what the last player did, or at your turn what all of them did */
-    if (isMyTurn && gameState.recent_moves.length > 1) {
-      _showRecentMoves(gameState.recent_moves);
-    } else if (gameState.last_move) {
-      _showLastMoveBanner(gameState.last_move);
-    }
-
-    /* Notify if it's now our turn */
-    if (isMyTurn) {
-      _playTurnSound();
-    }
-  }
+  if (turnChanged && isMyTurn) _playTurnSound();
 
   _updateTabTitle(isMyTurn);
 }
 
-/**
- * Ask for approval of a word that is not in the dictionary, for as long as
- * the server waits for this player's answer. Drawn from the state and not
- * from the move itself, so that a reload or a refused challenge cannot make
- * the question disappear while the game still waits for the answer.
- */
-function _renderApproval(approval) {
-  const askMe = Boolean(approval && approval.yours && !approval.challenged);
-  forcedWordAlert.classList.toggle("hidden", !askMe);
-  if (askMe) {
-    forcedWordText.textContent =
-      `${approval.player_name}: ${_listOf(approval.words)} ei ole sõnastikus!`;
-  }
-}
-
+/* ------------------------------------------------------------------ */
+/*  Game rendering                                                     */
 /* ------------------------------------------------------------------ */
 
 let boardInitialized = false;
@@ -872,13 +856,16 @@ function _renderGame() {
   if (!rackInitialized) {
     initRack(rackContainer, {
       onTileSelect: () => {},
-      onExchangeConfirm: _handleExchangeConfirm,
+      onExchangeChange: _renderActions,
     });
     rackInitialized = true;
   }
 
   const isMyTurn =
     gameState.current_player_index === myPlayerIndex && !gameState.game_over;
+
+  /* The time can run out while the player chooses tiles to exchange */
+  if (!isMyTurn && isExchangeMode()) setExchangeMode(false);
 
   /* Detect turn changes and fire notifications */
   _handleTurnChange(isMyTurn);
@@ -899,69 +886,105 @@ function _renderGame() {
     isMyTurn,
   });
 
-  updateRack(gameState.rack || []);
+  updateRack(gameState.rack || [], (gameState.current_turn_tiles || []).length);
   _renderMoveHistory(gameState.move_history || []);
+  _renderScores(isMyTurn);
+  _renderActions();
+}
 
-  _renderScorePanel();
-  _renderGameInfo(isMyTurn);
+/** The line above the rack and the buttons below it. */
+function _renderActions() {
+  const isMyTurn =
+    gameState.current_player_index === myPlayerIndex && !gameState.game_over;
+  _renderLine(isMyTurn);
   /* Nobody can move while a word waits for approval */
   _renderControls(isMyTurn && !gameState.approval);
-  _renderApproval(gameState.approval);
-  _renderScorePreview();
 }
 
-function _renderScorePanel() {
-  /* Clear safely */
-  while (scorePanel.firstChild) {
-    scorePanel.removeChild(scorePanel.firstChild);
-  }
+function _span(className, text) {
+  const span = document.createElement("span");
+  span.className = className;
+  span.textContent = text;
+  return span;
+}
 
-  const heading = document.createElement("h2");
-  heading.textContent = "Skoor";
-  scorePanel.appendChild(heading);
+/** A cell for each player: name, score, clock and last move. */
+function _renderScores(isMyTurn) {
+  const computers = new Set(gameState.ai_players || []);
+  const lastMoves = _lastMoves();
+  const cells = gameState.players.map((player, i) => {
+    const cell = document.createElement("div");
+    cell.className = "player";
+    cell.classList.toggle("player--turn", i === gameState.current_player_index);
+    cell.classList.toggle("player--me", i === myPlayerIndex);
 
-  (gameState.players || []).forEach((player, i) => {
-    const row = document.createElement("div");
-    row.className = "score-row";
-    if (i === gameState.current_player_index) {
-      row.classList.add("score-row--active");
+    const name = _span("player__name", player.name);
+    if (i === myPlayerIndex && isMyTurn) {
+      name.textContent = TEXT.yourTurn;
+    } else if (computers.has(i)) {
+      name.replaceChildren(
+        _span("on-desktop", player.name),
+        _span("on-phone", _shortComputerName(player.name, computers.size > 1))
+      );
     }
-    if (i === myPlayerIndex) {
-      row.classList.add("score-row--me");
-    }
+    name.title = player.name;
 
-    const nameSpan = document.createElement("span");
-    nameSpan.className = "score-row__name";
-    nameSpan.textContent = player.name;
-    row.appendChild(nameSpan);
+    const nums = _span("player__nums", "");
+    const clock = _span("player__clock", "");
+    clock.dataset.player = String(i);
+    nums.append(_span("player__score", String(player.score)), clock);
 
-    const scoreSpan = document.createElement("span");
-    scoreSpan.className = "score-row__score";
-    scoreSpan.textContent = String(player.score);
-    row.appendChild(scoreSpan);
-
-    if (gameClock) {
-      const clockSpan = document.createElement("span");
-      clockSpan.className = "score-row__clock";
-      clockSpan.dataset.playerIdx = String(i);
-      row.appendChild(clockSpan);
-    }
-
-    scorePanel.appendChild(row);
+    const move = lastMoves.get(player.name);
+    cell.append(name, nums, _span("player__last", move ? _shortMoveText(move) : ""));
+    return cell;
   });
-  _renderGameClocks();
+  scorePanel.replaceChildren(...cells, scoreMeta);
+
+  const count = TEXT.bag(gameState.tiles_remaining);
+  bag.setAttribute("aria-label", count);
+  bag.querySelector(".bag__count").textContent = String(gameState.tiles_remaining);
+  bag.querySelector(".bag__label").textContent = count;
+  document.getElementById("table-room").textContent = TEXT.room(roomCode);
+  document.getElementById("menu-room").textContent = TEXT.room(roomCode);
+  _renderClocks();
 }
 
-/**
- * Compute a player's live remaining seconds from the last server snapshot.
- * The running player's clock ticks locally between broadcasts.
- */
-function _clockRemainingFor(idx) {
-  let remaining = gameClock.remaining[idx];
-  if (gameClock.running_for === idx) {
-    remaining -= Math.round((Date.now() - gameClockReceivedAt) / 1000);
+/** "Arvuti (lihtne) 2" has no room on a phone: "Arvuti", or among several "Lihtne 2". */
+function _shortComputerName(name, among) {
+  const [, base, kind, number] = name.match(/^(.*?) \((.*?)\)(.*)$/) || [null, name];
+  return among && kind ? kind[0].toUpperCase() + kind.slice(1) + number : base;
+}
+
+/** The last move of each player that still counts, by name. */
+function _lastMoves() {
+  const moves = [];
+  for (const move of gameState.move_history || []) {
+    if (move.action === "challenge_accepted") {
+      moves.pop();  /* the move before it was taken back */
+    } else {
+      moves.push(move);
+    }
   }
-  return remaining;
+  return new Map(moves.map((move) => [move.player_name, move]));
+}
+
+/* ---- Clocks ---- */
+
+/** Take over the clocks of a new state, or stop showing any. */
+function _syncClocks(turn, game) {
+  clocks = { at: Date.now(), turn: turn ?? null, game: game || null };
+  clearInterval(clockInterval);
+  clockInterval = clocks.turn !== null || clocks.game ? setInterval(_renderClocks, 1000) : null;
+}
+
+/** Seconds that player *i* has left now, or null when no clock runs for them. */
+function _secondsLeft(i) {
+  const passed = Math.round((Date.now() - clocks.at) / 1000);
+  if (clocks.game) {
+    return clocks.game.remaining[i] - (clocks.game.running_for === i ? passed : 0);
+  }
+  if (clocks.turn === null || i !== gameState.current_player_index) return null;
+  return Math.max(0, Math.round(clocks.turn) - passed);
 }
 
 function _formatClock(seconds) {
@@ -970,124 +993,114 @@ function _formatClock(seconds) {
   return `${sign}${Math.floor(abs / 60)}:${String(abs % 60).padStart(2, "0")}`;
 }
 
-function _renderGameClocks() {
-  if (!gameClock) return;
-  scorePanel.querySelectorAll(".score-row__clock").forEach((el) => {
-    const idx = parseInt(el.dataset.playerIdx, 10);
-    const remaining = _clockRemainingFor(idx);
-    el.textContent = `⏱ ${_formatClock(remaining)}`;
-    el.classList.toggle("score-row__clock--overtime", remaining < 0);
-    el.classList.toggle(
-      "score-row__clock--urgent",
-      remaining >= 0 && remaining <= 30 && gameClock.running_for === idx
-    );
+function _renderClocks() {
+  if (!gameState) return;
+  scorePanel.querySelectorAll(".player__clock").forEach((el) => {
+    const i = Number(el.dataset.player);
+    const left = _secondsLeft(i);
+    el.textContent = left === null ? "" : _formatClock(left);
+    const urgent = clocks.game ? left < 0 || (left <= 30 && clocks.game.running_for === i) : left <= 15;
+    el.classList.toggle("player__clock--urgent", left !== null && urgent);
   });
 }
 
-/** Sync chess-clock state from a game_state payload. */
-function _syncGameClock(clock) {
-  gameClock = clock || null;
-  gameClockReceivedAt = Date.now();
-  if (gameClock && !gameClockInterval) {
-    gameClockInterval = setInterval(_renderGameClocks, 1000);
-  } else if (!gameClock && gameClockInterval) {
-    clearInterval(gameClockInterval);
-    gameClockInterval = null;
-  }
-}
+/* ---- The line above the rack ---- */
 
-function _renderGameInfo(isMyTurn) {
-  const currentPlayer = gameState.players[gameState.current_player_index];
-  if (isMyTurn) {
-    turnIndicator.textContent = "Sinu käik";
-    turnIndicator.className = "turn-indicator turn-indicator--your-turn";
-  } else {
-    turnIndicator.textContent = `Ootab: ${currentPlayer ? currentPlayer.name : "..."}`;
-    turnIndicator.className = "turn-indicator turn-indicator--waiting";
-  }
-  tilesRemaining.textContent = `Tähti kotis: ${gameState.tiles_remaining}`;
+/**
+ * What the line says and which of its buttons it needs. All of it comes from
+ * the state, so that a reload cannot make a question disappear while the game
+ * still waits for the answer.
+ * @returns {{text: string, kind?: "good"|"refused", buttons?: HTMLElement[]}}
+ */
+function _lineContent(isMyTurn) {
+  const { approval, last_move: lastMove, recent_moves: recent } = gameState;
+  if (isExchangeMode()) return { text: TEXT.chooseTiles };
 
-  const roomCodeEl = document.getElementById("game-room-code");
-  if (roomCodeEl && roomCode) {
-    while (roomCodeEl.firstChild) roomCodeEl.removeChild(roomCodeEl.firstChild);
-    const label = document.createTextNode("Tuba: ");
-    const codeSpan = document.createElement("span");
-    codeSpan.textContent = roomCode;
-    roomCodeEl.appendChild(label);
-    roomCodeEl.appendChild(codeSpan);
-  }
-}
-
-function _renderControls(isMyTurn) {
-  const hasTilesPlaced = (gameState.current_turn_tiles || []).length > 0;
-
-  /* Also for a move that will be refused: the answer says what is wrong */
-  submitBtn.disabled = !isMyTurn || !hasTilesPlaced;
-  arrangeBtn.textContent = hasTilesPlaced ? TEXT.recall : TEXT.shuffle;
-  passBtn.disabled = !isMyTurn;
-  exchangeBtn.disabled =
-    !isMyTurn || gameState.tiles_remaining < 7 || hasTilesPlaced;
-
-  /* Show "Palu heakskiitu" once the server refused a word as unknown, and not
-     for tiles that lie wrong, because no approval can help those. Hidden without human opponents — there is nobody to ask for approval
-     and the word would commit unopposed (the server rejects it too). */
-  const aiSet = new Set(gameState.ai_players || []);
-  const hasHumanOpponent = (gameState.players || []).some(
-    (p, i) => i !== myPlayerIndex && !aiSet.has(i)
-  );
-  const showForce = isMyTurn && refusal?.reason === "words" && hasHumanOpponent;
-  forceSubmitBtn.classList.toggle("hidden", !showForce);
-  forceSubmitBtn.disabled = !showForce;
-
-  /* Show challenge button when the last move is challengeable and it's not my
-     move. Placing a tile accepts that move, so the button goes with it. */
-  const lastMove = gameState.last_move;
-  const canChallenge = lastMove && lastMove.challengeable && !hasTilesPlaced &&
-    lastMove.player_name !== _getMyName();
-  challengeBtn.classList.toggle("hidden", !canChallenge);
-  challengeBtn.disabled = !canChallenge;
-
-  /* Disable board interaction when not our turn */
-  const board = document.querySelector(".board");
-  if (board) {
-    board.classList.toggle("board--disabled", !isMyTurn);
-  }
-}
-
-function _renderScorePreview() {
-  /* Clear safely */
-  while (scorePreview.firstChild) {
-    scorePreview.removeChild(scorePreview.firstChild);
+  if (approval) {
+    return approval.yours && !approval.challenged
+      ? {
+          text: TEXT.notInDictionary(approval.player_name, approval.words),
+          buttons: [challengeBtn, forcedWordOk],
+        }
+      : { text: TEXT.needsApproval(approval.words) };
   }
 
-  scorePreview.classList.toggle("score-preview--refused", refusal !== null);
   if (refusal) {
     const { reason, words } = refusal;
-    scorePreview.textContent = reason === "words" ? TEXT.refused.words(words) : TEXT.refused[reason];
-    return;
+    /* An approval can only help a word that the dictionary lacks, and only a
+       person can give it: against computers alone the server refuses it too */
+    const computers = new Set(gameState.ai_players || []);
+    const canAsk = reason === "words" &&
+      gameState.players.some((p, i) => i !== myPlayerIndex && !computers.has(i));
+    return {
+      kind: "refused",
+      text: reason === "words" ? TEXT.refused.words(words) : TEXT.refused[reason],
+      buttons: canAsk ? [forceSubmitBtn] : [],
+    };
   }
 
-  const preview = gameState.score_preview || [];
-  if (preview.length === 0) {
-    scorePreview.textContent = "";
-    return;
-  }
+  if (gameState.score_preview?.length > 0) return { kind: "good", text: _previewText() };
+  if (_hasTilesPlaced()) return { text: "" };
 
-  let total = 0;
-  const parts = [];
-  for (const entry of preview) {
-    parts.push(`${entry.word.toUpperCase()}: ${entry.score}`);
-    total += entry.score;
+  /* Placing a tile accepts the last move, so the button goes with it */
+  const canChallenge = lastMove?.challengeable && lastMove.player_name !== _getMyName();
+  const buttons = canChallenge ? [challengeBtn] : [];
+  if (isMyTurn && recent.length === 0) return { text: TEXT.yourTurn, buttons };
+  if (isMyTurn && recent.length === 1) return { text: _moveText(recent[0]), buttons };
+
+  const parts = recent.map((move) => `${move.player_name}: ${_shortMoveText(move)}`);
+  if (!isMyTurn) {
+    parts.unshift(TEXT.waiting(gameState.players[gameState.current_player_index].name));
   }
+  return { text: parts.join(" · "), buttons };
+}
+
+function _renderLine(isMyTurn) {
+  const { text, kind, buttons = [] } = _lineContent(isMyTurn);
+  if (lineText.textContent !== text) lineText.textContent = text;  /* read aloud once */
+  line.classList.toggle("line--good", kind === "good");
+  line.classList.toggle("line--refused", kind === "refused");
+  for (const button of [forceSubmitBtn, challengeBtn, forcedWordOk]) {
+    button.classList.toggle("hidden", !buttons.includes(button));
+    button.disabled = false;
+  }
+}
+
+/** The score of the tiles on the board, word by word. */
+function _previewText() {
+  const parts = gameState.score_preview.map((e) => `${e.word.toUpperCase()}: ${e.score}`);
+  let total = gameState.score_preview.reduce((sum, e) => sum + e.score, 0);
   if (gameState.turn_bonus) {
     parts.push(`${gameState.turn_bonus} lisapunkti`);
     total += gameState.turn_bonus;
   }
+  return `${parts.join(" + ")} = ${total}\u00a0punkti`;
+}
 
-  const text = document.createElement("span");
-  text.className = "score-preview__text";
-  text.textContent = parts.join(" + ") + ` = ${total} punkti`;
-  scorePreview.appendChild(text);
+/* ---- Buttons ---- */
+
+/** Whether tiles of this turn lie on the board; the server tells only their owner. */
+function _hasTilesPlaced() {
+  return (gameState.current_turn_tiles || []).length > 0;
+}
+
+function _renderControls(canAct) {
+  const hasTilesPlaced = _hasTilesPlaced();
+
+  /* Open also for a move that will be refused, because the answer says what is
+     wrong; the same tiles need no second answer */
+  submitBtn.disabled = !canAct || !hasTilesPlaced || refusal !== null;
+  arrangeBtn.textContent = hasTilesPlaced ? TEXT.recall : TEXT.shuffle;
+  passBtn.disabled = !canAct;
+  exchangeBtn.disabled = !canAct || gameState.tiles_remaining < 7 || hasTilesPlaced;
+
+  controls.classList.toggle("controls--exchange", isExchangeMode());
+  const chosen = getExchangeSelection().length;
+  exchangeOkBtn.textContent = TEXT.exchangeSome(chosen);
+  exchangeOkBtn.disabled = chosen === 0;
+
+  /* Disable board interaction when not our turn */
+  boardContainer.querySelector(".board").classList.toggle("board--disabled", !canAct);
 }
 
 /* ------------------------------------------------------------------ */
@@ -1287,10 +1300,9 @@ function _handleBoardCellRightClick(row, col) {
   }
 }
 
-function _handleExchangeConfirm(tileIndices) {
-  /* The player may have shuffled the rack, and the server knows its own order */
-  ws.exchangeTiles(tileIndices.map((idx) => localToServerIdx(idx, gameState.rack)));
-  setExchangeMode(false);
+function _toggleExchange(on) {
+  setExchangeMode(on);
+  _renderActions();
 }
 
 /* ------------------------------------------------------------------ */
@@ -1300,11 +1312,11 @@ function _handleExchangeConfirm(tileIndices) {
 /** The message box over the game. A new message replaces the old one and its timer. */
 const toast = {
   timer: null,
-  show(text, className = "error-toast", ms = 4000) {
+  show(text, isError = false) {
     errorToast.textContent = text;
-    errorToast.className = className;
+    errorToast.className = isError ? "toast toast--error" : "toast";
     clearTimeout(this.timer);
-    this.timer = setTimeout(() => this.hide(), ms);
+    this.timer = setTimeout(() => this.hide(), 4000);
   },
   hide() {
     clearTimeout(this.timer);
@@ -1314,11 +1326,15 @@ const toast = {
 
 /**
  * Ask a question that the player must answer before anything happens.
+ * @param {boolean} [isFinal] - whether "yes" ends something, and so is red
  * @returns {Promise<boolean>} true for the first button; Esc counts as the second
  */
-function _ask(question, yes, no) {
+function _ask(question, yes, no, isFinal = true) {
   document.getElementById("ask-text").textContent = question;
-  document.getElementById("ask-yes").textContent = yes;
+  const yesBtn = document.getElementById("ask-yes");
+  yesBtn.textContent = yes;
+  yesBtn.classList.toggle("btn--danger", isFinal);
+  yesBtn.classList.toggle("btn--secondary", !isFinal);
   document.getElementById("ask-no").textContent = no;
   askDialog.returnValue = "";
   askDialog.showModal();
@@ -1329,18 +1345,32 @@ function _ask(question, yes, no) {
   });
 }
 
-/**
- * Show a transient error toast.
- * @param {string} message
- */
+/** An error, on the first page or over the game. */
 function showError(message) {
-  /* Show in lobby error area if on lobby view */
   if (!lobbyView.classList.contains("hidden")) {
-    lobbyError.textContent = message;
-    return;
+    _lobbyError(message);
+  } else {
+    toast.show(message, true);
   }
+}
 
-  toast.show(message);
+/**
+ * Show an error on the first page, under the name. On a phone the button that
+ * caused it may be a screen further down, so the page moves to the message.
+ * @param {HTMLElement} [field] - what the player has to fill in
+ */
+function _lobbyError(message, field = null) {
+  lobbyError.textContent = message;
+  if (field) field.focus();
+  (field || lobbyError).scrollIntoView({ block: "center" });
+}
+
+/** The name on the first page, or null after asking for it. */
+function _requiredName() {
+  const name = nameInput.value.trim();
+  if (name) return name;
+  _lobbyError(TEXT.nameMissing, nameInput);
+  return null;
 }
 
 /* ------------------------------------------------------------------ */
@@ -1349,7 +1379,7 @@ function showError(message) {
 
 const publicToggle = document.getElementById("public-toggle");
 
-/* --- Time control chips (mode row + value row) --- */
+/* --- Time control: the mode, then the value --- */
 
 const timerModeRow = document.getElementById("timer-mode-row");
 const timerValueRow = document.getElementById("timer-value-row");
@@ -1363,9 +1393,10 @@ const TIMER_VALUES = {
 let timerMode = "none";
 let timerSeconds = null;
 
-function _selectChip(row, chip) {
-  row.querySelectorAll(".chip").forEach((c) => c.classList.remove("chip--active"));
-  chip.classList.add("chip--active");
+function _choose(row, chosen) {
+  row.querySelectorAll("[role=radio]").forEach((choice) => {
+    choice.setAttribute("aria-checked", String(choice === chosen));
+  });
 }
 
 function _renderTimerValueRow() {
@@ -1377,30 +1408,31 @@ function _renderTimerValueRow() {
   }
   timerValueRow.classList.remove("hidden");
   for (const [seconds, label] of TIMER_VALUES[timerMode]) {
-    const chip = document.createElement("button");
-    chip.type = "button";
-    chip.className = "chip";
-    chip.textContent = label;
-    if (seconds === timerSeconds) chip.classList.add("chip--active");
-    chip.addEventListener("click", () => {
+    const choice = document.createElement("button");
+    choice.type = "button";
+    choice.className = "key";
+    choice.setAttribute("role", "radio");
+    choice.setAttribute("aria-checked", String(seconds === timerSeconds));
+    choice.textContent = label;
+    choice.addEventListener("click", () => {
       timerSeconds = seconds;
-      _selectChip(timerValueRow, chip);
+      _choose(timerValueRow, choice);
     });
-    timerValueRow.appendChild(chip);
+    timerValueRow.appendChild(choice);
   }
 }
 
-timerModeRow.querySelectorAll(".chip").forEach((chip) => {
-  chip.addEventListener("click", () => {
-    timerMode = chip.dataset.mode;
+timerModeRow.querySelectorAll("[role=radio]").forEach((choice) => {
+  choice.addEventListener("click", () => {
+    timerMode = choice.dataset.mode;
     /* Default to the first option of the newly chosen mode */
     timerSeconds = timerMode === "none" ? null : TIMER_VALUES[timerMode][0][0];
-    _selectChip(timerModeRow, chip);
+    _choose(timerModeRow, choice);
     _renderTimerValueRow();
   });
 });
 
-/** Time limits that the chips select: [per turn, per game]; at most one is set. */
+/** The chosen time limits: [per turn, per game]; at most one is set. */
 function _timeLimits() {
   return [timerMode === "turn" ? timerSeconds : null, timerMode === "game" ? timerSeconds : null];
 }
@@ -1424,11 +1456,8 @@ document.getElementById("solo-strong-btn").addEventListener("click", () => {
 });
 
 createBtn.addEventListener("click", async () => {
-  const name = nameInput.value.trim();
-  if (!name) {
-    lobbyError.textContent = "Palun sisesta oma nimi.";
-    return;
-  }
+  const name = _requiredName();
+  if (!name) return;
   lobbyError.textContent = "";
   if (!(await _connectFromLobby())) return;
   ws.createRoom(name, publicToggle.checked, ..._timeLimits());
@@ -1440,14 +1469,11 @@ nameInput.addEventListener("keydown", (e) => {
 });
 
 joinBtn.addEventListener("click", async () => {
-  const name = nameInput.value.trim();
+  const name = _requiredName();
+  if (!name) return;
   const code = roomCodeInput.value.trim().toUpperCase();
-  if (!name) {
-    lobbyError.textContent = "Palun sisesta oma nimi.";
-    return;
-  }
-  if (!code || code.length !== 4) {
-    lobbyError.textContent = "Palun sisesta 4-täheline toa kood.";
+  if (code.length !== 4) {
+    _lobbyError(TEXT.codeMissing, roomCodeInput);
     return;
   }
   lobbyError.textContent = "";
@@ -1456,7 +1482,7 @@ joinBtn.addEventListener("click", async () => {
 });
 
 arrangeBtn.addEventListener("click", () => {
-  if ((gameState.current_turn_tiles || []).length > 0) {
+  if (_hasTilesPlaced()) {
     ws.recallTiles();
   } else {
     shuffleRack();
@@ -1520,36 +1546,34 @@ forceSubmitBtn.addEventListener("click", () => {
 });
 
 passBtn.addEventListener("click", async () => {
-  if (
-    gameState.pass_ends_game &&
-    !(await _ask(TEXT.passEndsGame, TEXT.passEndsGameYes, TEXT.passEndsGameNo))
-  ) {
-    return;
+  if (gameState.pass_ends_game) {
+    if (!(await _ask(TEXT.passEndsGame, TEXT.passEndsGameYes, TEXT.passEndsGameNo))) return;
+  } else if (!_isPhone()) {
+    /* On a phone the button is in the menu, where nobody touches it by accident */
+    if (!(await _ask(TEXT.askPass, TEXT.askPassYes, TEXT.askPassNo, false))) return;
   }
   ws.passTurn();
 });
 
-exchangeBtn.addEventListener("click", () => {
-  if (isExchangeMode()) {
-    setExchangeMode(false);
-  } else {
-    setExchangeMode(true);
-  }
+exchangeBtn.addEventListener("click", () => _toggleExchange(true));
+exchangeCancelBtn.addEventListener("click", () => _toggleExchange(false));
+exchangeOkBtn.addEventListener("click", () => {
+  /* The player may have shuffled the rack, and the server knows its own order */
+  ws.exchangeTiles(getExchangeSelection().map((idx) => localToServerIdx(idx, gameState.rack)));
+  _toggleExchange(false);
 });
 
+/* Both answers count once; the next state shows what the line needs then */
 challengeBtn.addEventListener("click", () => {
   ws.challenge();
-  forcedWordAlert.classList.add("hidden");
-});
-
-forcedWordChallenge.addEventListener("click", () => {
-  ws.challenge();
-  forcedWordAlert.classList.add("hidden");
+  challengeBtn.disabled = true;
+  forcedWordOk.disabled = true;
 });
 
 forcedWordOk.addEventListener("click", () => {
   ws.forceAck();
-  forcedWordAlert.classList.add("hidden");
+  challengeBtn.disabled = true;
+  forcedWordOk.disabled = true;
 });
 
 challengeAcceptBtn.addEventListener("click", () => {
@@ -1573,9 +1597,11 @@ playAgainBtn.addEventListener("click", () => {
 leaveBtn.addEventListener("click", _backToLobby);
 
 leaveWaitingBtn.addEventListener("click", _backToLobby);
-leaveGameBtn.addEventListener("click", async () => {
+async function _askToLeave() {
   if (await _ask(TEXT.leaveGame(roomCode), TEXT.leaveGameYes, TEXT.leaveGameNo)) _backToLobby();
-});
+}
+leaveGameBtn.addEventListener("click", _askToLeave);
+document.getElementById("menu-leave-btn").addEventListener("click", _askToLeave);
 
 /* Test tab — opens second window with room code pre-filled */
 document.getElementById("open-test-tab").addEventListener("click", (e) => {
@@ -1622,126 +1648,142 @@ chatInput.addEventListener("keydown", (e) => {
 });
 
 /* ------------------------------------------------------------------ */
-/*  Turn timer countdown (issue #38)                                   */
+/*  Messages and moves                                                 */
 /* ------------------------------------------------------------------ */
 
-/**
- * Sync the countdown to the server's remaining seconds (or hide it).
- * The client ticks locally between game_state broadcasts.
- * @param {number|null|undefined} remainingSeconds
- */
-function _syncTurnTimer(remainingSeconds) {
-  if (remainingSeconds === null || remainingSeconds === undefined) {
-    turnTimerDeadline = null;
-    if (turnTimerInterval) {
-      clearInterval(turnTimerInterval);
-      turnTimerInterval = null;
-    }
-    turnTimerEl.classList.add("hidden");
-    return;
-  }
+/* On a wide screen both stand beside the board, or share a place with two
+   tabs. On a phone they are a sheet over the board, as is the menu. */
 
-  turnTimerDeadline = Date.now() + remainingSeconds * 1000;
-  turnTimerEl.classList.remove("hidden");
-  _renderTurnTimer();
-  if (!turnTimerInterval) {
-    turnTimerInterval = setInterval(_renderTurnTimer, 1000);
-  }
+/** Whether the buttons that open the sheet and the menu are on the screen. */
+function _isPhone() {
+  return menuBtn.offsetParent !== null;
 }
 
-function _renderTurnTimer() {
-  if (turnTimerDeadline === null) return;
-  const remaining = Math.max(0, Math.round((turnTimerDeadline - Date.now()) / 1000));
-  const m = Math.floor(remaining / 60);
-  const s = remaining % 60;
-  turnTimerEl.textContent = `⏱ ${m}:${String(s).padStart(2, "0")}`;
-  turnTimerEl.classList.toggle("turn-timer--urgent", remaining <= 15);
+function _setSheets({ talkOpen = false, menuOpen = false }) {
+  talk.classList.toggle("talk--open", talkOpen);
+  menu.classList.toggle("more--open", menuOpen);
+  gameView.classList.toggle("table--open", talkOpen || menuOpen);
+  talkBtn.setAttribute("aria-expanded", String(talkOpen));
+  menuBtn.setAttribute("aria-expanded", String(menuOpen));
+  if (!talkOpen) _forgetNewMarks();
+  _markRead();
 }
 
-/* ------------------------------------------------------------------ */
-/*  Panel tabs: chat / move history                                    */
-/* ------------------------------------------------------------------ */
-
-function _selectPanelTab(showHistory) {
-  chatSection.classList.toggle("hidden", showHistory);
-  historySection.classList.toggle("hidden", !showHistory);
-  tabChatBtn.classList.toggle("panel-tab--active", !showHistory);
-  tabHistoryBtn.classList.toggle("panel-tab--active", showHistory);
-  tabChatBtn.setAttribute("aria-selected", String(!showHistory));
-  tabHistoryBtn.setAttribute("aria-selected", String(showHistory));
-  if (showHistory) {
-    moveHistoryEl.scrollTop = moveHistoryEl.scrollHeight;
-  } else {
-    chatMessages.scrollTop = chatMessages.scrollHeight;
-  }
+function _closeSheets() {
+  _setSheets({});
 }
 
-tabChatBtn.addEventListener("click", () => _selectPanelTab(false));
-tabHistoryBtn.addEventListener("click", () => _selectPanelTab(true));
+function _showMoves(show) {
+  talk.classList.toggle("talk--moves", show);
+  tabChatBtn.setAttribute("aria-selected", String(!show));
+  tabHistoryBtn.setAttribute("aria-selected", String(show));
+  moveHistoryEl.scrollTop = moveHistoryEl.scrollHeight;
+  chatMessages.scrollTop = chatMessages.scrollHeight;
+  _markRead();
+}
+
+talkBtn.addEventListener("click", () => {
+  _setSheets({ talkOpen: true });
+  _showMoves(talk.classList.contains("talk--moves") && unread === 0);
+});
+menuBtn.addEventListener("click", () => {
+  _setSheets({ menuOpen: !menu.classList.contains("more--open") });
+});
+menu.addEventListener("click", (e) => {
+  if (e.target.closest("button")) _closeSheets();
+});
+document.getElementById("talk-close").addEventListener("click", _closeSheets);
+document.getElementById("shade").addEventListener("click", _closeSheets);
+document.addEventListener("keydown", (e) => {
+  if (e.key === "Escape") _closeSheets();
+});
+tabChatBtn.addEventListener("click", () => _showMoves(false));
+tabHistoryBtn.addEventListener("click", () => _showMoves(true));
+
+/* ---- Unread messages ---- */
+
+function _chatIsVisible() {
+  return document.visibilityState === "visible" && chatMessages.offsetParent !== null &&
+    getComputedStyle(chatMessages).visibility === "visible";
+}
+
+/** The player sees the messages now; the marks show which of them are new. */
+function _markRead() {
+  if (unread === 0 || !_chatIsVisible()) return;
+  unread = 0;
+  _renderUnread();
+}
+
+function _forgetNewMarks() {
+  if (unread > 0) return;
+  chatMessages.querySelectorAll(".is-new").forEach((item) => item.classList.remove("is-new"));
+}
+
+function _renderUnread() {
+  gameView.querySelectorAll(".unread").forEach((badge) => {
+    badge.textContent = String(unread);
+    badge.classList.toggle("hidden", unread === 0);
+  });
+  talkBtn.setAttribute("aria-label", unread ? `${TEXT.talk}, ${TEXT.unread(unread)}` : TEXT.talk);
+}
+
+document.addEventListener("visibilitychange", _markRead);
+/* Turning the phone, or its keyboard, can open and shorten the lists */
+window.addEventListener("resize", () => _showMoves(talk.classList.contains("talk--moves")));
+
+/* ---- Moves ---- */
 
 /**
  * Rebuild the move history list from the server-provided history.
  * @param {object[]} history - list of move records
  */
 function _renderMoveHistory(history) {
-  while (moveHistoryEl.firstChild) {
-    moveHistoryEl.removeChild(moveHistoryEl.firstChild);
-  }
+  /* The same moves: leave the list where the player has scrolled it */
+  const look = JSON.stringify(history);
+  if (moveHistoryEl.dataset.look === look) return;
+  moveHistoryEl.dataset.look = look;
 
-  if (!history || history.length === 0) {
+  if (history.length === 0) {
     const empty = document.createElement("li");
-    empty.className = "move-history__empty";
+    empty.className = "by-game";
     empty.textContent = "Käike pole veel tehtud";
-    moveHistoryEl.appendChild(empty);
+    moveHistoryEl.replaceChildren(empty);
     return;
   }
 
-  for (const move of history) {
-    const li = document.createElement("li");
-    li.className = "move-history__entry";
-
-    if (move.action === "word") {
-      const nameSpan = document.createElement("span");
-      nameSpan.className = "move-history__player";
-      nameSpan.textContent = move.player_name;
-
-      const scoreSpan = document.createElement("span");
-      scoreSpan.className = "move-history__score";
-      scoreSpan.textContent = `${move.total_score} p`;
-
-      const words = (move.words || []).map((w) => w.word.toUpperCase()).join(", ");
-      const textSpan = document.createElement("span");
-      textSpan.textContent = move.forced ? `${words} ⚠` : words;
-      if (move.bonus) {
-        textSpan.textContent += ` (+${move.bonus})`;
-        textSpan.title = `${move.bonus} lisapunkti kõigi seitsme tähe eest`;
-      }
-      if (move.forced) {
-        textSpan.title = "Sõnastikuväline sõna, mängijate heakskiidul";
-      }
-
-      li.appendChild(nameSpan);
-      li.appendChild(scoreSpan);
-      li.appendChild(textSpan);
-    } else {
-      li.classList.add("move-history__entry--event");
-      if (move.action === "pass") {
-        li.textContent = move.timeout
-          ? `${move.player_name} jättis vahele (aeg sai otsa)`
-          : `${move.player_name} jättis vahele`;
-      } else if (move.action === "exchange") {
-        li.textContent = TEXT.exchanged(move.player_name, move.tile_count);
-      } else if (move.action === "challenge_accepted") {
-        li.textContent = `${move.challenged} võttis käigu tagasi`;
-      } else {
-        continue;
-      }
-    }
-
-    moveHistoryEl.appendChild(li);
-  }
-
+  moveHistoryEl.replaceChildren(...history.map(_moveItem));
   moveHistoryEl.scrollTop = moveHistoryEl.scrollHeight;
+}
+
+function _moveItem(move) {
+  const item = document.createElement("li");
+  item.className = "move";
+  const name = document.createElement("b");
+  const what = document.createElement("span");
+  item.append(name, what);
+  name.textContent = move.player_name;
+
+  if (move.action === "challenge_accepted") {
+    name.textContent = move.challenged;
+    what.textContent = "võttis käigu tagasi";
+  } else if (move.action === "word") {
+    what.textContent = _wordsOf(move);
+    if (move.bonus) {
+      what.textContent += ` (+${move.bonus})`;
+      what.title = `${move.bonus} lisapunkti kõigi seitsme tähe eest`;
+    }
+    if (move.forced) {
+      what.textContent += " ⚠";
+      what.title = "Sõnastikuväline sõna, mängijate heakskiidul";
+    }
+    const score = document.createElement("em");
+    score.textContent = `${move.total_score}\u00a0p`;
+    item.append(score);
+  } else {
+    what.textContent = _shortMoveText(move);
+    if (move.timeout) what.textContent += " (aeg sai otsa)";
+  }
+  return item;
 }
 
 function _resetClientState() {
@@ -1767,16 +1809,20 @@ function _resetClientState() {
     rackContainer.removeChild(rackContainer.firstChild);
   }
 
-  /* Reset chat */
-  while (chatMessages.firstChild) {
-    chatMessages.removeChild(chatMessages.firstChild);
-  }
+  /* Reset chat, sheets and clocks */
+  chatMessages.replaceChildren();
+  unread = 0;
+  _renderUnread();
+  _closeSheets();
+  _showMoves(false);
+  _syncClocks(null, null);
 }
 
 /* ------------------------------------------------------------------ */
 /*  Initialize                                                         */
 /* ------------------------------------------------------------------ */
 
+drawPicture(document.getElementById("first-picture"));
 showView(lobbyView);
 
 /* Auto-fill room code from URL parameter (e.g. ?join=ABCD) */
@@ -1795,63 +1841,43 @@ if (savedSeat && (!joinCode || joinCode === savedSeat.code)) {
 /*  Public lobby                                                       */
 /* ------------------------------------------------------------------ */
 
+const publicRooms = document.getElementById("public-rooms");
 const publicRoomsList = document.getElementById("public-rooms-list");
-let lobbyRefreshInterval = null;
 
+/** The public games, when there are any; an empty list would only take room. */
 async function _refreshPublicRooms() {
+  let rooms;
   try {
-    const resp = await fetch("lobby");
-    const data = await resp.json();
-    while (publicRoomsList.firstChild) {
-      publicRoomsList.removeChild(publicRoomsList.firstChild);
-    }
-    if (data.rooms.length === 0) {
-      const p = document.createElement("p");
-      p.className = "lobby__rooms-empty";
-      p.textContent = "Avalikke mänge hetkel ei ole";
-      publicRoomsList.appendChild(p);
-    } else {
-      data.rooms.forEach((rm) => {
-        const item = document.createElement("div");
-        item.className = "lobby__room-item";
-
-        const info = document.createElement("div");
-        info.className = "lobby__room-info";
-        const host = document.createElement("span");
-        host.className = "lobby__room-host";
-        host.textContent = rm.host;
-        const players = document.createElement("span");
-        players.className = "lobby__room-players";
-        players.textContent = `${rm.players}/4`;
-        info.appendChild(host);
-        info.appendChild(players);
-
-        const joinBtn2 = document.createElement("button");
-        joinBtn2.className = "btn btn--primary lobby__room-join";
-        joinBtn2.textContent = "Liitu";
-        joinBtn2.addEventListener("click", async () => {
-          const name = nameInput.value.trim();
-          if (!name) {
-            lobbyError.textContent = "Palun sisesta oma nimi.";
-            return;
-          }
-          lobbyError.textContent = "";
-          if (!(await _connectFromLobby())) return;
-          ws.joinRoom(rm.code, name);
-        });
-
-        item.appendChild(info);
-        item.appendChild(joinBtn2);
-        publicRoomsList.appendChild(item);
-      });
-    }
-  } catch { /* ignore fetch errors */ }
+    rooms = (await (await fetch("lobby")).json()).rooms;
+  } catch {
+    return;  /* no answer: keep what is there */
+  }
+  /* A new list would take the button away from under a finger */
+  const look = JSON.stringify(rooms);
+  if (publicRoomsList.dataset.look === look || lobbyView.classList.contains("lobby--busy")) return;
+  publicRoomsList.dataset.look = look;
+  publicRooms.classList.toggle("hidden", rooms.length === 0);
+  publicRoomsList.replaceChildren(...rooms.map(_publicRoomItem));
 }
 
-/* Refresh lobby every 5 seconds while on the lobby view */
+function _publicRoomItem(room) {
+  const item = document.createElement("li");
+  const button = document.createElement("button");
+  button.className = "key";
+  button.textContent = "Liitu";
+  button.addEventListener("click", async () => {
+    const name = _requiredName();
+    if (!name) return;
+    lobbyError.textContent = "";
+    if (!(await _connectFromLobby())) return;
+    ws.joinRoom(room.code, name);
+  });
+  item.append(_span("", `${room.host} · ${room.players}/4`), button);
+  return item;
+}
+
+/* Refresh the list every 5 seconds while it is on the screen */
 _refreshPublicRooms();
-lobbyRefreshInterval = setInterval(() => {
-  if (!lobbyView.classList.contains("hidden")) {
-    _refreshPublicRooms();
-  }
+setInterval(() => {
+  if (!lobbyView.classList.contains("hidden")) _refreshPublicRooms();
 }, 5000);
