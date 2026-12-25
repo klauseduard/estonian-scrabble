@@ -313,6 +313,10 @@ body {
   padding-left: 0;
 }
 
+.lobby--busy {
+  cursor: progress;
+}
+
 .waiting__invite {
   margin-bottom: 24px;
 }

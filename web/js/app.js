@@ -3,8 +3,8 @@
  * Handles view routing (lobby <-> game) and orchestrates all modules.
  */
 
-import ScrabbleWebSocket from "./websocket.js?v=20261225b";
-import { initBoard, updateBoard, showBlankPicker } from "./board.js?v=20261225b";
+import ScrabbleWebSocket from "./websocket.js?v=20261225c";
+import { initBoard, updateBoard, showBlankPicker } from "./board.js?v=20261225c";
 import {
   initRack,
   updateRack,
@@ -16,7 +16,7 @@ import {
   resetRackOrder,
   shuffleRack,
   localToServerIdx,
-} from "./rack.js?v=20261225b";
+} from "./rack.js?v=20261225c";
 
 /* ------------------------------------------------------------------ */
 /*  State                                                              */
@@ -235,10 +235,18 @@ async function connectWebSocket() {
   }
 }
 
+/** While a game is being set up the first page takes no other tap. */
+function _setBusy(busy) {
+  lobbyView.classList.toggle("lobby--busy", busy);
+  lobbyView.querySelectorAll("button").forEach((button) => { button.disabled = busy; });
+}
+
 /** Connect from the lobby, where a failure needs a message and a fresh start. */
 async function _connectFromLobby() {
+  _setBusy(true);
   if (ws && ws.isOpen) return true;
   if (await connectWebSocket()) return true;
+  _setBusy(false);
   ws = null;
   showError(TEXT.serverUnreachable);
   return false;
@@ -271,11 +279,16 @@ function _savedSeat() {
   }
 }
 
-function _startRejoin(seat) {
+/**
+ * @param {number} [delay] - After a lost connection, wait a moment: when the
+ *   player reloads, the browser closes the connection while the old page still
+ *   runs, and that page must not take the seat from the new one.
+ */
+function _startRejoin(seat, delay = 0) {
   rejoin = { seat, deadline: Date.now() + REJOIN_GIVE_UP_MS, timer: null };
   connectionBanner.textContent = TEXT.reconnecting;
   connectionBanner.classList.remove("hidden");
-  _tryRejoin();
+  rejoin.timer = setTimeout(_tryRejoin, delay);
 }
 
 async function _tryRejoin() {
@@ -410,6 +423,7 @@ function handleServerMessage(msg) {
 
 function _onError(msg) {
   soloDifficulty = null;
+  _setBusy(false);
   playAgainBtn.disabled = false;
   if (!rejoin) {
     /* An invitation that no longer works: offer everything else again */
@@ -427,13 +441,14 @@ function _onError(msg) {
 
 function _onConnectionLost() {
   soloDifficulty = null;
+  _setBusy(false);
   if (rejoin) {
     _scheduleRejoin();
     return;
   }
   const seat = _savedSeat();
   if (seat) {
-    _startRejoin(seat);
+    _startRejoin(seat, 500);
   }
 }
 
@@ -541,6 +556,7 @@ function _onGameState(msg) {
     myPlayerIndex = msg.your_player_index;
   }
   if (gameView.classList.contains("hidden")) {
+    _setBusy(false);
     showView(gameView);
   }
   /* Only here: the values are those of the moment when the server sent them,
@@ -633,6 +649,7 @@ function _onChat(msg) {
 /* ------------------------------------------------------------------ */
 
 function _showWaitingRoom() {
+  _setBusy(false);
   lobbyError.textContent = "";
   showView(waitingView);
   waitingRoomCode.textContent = roomCode;
@@ -1271,7 +1288,8 @@ function _handleBoardCellRightClick(row, col) {
 }
 
 function _handleExchangeConfirm(tileIndices) {
-  ws.exchangeTiles(tileIndices);
+  /* The player may have shuffled the rack, and the server knows its own order */
+  ws.exchangeTiles(tileIndices.map((idx) => localToServerIdx(idx, gameState.rack)));
   setExchangeMode(false);
 }
 

@@ -1,15 +1,31 @@
 """Room management for multiplayer Scrabble over WebSockets."""
 
 import asyncio
+import logging
 import random
 import string
 from typing import Any, Callable, Dict, List, Optional, Set, Tuple
 
-from fastapi import WebSocket
+from fastapi import WebSocket, WebSocketDisconnect
 
 from game.state import GameState
 
 from .serialization import serialize_game_over, serialize_game_state
+
+logger = logging.getLogger(__name__)
+
+
+async def _send(ws: WebSocket, message: Dict[str, Any]):
+    """Send to one player, and let a dead connection be.
+
+    A connection can die before the server hears about it. The receive loop
+    of that player then cleans up; here it must not stop the message to the
+    others or the computer's turn that caused it.
+    """
+    try:
+        await ws.send_json(message)
+    except (WebSocketDisconnect, RuntimeError) as e:
+        logger.info("Message to a closed connection dropped: %r", e)
 
 
 def _generate_room_code(length: int = 4) -> str:
@@ -268,7 +284,7 @@ class Room:
         for player in self.players:
             ws = player["ws"]
             if ws is not None and ws is not exclude:
-                await ws.send_json(message)
+                await _send(ws, message)
 
     def save_snapshot(self, player_name: str):
         """Save a lightweight snapshot of mutable game state before a commit.
@@ -398,7 +414,7 @@ class Room:
         state["game_clock"] = self.clock_snapshot()
         state["approval"] = self._approval_for(i)
         state["recent_moves"] = self._moves_since_own(self.players[i]["name"])
-        await self.players[i]["ws"].send_json(state)
+        await _send(self.players[i]["ws"], state)
 
     def _moves_since_own(self, name: str) -> List[Dict[str, Any]]:
         """The moves that others made after this player's last one, oldest first."""
