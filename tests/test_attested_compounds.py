@@ -12,7 +12,11 @@ from tools.attested_compounds import (
     choose_lemma,
     document_words,
     export,
+    exported,
     forms_with_clitics,
+    merge_paradigms,
+    paradigm_from_head,
+    review_sample,
     strip_markup,
 )
 
@@ -100,26 +104,135 @@ class TestAdmitted(unittest.TestCase):
         self.assertNotIn("raudteejaamadeski", forms)  # 17 letters
 
 
+class TestParadigmFromHead(unittest.TestCase):
+    """Vabamorf inflects some compounds wrongly although it inflects their last part."""
+
+    TIPP = {"sg g": ["tipi", "tipu"], "sg p": ["tippi", "tippu"], "sg in": ["tipis", "tipus"]}
+    KAAS = {"sg g": ["kaane"], "sg p": ["kaant"], "pl n": ["kaaned"]}
+
+    @staticmethod
+    def _synth(table):
+        return lambda lemma, code: table.get(code, [])
+
+    def test_attested_forms_choose_between_homonyms(self):
+        forms = paradigm_from_head(
+            "lõuna_tipp", {"lõunatipu", "lõunatippu", "lõunatipus"}, self._synth(self.TIPP)
+        )
+        self.assertEqual(forms, {"lõunatipp", "lõunatipu", "lõunatippu", "lõunatipus"})
+
+    def test_one_attested_form_is_enough_to_choose_a_homonym(self):
+        forms = paradigm_from_head("oksa_tipp", {"oksatipus"}, self._synth(self.TIPP))
+        self.assertEqual(forms, {"oksatipp", "oksatipu", "oksatippu", "oksatipus"})
+
+    def test_single_paradigm(self):
+        forms = paradigm_from_head("esi_kaas", {"esikaaned"}, self._synth(self.KAAS))
+        self.assertEqual(forms, {"esikaas", "esikaane", "esikaant", "esikaaned"})
+
+    def test_no_paradigm_when_the_head_does_not_explain_the_attested_forms(self):
+        forms = paradigm_from_head("erand_juht", {"erandjuhtumit"}, self._synth(self.KAAS))
+        self.assertIsNone(forms)
+
+
+class TestMergeParadigms(unittest.TestCase):
+    def test_paradigm_that_the_corpus_never_uses_is_replaced(self):
+        merged = merge_paradigms(
+            "esikaas", {"esikaas", "esikaasa"}, {"esikaas", "esikaane"}, {"esikaas", "esikaane"}
+        )
+        self.assertEqual(merged, {"esikaas", "esikaane"})
+
+    def test_paradigm_that_the_corpus_uses_keeps_its_parallel_forms(self):
+        merged = merge_paradigms(
+            "linnapealik",
+            {"linnapealik", "linnapealikud", "linnapealike"},
+            {"linnapealik", "linnapealikud", "linnapealikuid"},
+            {"linnapealikud", "linnapealikuid"},
+        )
+        self.assertIn("linnapealike", merged)
+        self.assertIn("linnapealikuid", merged)
+
+
+class TestExported(unittest.TestCase):
+    """Which lemmas the served list admits."""
+
+    MINE = {"tantsima", "sõitma"}
+
+    def _names(self, *lemmas):
+        return [e.lemma for e in exported(lemmas, self.MINE)]
+
+    def test_compound_at_the_threshold(self):
+        self.assertEqual(
+            self._names(
+                Lemma("autokaupmees", "compound", "S", {"autokaupmees": 3}, set()),
+                Lemma("eendteder", "compound", "S", {"eendteder": 2}, set()),
+            ),
+            ["autokaupmees"],
+        )
+
+    def test_action_noun_in_mine_at_the_threshold(self):
+        self.assertEqual(
+            self._names(
+                Lemma("tantsimine", "derivation", "S", {"tantsimise": 3}, set()),
+                Lemma("sõitmine", "derivation", "S", {"sõitmine": 2}, set()),
+            ),
+            ["tantsimine"],
+        )
+
+    def test_mine_noun_needs_its_verb_in_the_list(self):
+        self.assertEqual(
+            self._names(Lemma("blorgimine", "derivation", "S", {"blorgimine": 9}, set())), []
+        )
+
+    def test_other_derivations_stay_out(self):
+        self.assertEqual(
+            self._names(
+                Lemma("patuke", "derivation", "S", {"patukesed": 9}, set()),
+                Lemma("tantsija", "derivation", "S", {"tantsija": 9}, set()),
+            ),
+            [],
+        )
+
+
+class TestReviewSample(unittest.TestCase):
+    """A reviewed sheet is hours of somebody's work; a rebuild must not replace it."""
+
+    ADMITTED = [f"sõna{i}" for i in range(500)]
+
+    def test_new_sheet_is_sampled(self):
+        self.assertEqual(len(review_sample(self.ADMITTED, [])), 100)
+
+    def test_existing_sheet_keeps_its_lemmas(self):
+        sheet = [{"form": "sõna7"}, {"form": "sõna3"}]
+        self.assertEqual(review_sample(self.ADMITTED, sheet), ["sõna7", "sõna3"])
+
+    def test_lemma_that_is_no_longer_admitted_leaves_the_sheet(self):
+        sheet = [{"form": "sõna7"}, {"form": "kookosk"}]
+        self.assertEqual(review_sample(self.ADMITTED, sheet), ["sõna7"])
+
+
 class TestExport(unittest.TestCase):
     def test_writes_attested_compounds_only_with_provenance(self):
         lemmas = [
             Lemma("autokaupmees", "compound", "S", {"autokaupmees": 3}, {"autokaupmees"}),
             Lemma("eendteder", "compound", "S", {"eendteder": 2}, {"eendteder"}),
             Lemma("patuke", "derivation", "S", {"patukesed": 9}, {"patukesed"}),
+            Lemma("tantsimine", "derivation", "S", {"tantsimine": 9}, {"tantsimine"}),
         ]
         meta = {"source": "etwiki-test\t3 articles"}
         with tempfile.TemporaryDirectory() as tmp:
             out = os.path.join(tmp, "attested_forms.txt")
-            with mock.patch("tools.attested_compounds.read_lemmas", return_value=(lemmas, meta)):
+            with (
+                mock.patch("tools.attested_compounds.read_lemmas", return_value=(lemmas, meta)),
+                mock.patch("tools.attested_compounds._read_lines", return_value={"tantsima"}),
+            ):
                 export(out)
             with open(out, encoding="utf-8") as f:
-                self.assertEqual(f.read().split(), ["autokaupmees"])
+                self.assertEqual(f.read().split(), ["autokaupmees", "tantsimine"])
             with open(os.path.join(tmp, "attested_forms.json"), encoding="utf-8") as f:
                 written = json.load(f)
         self.assertEqual(written["source"], "etwiki-test\t3 articles")
         self.assertEqual(written["threshold_articles"], 3)
-        self.assertEqual(written["kinds"], ["compound"])
-        self.assertEqual((written["lemmas"], written["forms"]), (1, 1))
+        self.assertEqual(written["lemmas"], {"compound": 1, "-mine": 1})
+        self.assertEqual(written["forms"], 2)
 
 
 if __name__ == "__main__":

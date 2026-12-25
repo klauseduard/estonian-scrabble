@@ -1,10 +1,13 @@
-"""Find the compounds that Estonian texts use but Vabamorf's lexicon lacks.
+"""Find the compounds and -mine nouns that Estonian texts use but Vabamorf's lexicon lacks.
 
 The generated lexicon (tools/build_wordlist.py) holds only the compounds that
 fs_lex lists, so it rejects real ones such as autokaupmees or betoonsein.
 Morphology cannot add them safely: Vabamorf's analyser splits an invented
 eendteder as readily as a real raudtee. What separates the two is use, so this
 tool admits a compound only when a corpus attests it.
+
+The same measure admits the action nouns in -mine (tantsimine from tantsima).
+Every verb can form one, but fs_lex lists few of them, so use decides here too.
 
 Four stages. The first two cache their results in corpus/etwiki/, so the
 later ones can be rerun alone:
@@ -19,8 +22,8 @@ later ones can be rerun alone:
    on the Tartu corpus and against the review verdicts that the sheets in
    measurements/ already hold. Writes measurements/attested.md and a review
    sheet of attested lemmas.
-4. ``export``: write the forms of the compounds attested in at least 3
-   articles to dict/attested_forms.txt, which tools/build_dawg.py adds to
+4. ``export``: write the forms of the compounds and -mine nouns attested in
+   at least 3 articles to dict/attested_forms.txt, which tools/build_dawg.py adds to
    the generated list.
 
     uv run --python 3.12 --isolated python -m tools.attested_compounds count DUMP
@@ -42,17 +45,19 @@ import re
 import time
 import xml.etree.ElementTree as ET
 from dataclasses import dataclass
-from typing import Dict, Iterable, Iterator, List, Optional, Sequence, Set, Tuple
+from typing import Callable, Dict, Iterable, Iterator, List, Optional, Sequence, Set, Tuple
 
 from tools.build_dawg import (
     ATTESTED_FORMS_FILE,
     GENERATED_FORMS_FILE,
     GENERATED_NO_CLITIC_FILE,
     _load_blocked,
+    _read_lines,
     read_generated_forms,
     unmunch_strict_dictionary,
 )
-from tools.build_wordlist import NOMINAL_CODES, VERB_CODES
+from tools.build_wordlist import FS_LEX_FILE, NOMINAL_CODES, VERB_CODES
+from tools.fs_lex import proper_noun
 from tools.measure_lexicons import (
     OUT_DIR,
     SEED,
@@ -65,7 +70,7 @@ from tools.measure_lexicons import (
     verdict_share,
     write_sheet,
 )
-from tools.word_forms import WORD_RE, is_playable, with_clitic
+from tools.word_forms import VOWELS, WORD_RE, is_playable, with_clitic
 
 logger = logging.getLogger(__name__)
 
@@ -75,11 +80,9 @@ TYPES_FILE = os.path.join(WORK_DIR, "types.tsv")
 LEMMAS_FILE = os.path.join(WORK_DIR, "lemmas.tsv")
 THRESHOLDS = (2, 3, 5)
 SHEET_THRESHOLD = 3
-# What the served list admits: the threshold and kind that the review of
-# measurements/attested_compounds.csv measured (98.9% words). Derivations
-# were never reviewed, so they stay out.
+# What the served list admits (see exported): the threshold that the review of
+# measurements/attested_compounds.csv measured for compounds (98.9% words).
 EXPORT_THRESHOLD = SHEET_THRESHOLD
-EXPORT_KINDS = frozenset({"compound"})
 SHEET_SIZE = 100
 # Article-count bands for the precision split in the report.
 ARTICLE_BANDS = ((3, 4), (5, 9), (10, 10**9))
@@ -263,6 +266,48 @@ def choose_lemma(analyses: Sequence[dict]) -> Optional[Tuple[str, str, str]]:
     return lemma, pos, kind
 
 
+def _without_clitic(form: str) -> str:
+    """The form without a final -gi/-ki, or the form itself when it has none."""
+    return form[:-2] if len(form) > 3 and with_clitic(form[:-2]) == form else form
+
+
+def paradigm_from_head(
+    root: str, attested: Set[str], synthesize: Callable[[str, str], List[str]]
+) -> Optional[Set[str]]:
+    """The paradigm of a compound, made from the paradigm of its last part.
+
+    Vabamorf inflects tipp but returns nothing for lõunatipp, and it inflects
+    esikaas as esik + aas although its analyser reads esi + kaas. The last part
+    may have homonyms (tipp: tipu or tipi), so the attested forms choose: their
+    genitive and partitive fix the stem vowel, and the forms that begin with
+    the other vowel's stem are left out. Returns None when the last part does
+    not explain the attested forms either.
+    """
+    first, _, head = root.rpartition("_")
+    first = first.replace("_", "")
+    own_forms = {form[len(first) :] for form in attested}
+    forms = {head} | {f for code in NOMINAL_CODES for f in synthesize(head, code)}
+    if not own_forms <= forms:
+        return None
+    stems = {f for code in ("sg g", "sg p") for f in synthesize(head, code) if f[-1] in VOWELS}
+    vowels = {s[-1] for s in stems if any(f.startswith(s) for f in own_forms)}
+    if vowels:
+        own = tuple(s for s in stems if s[-1] in vowels)
+        other = tuple(s for s in stems if s[-1] not in vowels)
+        forms = {f for f in forms if f.startswith(own) or not f.startswith(other)}
+    return {first + form for form in forms}
+
+
+def merge_paradigms(lemma: str, old: Set[str], better: Set[str], attested: Set[str]) -> Set[str]:
+    """Combine Vabamorf's paradigm of a compound with the one from its last part.
+
+    When the corpus uses a form of the old paradigm, that paradigm is real and
+    may hold parallel forms (linnapealike), so both stay. Otherwise it belongs
+    to a word that nobody wrote (esikaasa, "of the hallway meadow") and goes.
+    """
+    return old | better if (attested & old) - {lemma} else better
+
+
 def analyse(types_path: str = TYPES_FILE, out_path: str = LEMMAS_FILE) -> str:
     """Analyse the words the generated list lacks and inflect their lemmas."""
     from estnltk.vabamorf.morf import Vabamorf, synthesize
@@ -277,7 +322,10 @@ def analyse(types_path: str = TYPES_FILE, out_path: str = LEMMAS_FILE) -> str:
     logger.info("%d of %d types are not in the generated list", len(candidates), len(counts))
 
     vm = Vabamorf.instance()
+    with open(FS_LEX_FILE, encoding="utf-8") as f:
+        names = {name for name in map(proper_noun, f) if name}
     lemmas: Dict[str, Lemma] = {}
+    roots: Dict[str, str] = {}
     reasons: collections.Counter = collections.Counter()
     batch = 5000
     for start in range(0, len(candidates), batch):
@@ -297,15 +345,30 @@ def analyse(types_path: str = TYPES_FILE, out_path: str = LEMMAS_FILE) -> str:
             reasons[kind] += 1
             entry = lemmas.setdefault(lemma, Lemma(lemma, kind, pos, {}, set()))
             entry.attested[word] = counts[word]
+            if kind == "compound":
+                roots[lemma] = min(a["root"] for a in analyses if "_" in a["root"])
     logger.info("Analysed in %.0f s: %s", time.monotonic() - t0, dict(reasons))
 
+    from_head = []
     for entry in lemmas.values():
         codes = VERB_CODES if entry.pos == "V" else NOMINAL_CODES
         pos = "V" if entry.pos == "V" else ""
         for code in codes:
             entry.forms.update(synthesize(entry.lemma, code, pos, guess=False))
         entry.forms.add(entry.lemma)
+        attested = {w if w in entry.forms else _without_clitic(w) for w in entry.attested}
+        # Not for names: Vabamorf lists saksamaa as a word (the attribute in
+        # "saksamaa vorst"), and Saksamaal must not follow it onto the board.
+        if entry.lemma in roots and entry.lemma not in names and not attested <= entry.forms:
+            better = paradigm_from_head(
+                roots[entry.lemma], attested, lambda w, code: synthesize(w, code, "", guess=False)
+            )
+            if better is not None:
+                entry.forms = merge_paradigms(entry.lemma, entry.forms, better, attested)
+                from_head.append(entry.lemma)
         entry.forms = {f for f in entry.forms if is_playable(f, blocked)}
+
+    logger.info("Paradigms from the last part: %s", ", ".join(sorted(from_head)))
 
     with open(out_path, "w", encoding="utf-8") as f:
         meta = {"source": header, "analysis": dict(reasons), "lemmas": len(lemmas)}
@@ -345,6 +408,27 @@ def admitted(lemmas: Iterable[Lemma], threshold: int, kinds: Set[str]) -> List[L
     return [e for e in lemmas if e.kind in kinds and e.max_articles >= threshold]
 
 
+def exported(
+    lemmas: Iterable[Lemma], known_words: Set[str], threshold: int = EXPORT_THRESHOLD
+) -> List[Lemma]:
+    """The lemmas that the served list admits: compounds, and -mine nouns of known verbs.
+
+    A -mine noun is regular, so its only risk is a verb that does not exist.
+    The other derivations (-lik, -line, -ja, ...) were never reviewed and stay out.
+    """
+    return [
+        e
+        for e in admitted(lemmas, threshold, {"compound", "derivation"})
+        if e.kind == "compound" or is_mine_noun(e, known_words)
+    ]
+
+
+def is_mine_noun(entry: Lemma, known_words: Set[str]) -> bool:
+    """Whether the lemma is the action noun of a verb that the word list holds."""
+    stem = entry.lemma.removesuffix("mine")
+    return entry.pos == "S" and stem != entry.lemma and stem + "ma" in known_words
+
+
 def forms_with_clitics(lemmas: Iterable[Lemma]) -> Set[str]:
     """The lemmas' forms plus their -gi/-ki forms that still fit on the board."""
     forms: Set[str] = set()
@@ -355,6 +439,19 @@ def forms_with_clitics(lemmas: Iterable[Lemma]) -> Set[str]:
             if is_playable(clitic, frozenset()):  # a 15-letter form has no room for -gi
                 forms.add(clitic)
     return forms
+
+
+def review_sample(admitted_lemmas: Sequence[str], sheet: Sequence[dict]) -> List[str]:
+    """The lemmas for the review sheet: those on it already, or else a new sample.
+
+    A changed list would give another random sample and drop the verdicts, but
+    the lemmas on the sheet are still a random sample of nearly the same list.
+    Delete the sheet to draw a new one.
+    """
+    if not sheet:
+        return sample(admitted_lemmas, SHEET_SIZE, SHEET_NAME)
+    still_admitted = set(admitted_lemmas)
+    return [row["form"] for row in sheet if row["form"] in still_admitted]
 
 
 def measure(corpus_folders: Sequence[str], encoding: str, out_dir: str = OUT_DIR) -> str:
@@ -412,7 +509,12 @@ def measure(corpus_folders: Sequence[str], encoding: str, out_dir: str = OUT_DIR
         for threshold in THRESHOLDS:
             chosen = admitted(lemmas, threshold, kinds)
             row(label, forms_with_clitics(chosen), str(threshold), len(chosen))
-    lines.append("")
+        if kinds == {"compound"}:
+            for threshold in THRESHOLDS:
+                chosen = exported(lemmas, generated, threshold)
+                label_mine = "compounds and -mine nouns"
+                row(label_mine, forms_with_clitics(chosen), str(threshold), len(chosen))
+    lines += ["", f"The served list holds the compounds and -mine nouns at {EXPORT_THRESHOLD}.", ""]
 
     # Which real words stay out, so the reader sees why.
     chosen = admitted(lemmas, SHEET_THRESHOLD, {"compound", "derivation"})
@@ -431,19 +533,19 @@ def measure(corpus_folders: Sequence[str], encoding: str, out_dir: str = OUT_DIR
     # A review sheet of the compound lemmas that the list would admit beyond
     # fs_lex, in the columns of the other sheets so the review page shows it.
     compounds = [e.lemma for e in admitted(lemmas, SHEET_THRESHOLD, {"compound"})]
-    picked = sample(compounds, SHEET_SIZE, SHEET_NAME)
+    sheet_path = os.path.join(out_dir, f"{SHEET_NAME}.csv")
+    picked = review_sample(compounds, read_sheet(sheet_path))
     by_name = {e.lemma: e for e in lemmas}
     logger.info("Checking the sample against both Hunspell lists (~20 s)...")
     v = Validators(_load_player(blocked), unmunch_strict_dictionary(), generated, set())
-    sheet_path = os.path.join(out_dir, f"{SHEET_NAME}.csv")
     write_sheet(sheet_path, [v.row(name, by_name[name].max_articles) for name in picked])
     lines += [
         "## Review sheet",
         "",
         f"`{SHEET_NAME}.csv`: {len(picked)} compound lemmas admitted at threshold "
-        f"{SHEET_THRESHOLD}, sampled with seed {SEED}. The frequency column holds the "
-        f"number of articles that use the best-attested form. Verdicts: "
-        f"{describe_share(verdict_share(read_sheet(sheet_path)))}.",
+        f"{SHEET_THRESHOLD}, from a sample of {SHEET_SIZE} drawn with seed {SEED}. "
+        f"The frequency column holds the number of articles that use the best-attested form. "
+        f"Verdicts: {describe_share(verdict_share(read_sheet(sheet_path)))}.",
         "",
     ]
     # The threshold decision needs the precision near it, not only overall.
@@ -473,15 +575,17 @@ def export(out_path: str = ATTESTED_FORMS_FILE) -> str:
     adds -gi/-ki to both files under the same rules.
     """
     lemmas, meta = read_lemmas()
-    chosen = admitted(lemmas, EXPORT_THRESHOLD, set(EXPORT_KINDS))
+    chosen = exported(lemmas, _read_lines(GENERATED_FORMS_FILE))
     forms = sorted({form for e in chosen for form in e.forms})
     with open(out_path, "w", encoding="utf-8") as f:
         f.writelines(form + "\n" for form in forms)
     metadata = {
         "source": meta["source"],
         "threshold_articles": EXPORT_THRESHOLD,
-        "kinds": sorted(EXPORT_KINDS),
-        "lemmas": len(chosen),
+        "lemmas": {
+            "compound": sum(e.kind == "compound" for e in chosen),
+            "-mine": sum(e.kind != "compound" for e in chosen),
+        },
         "forms": len(forms),
         "clitics": False,
     }
