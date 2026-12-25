@@ -115,6 +115,9 @@ Share the ngrok URL with friends to play remotely.
 - **Real-time** board updates, score preview, turn notifications
 - **In-game chat** with system messages for moves and challenges
 - **Word challenge** — dispute any move, ask the player to take it back
+- **Against the computer** — one tap on the first page starts a game, easy or strong
+- **Invitation link** — a friend who opens it only enters a name
+- **Reasons** — a refused move says why: an unknown word, a gap, tiles that touch nothing
 - **Force submit** ("Palu heakskiitu") — play words not in the dictionary if all players approve
 - **Reconnection** — a reload or a lost connection brings you back to your game by itself; an empty game is kept for 30 minutes
 - **Rack reordering** — drag tiles to rearrange your rack

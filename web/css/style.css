@@ -22,7 +22,7 @@
   --dl-color: #7BB8CC;
 
   /* Tile states */
-  --current-turn-border: #88CC88;
+  --current-turn-border: #6B6255;
   --selected-ring: #FFD700;
   --invalid-border: #CC4444;
 
@@ -49,8 +49,8 @@
   /* The board must fit under the turn indicator and above the rack, so its
      square is as large as the window's height allows. --cell-max is what the
      width allows, set per breakpoint in responsive.css. 206px is everything
-     in the game view that is not a square: 52 above the board, 16 of grid
-     lines, 60 for the score preview, 78 for the rack bar. */
+     in the game view that is not a square: 52 above the board, 24 below it
+     with the padding, 16 of grid lines, 114 for the bar with the rack. */
   --cell-max: 36px;
   --cell-size: min(var(--cell-max), calc((100vh - 206px) / 15));
   --tile-size: calc(var(--cell-size) - 2px);
@@ -284,6 +284,37 @@ body {
   padding: 8px 10px;
   font-size: 20px;
   letter-spacing: 6px;
+}
+
+.lobby__solo {
+  padding-bottom: 20px;
+  border-bottom: 1px solid var(--panel-border);
+}
+
+.lobby__solo-buttons {
+  display: flex;
+  gap: 8px;
+  margin-top: 8px;
+}
+
+.lobby__solo-buttons .btn {
+  flex: 1;
+}
+
+/* Opened from an invitation: the friend only enters a name and joins */
+.lobby--invited .lobby__solo,
+.lobby--invited .lobby__create,
+.lobby--invited .lobby__action-divider,
+.lobby--invited .lobby__public-rooms {
+  display: none;
+}
+
+.lobby--invited .lobby__action-col:last-child {
+  padding-left: 0;
+}
+
+.waiting__invite {
+  margin-bottom: 24px;
 }
 
 .lobby__divider {
@@ -878,10 +909,15 @@ body {
 }
 
 .score-preview {
-  min-height: 28px;
-  margin-top: 8px;
+  flex-basis: 100%;
+  min-height: 20px;
   font-size: 14px;
   font-weight: 600;
+  text-align: center;
+}
+
+.score-preview--refused {
+  color: #FFB4AE;
 }
 
 .score-preview__text {
@@ -897,7 +933,7 @@ body {
   display: flex;
   align-items: center;
   justify-content: center;
-  gap: 16px;
+  gap: 8px 16px;
   flex-wrap: wrap;
 }
 
@@ -1222,6 +1258,27 @@ body {
   font-size: 13px;
   line-height: 1.6;
   margin-bottom: 8px;
+}
+.two-letter-words {
+  margin-top: 16px;
+  font-size: 13px;
+  line-height: 1.6;
+}
+.two-letter-words summary {
+  font-size: 14px;
+  font-weight: 700;
+  color: var(--text-gold);
+  cursor: pointer;
+}
+.two-letter-words dt {
+  margin-top: 8px;
+  color: var(--text-muted);
+}
+.two-letter-words dd {
+  margin: 0;
+}
+.two-letter-words dl + p {
+  margin-top: 8px;
 }
 .info-modal__card a {
   color: var(--btn-primary);

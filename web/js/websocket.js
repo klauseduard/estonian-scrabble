@@ -162,6 +162,11 @@ class ScrabbleWebSocket {
     this.send({ action: "remove_tile", row, col });
   }
 
+  /** Take back all tiles placed this turn. */
+  recallTiles() {
+    this.send({ action: "recall_tiles" });
+  }
+
   commitTurn() {
     this.send({ action: "commit_turn" });
   }

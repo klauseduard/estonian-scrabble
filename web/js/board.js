@@ -8,7 +8,7 @@ import {
   ESTONIAN_LETTERS,
   PREMIUM_LABELS,
   PREMIUM_DESCRIPTIONS,
-} from "./constants.js?v=20261225";
+} from "./constants.js?v=20261226";
 
 /**
  * @typedef {object} BoardState
@@ -16,6 +16,7 @@ import {
  * @property {{row: number, col: number}[]} currentTurnTiles - tiles placed this turn
  * @property {{row: number, col: number}[]} blanks - blank tiles, which score 0
  * @property {boolean} isMyTurn
+ * @property {"open"|"valid"|"refused"} placement - what is known about this turn's tiles
  */
 
 /** @type {HTMLElement|null} */
@@ -150,7 +151,7 @@ export function updateBoard(state) {
       const tile = document.createElement("div");
       tile.className = "board-tile";
       if (turnTileSet.has(key)) {
-        tile.classList.add("board-tile--current-turn");
+        tile.classList.add("board-tile--current-turn", `board-tile--${state.placement}`);
       }
       if (lastMoveTileSet.has(key)) {
         tile.classList.add("board-tile--last-move");

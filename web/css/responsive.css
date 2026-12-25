@@ -206,8 +206,8 @@
     bottom: 0;
     z-index: 50;
     flex-direction: column;
-    padding: 8px 12px;
-    gap: 8px;
+    padding: 6px 12px 8px;
+    gap: 6px;
   }
 
   .rack {
@@ -221,10 +221,15 @@
     gap: 6px;
   }
 
+  /* Two full rows: confirming and the tiles above, giving up the turn below */
+  #submit-btn {
+    grid-column: span 2;
+  }
+
   .game__controls .btn {
     font-size: 13px;
-    padding: 8px 4px;
-    min-height: 48px;
+    padding: 6px 4px;
+    min-height: 44px;
   }
 
   .turn-indicator {
