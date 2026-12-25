@@ -121,6 +121,7 @@ Share the ngrok URL with friends to play remotely.
 - **Force submit** ("Palu heakskiitu") — play words not in the dictionary if all players approve
 - **Reconnection** — a reload or a lost connection brings you back to your game by itself; an empty game is kept for 30 minutes
 - **Rack reordering** — drag tiles to rearrange your rack
+- **Rematch** — "Mängi uuesti" keeps the same people and computers in the same room; the game starts when everybody has pressed it
 - **Tile exchange** — swap tiles with the bag
 - **Public lobby** — find open games or create your own
 - **Estonian UI** — full Estonian interface

@@ -2,6 +2,22 @@
    Responsive breakpoints
    ================================================================ */
 
+/* ---- All desktops (>= 900px) ---- */
+
+@media (min-width: 900px) {
+  /* What the others played, in the free space under the scores: over the
+     board it would hide two rows at the start of the player's turn */
+  .last-move-toast {
+    left: 12px;
+    bottom: 128px;
+    width: 160px;
+    padding: 10px 12px;
+    font-size: 13px;
+    transform: none;
+    animation: fadeIn 0.3s ease-out;
+  }
+}
+
 /* ---- Large desktop (>= 1200px) ---- */
 
 @media (min-width: 1200px) {
@@ -136,6 +152,8 @@
     bottom: auto;
     width: max-content;
     max-width: calc(100vw - 24px);
+    padding: 8px 12px;
+    font-size: 12px;  /* three moves then fit above the board */
   }
 
   .score-panel h2 {
@@ -258,10 +276,14 @@
     padding: 24px 20px;
   }
 
+  .game-over-overlay__card {
+    min-width: 0;
+  }
+
   .game-over-table th,
   .game-over-table td {
-    padding: 8px 10px;
-    font-size: 14px;
+    padding: 8px 4px;
+    font-size: 13px;
   }
 
   .rack-tile__letter {

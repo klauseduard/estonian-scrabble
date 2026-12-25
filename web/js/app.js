@@ -3,8 +3,8 @@
  * Handles view routing (lobby <-> game) and orchestrates all modules.
  */
 
-import ScrabbleWebSocket from "./websocket.js?v=20261226";
-import { initBoard, updateBoard, showBlankPicker } from "./board.js?v=20261226";
+import ScrabbleWebSocket from "./websocket.js?v=20261225b";
+import { initBoard, updateBoard, showBlankPicker } from "./board.js?v=20261225b";
 import {
   initRack,
   updateRack,
@@ -16,7 +16,7 @@ import {
   resetRackOrder,
   shuffleRack,
   localToServerIdx,
-} from "./rack.js?v=20261226";
+} from "./rack.js?v=20261225b";
 
 /* ------------------------------------------------------------------ */
 /*  State                                                              */
@@ -42,6 +42,9 @@ let gameState = null;
  * @type {{reason: string, words: string[]}|null}
  */
 let refusal = null;
+
+/** @type {string[]} Who still looks at the last result while others want a rematch. */
+let rematchMissing = [];
 
 /** @type {string|null} Difficulty of the computer while a solo game is being set up. */
 let soloDifficulty = null;
@@ -93,6 +96,11 @@ const TEXT = {
   inviteMessage: "Tule minuga Eesti Scrabble'it mängima!",
   shuffle: "Sega tähed",
   recall: "Võta tagasi",
+  rematch: (names) =>
+    names.length === 1
+      ? `${names[0]} tahab uuesti mängida ja ootab sind.`
+      : `${_listOf(names)} tahavad uuesti mängida ja ootavad sind.`,
+  rematchWaiting: (names) => `${_listOf(names)} on veel puudu. Mäng algab ise, kui kõik on kohal.`,
   exchanged: (name, n) => `${name} vahetas ${n === 1 ? "ühe tähe" : `${n} tähte`}`,
 };
 
@@ -168,6 +176,7 @@ const playAgainBtn = document.getElementById("play-again-btn");
 const leaveBtn = document.getElementById("leave-btn");
 const leaveWaitingBtn = document.getElementById("leave-waiting-btn");
 const leaveGameBtn = document.getElementById("leave-game-btn");
+const rematchLine = document.getElementById("rematch-line");
 const askDialog = document.getElementById("ask-dialog");
 const connectionBanner = document.getElementById("connection-banner");
 
@@ -321,7 +330,7 @@ document.addEventListener("visibilitychange", () => {
 /** Leave the room for good and show the lobby. */
 function _backToLobby() {
   _forgetSeat();
-  if (ws) ws.close();
+  if (ws) ws.leave();
   lobbyView.classList.remove("lobby--invited");
   gameOverOverlay.classList.add("hidden");
   infoModal.classList.add("hidden");
@@ -378,6 +387,9 @@ function handleServerMessage(msg) {
     case "challenge_resolved":
       _onChallengeResolved(msg);
       break;
+    case "rematch":
+      _onRematchStatus(msg);
+      break;
     case "force_approved":
       forcedWordAlert.classList.add("hidden");
       break;
@@ -398,6 +410,7 @@ function handleServerMessage(msg) {
 
 function _onError(msg) {
   soloDifficulty = null;
+  playAgainBtn.disabled = false;
   if (!rejoin) {
     /* An invitation that no longer works: offer everything else again */
     if (["room_not_found", "game_started", "room_full"].includes(msg.code)) {
@@ -447,11 +460,12 @@ function _onRoomJoined(msg) {
   aiPlayerNames = new Set(msg.ai_players);
   if (rejoin) _endRejoin();
   _rememberSeat(waitingPlayers[myPlayerIndex]);
+  _clearLastGame();
   _showWaitingRoom();
 }
 
 function _onPlayerJoined(msg) {
-  waitingPlayers.push(msg.player_name);
+  waitingPlayers = msg.players;
   if (msg.is_ai) {
     aiPlayerNames.add(msg.player_name);
   }
@@ -480,7 +494,36 @@ function _onReconnected(msg) {
   /* The server will send a game_state right after, which switches to game view */
 }
 
+/** Who wants another game after this one, and who is still missing. */
+function _onRematchStatus(msg) {
+  rematchLine.textContent = msg.players.length > 0 ? TEXT.rematch(msg.players) : "";
+  if (waitingView.classList.contains("hidden")) return;
+  /* The seats move when somebody loses the connection, and with the first
+     seat comes the right to start the game */
+  rematchMissing = msg.waiting_for;
+  waitingPlayers = msg.seats;
+  myPlayerIndex = msg.player_index;
+  isHost = msg.is_host;
+  startGameBtn.classList.toggle("hidden", !isHost);
+  _renderWaitingPlayers();
+}
+
+/** Forget the game that ended here before; the chat stays, as do the people. */
+function _clearLastGame() {
+  gameState = null;
+  refusal = null;
+  prevCurrentPlayerIdx = null;
+  gameHasStarted = false;
+  resetRackOrder();
+  setExchangeMode(false);
+  rematchLine.textContent = "";
+  rematchMissing = [];
+  playAgainBtn.disabled = false;
+  gameOverOverlay.classList.add("hidden");
+}
+
 function _onGameStarted(msg) {
+  _clearLastGame();
   const name = msg.first_player || "?";
   _showLastMoveBanner({
     action: "started",
@@ -641,6 +684,9 @@ function _renderWaitingPlayers() {
   } else {
     waitingStatus.textContent = "Mängu alustab toa looja.";
   }
+  if (rematchMissing.length > 0) {
+    waitingStatus.textContent = TEXT.rematchWaiting(rematchMissing);
+  }
 }
 
 /* ------------------------------------------------------------------ */
@@ -696,7 +742,19 @@ function _updateTabTitle(isMyTurn) {
  * @param {object} lastMove - from server
  */
 function _showLastMoveBanner(lastMove) {
-  if (!lastMove) return;
+  const text = _moveText(lastMove);
+  if (text) toast.show(text, "error-toast last-move-toast");
+}
+
+/** All moves since this player's last one, a line for each. */
+function _showRecentMoves(moves) {
+  const lines = moves.map(_moveText).filter(Boolean);
+  toast.show(lines.join("\n"), "error-toast last-move-toast", 2500 + 1500 * lines.length);
+}
+
+/** One sentence about a move or another event, or "" when there is nothing to say. */
+function _moveText(lastMove) {
+  if (!lastMove) return "";
   let text = "";
   if (lastMove.action === "word") {
     const words = (lastMove.words || []).map((w) => w.word.toUpperCase()).join(", ");
@@ -724,9 +782,7 @@ function _showLastMoveBanner(lastMove) {
     text = `${lastMove.challenged || lastMove.player_name} keeldus käiku tagasi võtmast`;
   }
 
-  if (!text) return;
-
-  toast.show(text, "error-toast last-move-toast");
+  return text;
 }
 
 /**
@@ -748,8 +804,10 @@ function _handleTurnChange(isMyTurn) {
   prevCurrentPlayerIdx = currentIdx;
 
   if (turnChanged) {
-    /* Show what the last player did */
-    if (gameState.last_move) {
+    /* Show what the last player did, or at your turn what all of them did */
+    if (isMyTurn && gameState.recent_moves.length > 1) {
+      _showRecentMoves(gameState.recent_moves);
+    } else if (gameState.last_move) {
       _showLastMoveBanner(gameState.last_move);
     }
 
@@ -808,11 +866,12 @@ function _renderGame() {
   /* Detect turn changes and fire notifications */
   _handleTurnChange(isMyTurn);
 
-  /* Extract last move tile positions for board highlighting */
-  const lastMoveTiles =
-    gameState.last_move && gameState.last_move.tiles
-      ? gameState.last_move.tiles
-      : [];
+  /* Highlight what the others did since this player's own last move; right
+     after that move, the move itself */
+  const movesToShow = gameState.recent_moves.length > 0
+    ? gameState.recent_moves
+    : [gameState.last_move];
+  const lastMoveTiles = movesToShow.flatMap((move) => move?.tiles || []);
 
   updateBoard({
     board: gameState.board,
@@ -1223,11 +1282,11 @@ function _handleExchangeConfirm(tileIndices) {
 /** The message box over the game. A new message replaces the old one and its timer. */
 const toast = {
   timer: null,
-  show(text, className = "error-toast") {
+  show(text, className = "error-toast", ms = 4000) {
     errorToast.textContent = text;
     errorToast.className = className;
     clearTimeout(this.timer);
-    this.timer = setTimeout(() => this.hide(), 4000);
+    this.timer = setTimeout(() => this.hide(), ms);
   },
   hide() {
     clearTimeout(this.timer);
@@ -1485,8 +1544,14 @@ challengeRefuseBtn.addEventListener("click", () => {
   challengePrompt.classList.add("hidden");
 });
 
-/* Both return to the lobby; a new game starts from there */
-playAgainBtn.addEventListener("click", _backToLobby);
+playAgainBtn.addEventListener("click", () => {
+  if (ws && ws.isOpen) {
+    playAgainBtn.disabled = true;  /* until the server answers */
+    ws.playAgain();
+  } else {
+    _backToLobby();  /* the connection dropped while the result was open */
+  }
+});
 leaveBtn.addEventListener("click", _backToLobby);
 
 leaveWaitingBtn.addEventListener("click", _backToLobby);
