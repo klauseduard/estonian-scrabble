@@ -67,7 +67,12 @@ from tools.build_dawg import (
     read_generated_forms,
     unmunch_strict_dictionary,
 )
-from tools.build_wordlist import FS_LEX_FILE, NOMINAL_CODES, VERB_CODES
+from tools.build_wordlist import (
+    FS_LEX_FILE,
+    NOMINAL_CODES,
+    REVIEWED_DERIVATIONS_FILE,
+    VERB_CODES,
+)
 from tools.fs_lex import proper_noun
 from tools.measure_lexicons import (
     OUT_DIR,
@@ -319,6 +324,12 @@ def merge_paradigms(lemma: str, old: Set[str], better: Set[str], attested: Set[s
     return old | better if (attested & old) - {lemma} else better
 
 
+def read_reviewed_derivations(path: str = REVIEWED_DERIVATIONS_FILE) -> Set[str]:
+    """The derivations that a dictionary confirms; see the head of the file."""
+    with open(path, encoding="utf-8") as f:
+        return {line.strip() for line in f if line.strip() and not line.startswith("#")}
+
+
 def read_names() -> Set[str]:
     """The proper nouns of fs_lex, in lowercase."""
     with open(FS_LEX_FILE, encoding="utf-8") as f:
@@ -429,18 +440,24 @@ def exported(
     known_words: Set[str],
     threshold: int = EXPORT_THRESHOLD,
     names: AbstractSet[str] = frozenset(),
+    reviewed: AbstractSet[str] = frozenset(),
 ) -> List[Lemma]:
     """The lemmas that the served list admits: compounds, and -mine nouns of known verbs.
 
     A -mine noun is regular, so its only risk is a verb that does not exist.
-    The other derivations (-lik, -line, -ja, ...) were never reviewed and stay out,
-    and so do the *names* (Emajõgi, Kalevipoeg), which the counts do not tell apart.
+    Of the other derivations (-lik, -line, -ja, ...) only the *reviewed* ones come
+    in, whatever their count: a dictionary lists them. The *names* (Emajõgi,
+    Kalevipoeg) stay out, because the counts do not tell them apart.
     """
-    return [
-        e
-        for e in admitted(lemmas, threshold, {"compound", "derivation"})
-        if (e.kind == "compound" and e.lemma not in names) or is_mine_noun(e, known_words)
-    ]
+
+    def fits(e: Lemma) -> bool:
+        if e.lemma in reviewed:
+            return True
+        if e.max_articles < threshold:
+            return False
+        return e.lemma not in names if e.kind == "compound" else is_mine_noun(e, known_words)
+
+    return [e for e in lemmas if fits(e)]
 
 
 def is_mine_noun(entry: Lemma, known_words: Set[str]) -> bool:
@@ -532,7 +549,7 @@ def measure(corpus_folders: Sequence[str], encoding: str, out_dir: str = OUT_DIR
             row(label, forms_with_clitics(chosen), str(threshold), len(chosen))
         if kinds == {"compound"}:
             for threshold in THRESHOLDS:
-                chosen = exported(lemmas, generated, threshold, names)
+                chosen = exported(lemmas, generated, threshold, names, read_reviewed_derivations())
                 label_mine = "compounds and -mine nouns"
                 row(label_mine, forms_with_clitics(chosen), str(threshold), len(chosen))
     lines += ["", f"The served list holds the compounds and -mine nouns at {EXPORT_THRESHOLD}.", ""]
@@ -596,7 +613,12 @@ def export(out_path: str = ATTESTED_FORMS_FILE) -> str:
     adds -gi/-ki to both files under the same rules.
     """
     lemmas, meta = read_lemmas()
-    chosen = exported(lemmas, _read_lines(GENERATED_FORMS_FILE), names=read_names())
+    chosen = exported(
+        lemmas,
+        _read_lines(GENERATED_FORMS_FILE),
+        names=read_names(),
+        reviewed=read_reviewed_derivations(),
+    )
     forms = sorted({form for e in chosen for form in e.forms})
     with open(out_path, "w", encoding="utf-8") as f:
         f.writelines(form + "\n" for form in forms)
