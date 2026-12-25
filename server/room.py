@@ -32,6 +32,9 @@ class Room:
         self.started: bool = False
         self.last_move: Optional[Dict[str, Any]] = None
         self.move_history: List[Dict[str, Any]] = []
+        # After a rematch was opened: the people who still look at the result
+        # of the last game. They hold no seat until they press "Mängi uuesti".
+        self.viewers: List[Dict[str, Any]] = []
         self.public: bool = False  # visible in lobby for strangers to join
         # Optional per-turn time limit in seconds (issue #38); None = untimed
         self.turn_time_limit: Optional[float] = None
@@ -100,10 +103,55 @@ class Room:
         for i, player in enumerate(self.players):
             if player["ws"] is ws:
                 self.players.pop(i)
-                # The seats after the free one move up, computer players included
-                self.ai_players = {j - 1 if j > i else j for j in self.ai_players}
+                self.index_ai_players()
                 return i
         return None
+
+    def index_ai_players(self):
+        """Find the computer players again after the seats changed."""
+        self.ai_players = {i for i, p in enumerate(self.players) if p.get("difficulty") is not None}
+
+    def open_rematch(self):
+        """Turn the finished game into a waiting room with the same computers.
+
+        Its people become viewers, and each takes a seat with seat_viewer. Who
+        was not connected at the end is not waited for.
+        """
+        people = [p for i, p in enumerate(self.players) if i not in self.ai_players]
+        self.viewers = [p for p in people if p["ws"] is not None]
+        self.players = [p for i, p in enumerate(self.players) if i in self.ai_players]
+        self.index_ai_players()
+        self.cancel_turn_timer()
+        self.clear_challenge(force_check=False)
+        self.game = None
+        self.started = False
+        self.last_move = None
+        self.move_history = []
+        self.clock_remaining = []
+        self.logged_words.clear()
+        self.forced_unknown_words = []
+
+    def seat_viewer(self, ws: WebSocket) -> int:
+        """Give a viewer a seat after the people and before the computers.
+
+        A person whose connection is gone gives up the seat here, so that
+        somebody who is present holds the first one, which starts the game.
+        """
+        viewer = next(v for v in self.viewers if v["ws"] is ws)
+        self.viewers.remove(viewer)
+        people = [p for p in self.players if p["ws"] is not None]
+        computers = [p for i, p in enumerate(self.players) if i in self.ai_players]
+        self.players = [*people, viewer, *computers]
+        self.index_ai_players()
+        return len(people)
+
+    def is_viewer(self, ws: WebSocket) -> bool:
+        """Whether this connection still looks at the result of the last game."""
+        return any(v["ws"] is ws for v in self.viewers)
+
+    def remove_viewer(self, ws: WebSocket):
+        """Forget a viewer who left."""
+        self.viewers = [v for v in self.viewers if v["ws"] is not ws]
 
     def reconnect_player(self, name: str, ws: WebSocket) -> Optional[int]:
         """Reconnect a disconnected player by name. Return index or None."""
@@ -346,7 +394,19 @@ class Room:
         state["turn_time_remaining"] = self.turn_time_remaining()
         state["game_clock"] = self.clock_snapshot()
         state["approval"] = self._approval_for(i)
+        state["recent_moves"] = self._moves_since_own(self.players[i]["name"])
         await self.players[i]["ws"].send_json(state)
+
+    def _moves_since_own(self, name: str) -> List[Dict[str, Any]]:
+        """The moves that others made after this player's last one, oldest first."""
+        moves: List[Dict[str, Any]] = []
+        for move in self.move_history:
+            if move["action"] == "challenge_accepted":
+                del moves[-1:]  # the move before it was taken back
+            else:
+                moves.append(move)
+        own = [i for i, move in enumerate(moves) if move["player_name"] == name]
+        return moves[own[-1] + 1 :] if own else moves
 
     def _approval_for(self, i: int) -> Optional[Dict[str, Any]]:
         """The forced word that waits for approval, as player *i* sees it.

@@ -1529,5 +1529,173 @@ class TestBonusForAllTiles(_RoomScenario):
         self.assertEqual(chat, "Alice: SEITSET: 14 + 50 lisapunkti = 64 p.")
 
 
+class TestRecentMoves(_RoomScenario):
+    """What happened since the player's own last move."""
+
+    def _word(self, name, word):
+        return {
+            "action": "word",
+            "player_name": name,
+            "words": [{"word": word, "score": 5}],
+            "tiles": [{"row": 7, "col": 7}],
+        }
+
+    def _recent(self, room, ws):
+        self._run(room.broadcast_game_state())
+        return [
+            m["words"][0]["word"] if m["action"] == "word" else m["action"]
+            for m in self._last_state(ws)["recent_moves"]
+        ]
+
+    def test_all_moves_since_your_own(self):
+        room, ws = self._start("Alice", "AI 1", "AI 2", "Bob")
+        for name, word in (("Alice", "A"), ("AI 1", "B"), ("AI 2", "C"), ("Bob", "D")):
+            room.record_move(self._word(name, word))
+        self.assertEqual(self._recent(room, ws["Alice"]), ["B", "C", "D"])
+        self.assertEqual(self._recent(room, ws["Bob"]), [])
+
+    def test_everything_before_your_first_move(self):
+        room, ws = self._start("Alice", "Bob")
+        room.record_move(self._word("Alice", "A"))
+        self.assertEqual(self._recent(room, ws["Bob"]), ["A"])
+
+    def test_passes_and_exchanges_count_as_moves(self):
+        room, ws = self._start("Alice", "Bob", "Cid")
+        room.record_move({"action": "pass", "player_name": "Alice"})
+        room.record_move({"action": "exchange", "player_name": "Bob", "tile_count": 2})
+        self.assertEqual(self._recent(room, ws["Cid"]), ["pass", "exchange"])
+        self.assertEqual(self._recent(room, ws["Alice"]), ["exchange"])
+
+    def test_move_that_was_taken_back_is_left_out(self):
+        room, ws = self._start("Alice", "Bob", "Cid")
+        room.record_move(self._word("Alice", "A"))
+        room.record_move(self._word("Bob", "B"))
+        taken_back = {"action": "challenge_accepted", "challenger": "Cid", "challenged": "Bob"}
+        room.record_move(taken_back)
+        self.assertEqual(self._recent(room, ws["Cid"]), ["A"])
+        self.assertEqual(self._recent(room, ws["Bob"]), ["A"])
+
+
+class TestRematch(_RoomScenario):
+    """ "Mängi uuesti" keeps the same people in the same room."""
+
+    def _finish(self, *names, **create_payload):
+        room, ws = self._start(*names, **create_payload)
+        room.record_move({"action": "pass", "player_name": names[0]})
+        room.game.game_over = True
+        for socket in ws.values():
+            socket.send_json.reset_mock()
+        return room, ws
+
+    def _again(self, room, ws):
+        from server.app import _dispatch
+
+        with patch(
+            "server.app.GameState", side_effect=lambda num_players: _create_game(num_players)
+        ):
+            self._run(_dispatch(ws, room, {"action": "play_again"}))
+
+    def _names(self, room):
+        return sorted(p["name"] for p in room.players)
+
+    def test_single_human_gets_a_new_game_at_once(self):
+        room, ws = self._finish("Alice", "AI")
+        old = room.game
+        self._again(room, ws["Alice"])
+        self.assertTrue(room.started)
+        self.assertIsNot(room.game, old)
+        self.assertEqual(self._names(room), ["AI", "Alice"])
+        self.assertEqual(room.move_history, [])
+        self.assertEqual(self._frames(ws["Alice"], "room_joined")[0]["room_code"], room.code)
+        self.assertFalse(self._last_state(ws["Alice"])["game_over"])
+
+    def test_first_of_two_waits_and_both_know_it(self):
+        room, ws = self._finish("Alice", "Bob")
+        self._again(room, ws["Bob"])
+        self.assertFalse(room.started)
+        self.assertTrue(self._frames(ws["Bob"], "room_joined")[0]["is_host"])
+        status = {"type": "rematch", "players": ["Bob"], "waiting_for": ["Alice"]}
+        self.assertEqual(self._frames(ws["Alice"], "rematch"), [status])
+        self.assertEqual(self._frames(ws["Bob"], "rematch"), [status])
+
+    def test_waiting_player_learns_that_nobody_is_left_to_wait_for(self):
+        room, ws = self._finish("Alice", "Bob")
+        self._again(room, ws["Bob"])
+        self._leave(room, ws["Alice"])
+        self.assertEqual(self._frames(ws["Bob"], "rematch")[-1]["waiting_for"], [])
+
+    def test_game_starts_when_the_last_one_agrees(self):
+        room, ws = self._finish("Alice", "Bob", "AI")
+        self._again(room, ws["Bob"])
+        self.assertFalse(room.started)
+        self._again(room, ws["Alice"])
+        self.assertTrue(room.started)
+        self.assertEqual(self._names(room), ["AI", "Alice", "Bob"])
+        self.assertEqual({room.players[i]["name"] for i in room.ai_players}, {"AI"})
+
+    def test_first_can_start_without_the_one_who_does_not_answer(self):
+        from server.app import _handle_start_game
+
+        room, ws = self._finish("Alice", "Bob", "AI")
+        self._again(room, ws["Alice"])
+        with patch(
+            "server.app.GameState", side_effect=lambda num_players: _create_game(num_players)
+        ):
+            self._run(_handle_start_game(ws["Alice"], room))
+        self.assertEqual(self._names(room), ["AI", "Alice"])
+        self._again(room, ws["Bob"])
+        self.assertEqual(self._frames(ws["Bob"], "error")[0]["code"], "game_started")
+
+    def test_player_who_leaves_does_not_start_the_game(self):
+        room, ws = self._finish("Alice", "Bob", "AI")
+        self._again(room, ws["Alice"])
+        self._leave(room, ws["Bob"])
+        self.assertFalse(room.started)
+        self.assertEqual(self._names(room), ["AI", "Alice"])
+
+    def test_last_one_becomes_the_host_when_the_first_has_left(self):
+        room, ws = self._finish("Alice", "Bob")
+        self._again(room, ws["Alice"])
+        self._leave(room, ws["Alice"])
+        self._again(room, ws["Bob"])
+        self.assertFalse(room.started)
+        self.assertEqual(self._names(room), ["Bob"])
+        self.assertTrue(self._frames(ws["Bob"], "room_joined")[0]["is_host"])
+
+    def test_player_who_was_gone_at_the_end_is_not_waited_for(self):
+        room, ws = self._finish("Alice", "Bob", "AI")
+        self._leave(room, ws["Bob"])
+        self._again(room, ws["Alice"])
+        self.assertTrue(room.started)
+        self.assertEqual(self._names(room), ["AI", "Alice"])
+
+    def test_waiting_player_sees_the_seats_in_order(self):
+        room, ws = self._finish("Alice", "AI", "Bob", "Cid")
+        self._again(room, ws["Alice"])
+        self._again(room, ws["Bob"])
+        frame = self._frames(ws["Alice"], "player_joined")[0]
+        self.assertEqual(frame["players"], ["Alice", "Bob", "AI"])
+
+    def test_time_limits_stay(self):
+        room, ws = self._finish("Alice", "AI", game_time_limit=300)
+        room.clock_remaining = [-5.0, 300.0]
+        self._again(room, ws["Alice"])
+        self.assertEqual(room.clock_remaining, [300.0, 300.0])
+
+    def test_not_while_a_game_is_running(self):
+        room, ws = self._start("Alice", "Bob")
+        game = room.game
+        self._again(room, ws["Alice"])
+        self.assertIs(room.game, game)
+        self.assertEqual(self._frames(ws["Alice"], "error")[0]["code"], "game_started")
+
+    def test_empty_room_with_a_waiting_viewer_stays(self):
+        from server.app import room_manager
+
+        room, ws = self._finish("Alice", "Bob")
+        self._leave(room, ws["Alice"])
+        self.assertIs(room_manager.get_room(room.code), room)
+
+
 if __name__ == "__main__":
     unittest.main()

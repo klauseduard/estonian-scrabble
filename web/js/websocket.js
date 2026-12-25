@@ -128,6 +128,11 @@ class ScrabbleWebSocket {
     this.send({ action: "join_room", room_code: roomCode, player_name: playerName });
   }
 
+  /** Another game with the same people, after a game is over. */
+  playAgain() {
+    this.send({ action: "play_again" });
+  }
+
   startGame() {
     this.send({ action: "start_game" });
   }

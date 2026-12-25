@@ -966,6 +966,7 @@ body {
   box-shadow: 0 4px 16px rgba(0, 0, 0, 0.3);
   /* It appears at the start of the player's turn, so it must not take taps */
   pointer-events: none;
+  white-space: pre-line;  /* several moves, a line for each */
 }
 
 .connection-banner {
@@ -1135,6 +1136,17 @@ body {
   margin-top: 12px;
   line-height: 1.5;
   text-align: left;
+}
+
+.game-over-overlay__rematch {
+  margin: 12px 0;
+  font-size: 14px;
+  font-weight: 600;
+  color: var(--turn-green);
+}
+
+.game-over-overlay__rematch:empty {
+  display: none;
 }
 
 .game-over-overlay__actions {
