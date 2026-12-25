@@ -271,10 +271,15 @@
   .line { grid-area: line; padding: 0; font-size: 1em; }
   .table__rack { grid-area: rack; justify-content: flex-start; }
 
-  .controls { grid-area: controls; grid-template-columns: 1fr 1fr 44px; font-size: 1em; }
+  /* Two wide buttons, below them two or three and the small one for help */
+  .controls { grid-area: controls; grid-template-columns: repeat(6, minmax(0, 1fr)) 44px; font-size: 1em; }
   .controls .key { min-height: 44px; }
-  #submit-btn { grid-column: 2 / -1; }
+  #arrange-btn { grid-column: span 3; }
+  #submit-btn { grid-column: span 4; }
   .more { display: contents; }
+  .more .key { grid-column: span 2; padding: 0 4px; }
+  .more .hidden ~ .key { grid-column: span 3; }  /* a game without hints */
+  .more #info-btn { grid-column: auto; }
   .controls--exchange { grid-template-columns: 1fr 1.5fr; }
   .controls--exchange > .more { display: none; }
 
@@ -300,9 +305,8 @@
   .player__score { font-size: 1.2em; }
   .player__last, .scores__meta { display: none; }
   .talk { visibility: hidden; }
-  #talk-btn { display: inline-flex !important; order: 1; }
-  .controls { grid-template-columns: 1fr 1fr 44px 44px; }
-  #info-btn { order: 2; }
+  #arrange-btn, #submit-btn { grid-column: span 3; order: -1; }
+  #talk-btn { display: inline-flex !important; }
   .controls--exchange { grid-template-columns: 1fr 1.5fr; }
   .controls--exchange > #talk-btn { display: none !important; }
   .talk--open { visibility: visible; grid-area: scores / scores / controls / controls; z-index: 30; background: var(--page-bg); }

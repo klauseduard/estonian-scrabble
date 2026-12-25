@@ -13,7 +13,7 @@ from fastapi import FastAPI, WebSocket, WebSocketDisconnect
 from fastapi.responses import HTMLResponse
 from fastapi.staticfiles import StaticFiles
 
-from game.ai_player import select_move
+from game.ai_player import Move, select_move
 from game.constants import LETTER_DISTRIBUTION
 from game.state import GameState
 from game.word_validator import Refusal
@@ -399,6 +399,38 @@ def _score_text(words: List[Dict[str, Any]], bonus: int) -> str:
     return f"{' + '.join(parts)} = {sum(w['score'] for w in words) + bonus} p."
 
 
+async def _choose_move(
+    game: GameState, difficulty: str, max_blanks: Optional[int] = None
+) -> Optional[Move]:
+    """Search a move for the current player in a thread, so that other games go on.
+
+    With *max_blanks* the move uses at most so many blank tiles.
+    game.wordlist.strict is resolved in there too: its first access may load
+    the strict dictionary, which takes seconds.
+    """
+    board = [row[:] for row in game.board]
+    rack = list(game.current_player.rack)
+    if max_blanks is not None:
+        letters = [tile for tile in rack if tile != "_"]
+        rack = letters + ["_"] * min(max_blanks, len(rack) - len(letters))
+    first_move = game.first_move
+    return await asyncio.get_running_loop().run_in_executor(
+        None,
+        lambda: select_move(board, rack, game.wordlist.strict, first_move, difficulty),
+    )
+
+
+def _lay_tiles(game: GameState, move: Move):
+    """Put the move's tiles on the board as tiles of this turn."""
+    for row, col, letter in move.tiles:
+        rack = game.current_player.rack
+        if (row, col) in move.blanks:
+            game.place_tile(row, col, rack.index("_"), designated_letter=letter)
+        else:
+            game.place_tile(row, col, rack.index(letter))
+    game.validate_current_placement()
+
+
 async def _execute_ai_turn(room: Room):
     """Execute the AI player's turn in a thread pool.
 
@@ -424,20 +456,8 @@ async def _execute_ai_turn(room: Room):
     if game.game_over or game.current_player_idx != player_idx:
         return
 
-    # Run AI computation in executor (don't block event loop)
-    loop = asyncio.get_event_loop()
-    rack = list(game.players[player_idx].rack)
-    board = [row[:] for row in game.board]
     difficulty = room.players[player_idx].get("difficulty", "medium")
-
-    first_move = game.first_move
-    # game.wordlist.strict is resolved inside the executor: its first
-    # access loads the strict dictionary (~seconds) and must not block
-    # the event loop.
-    move = await loop.run_in_executor(
-        None,
-        lambda: select_move(board, rack, game.wordlist.strict, first_move, difficulty),
-    )
+    move = await _choose_move(game, difficulty)
 
     # Re-check again after executor completes
     if game.game_over or game.current_player_idx != player_idx:
@@ -463,16 +483,8 @@ async def _execute_ai_turn(room: Room):
             await room.broadcast_game_state()
             await _maybe_run_ai_turn(room)
     else:
-        # Place tiles and commit (blank tiles carry their designated letter)
         room.clear_challenge()
-        for row, col, letter in move.tiles:
-            if (row, col) in move.blanks:
-                tile_idx = game.current_player.rack.index("_")
-                game.place_tile(row, col, tile_idx, designated_letter=letter)
-            else:
-                tile_idx = game.current_player.rack.index(letter)
-                game.place_tile(row, col, tile_idx)
-        game.validate_current_placement()
+        _lay_tiles(game, move)
 
         # Capture score info before commit
         score_breakdown = game.calculate_turn_score()
@@ -526,6 +538,7 @@ async def _handle_create_room(ws: WebSocket, data: Dict[str, Any]) -> Optional[R
         return None
     room = room_manager.create_room()
     room.public = bool(data.get("public", False))
+    room.hints = bool(data.get("hints", True))
     game_limit = data.get("game_time_limit")
     turn_limit = data.get("turn_time_limit")
     if (
@@ -903,10 +916,56 @@ async def _handle_recall_tiles(ws: WebSocket, room: Room):
     if room.get_player_index(ws) != game.current_player_idx:
         await _send_error(ws, "Not your turn")
         return
+    _take_back_tiles(game)
+    await room.broadcast_game_state()
+
+
+def _take_back_tiles(game: GameState):
+    """Return the tiles of this turn to the rack."""
     for row, col in list(game.current_turn_tiles):
         game.remove_tile(row, col)
     game.validate_current_placement()
+
+
+async def _handle_hint(ws: WebSocket, room: Room):
+    """Lay an allowed word on the board as a trial; the player confirms or takes it back.
+
+    The easy computer's choice is a middling move, so the hint helps a player
+    out but does not play the game. One turn has one hint, because a new word
+    at every press would let the player look through all the moves.
+    """
+    game = room.game
+    if game is None or game.game_over:
+        await _send_error(ws, "Game not active")
+        return
+    if room.get_player_index(ws) != game.current_player_idx:
+        await _send_error(ws, "Not your turn")
+        return
+    if room.force_pending:
+        await _send_error(ws, _ERR_AWAITING_FORCE_ACKS)
+        return
+    if not room.hints:
+        await _send_error(ws, "Hints are off in this game")
+        return
+
+    _take_back_tiles(game)
+    if room.turn_hint is None:
+        turn = len(room.move_history)
+        # A blank is worth keeping, and each one makes the search ten times longer
+        for max_blanks in range(game.current_player.rack.count("_") + 1):
+            move = await _choose_move(game, "easy", max_blanks)
+            if room.game is not game or game.game_over or len(room.move_history) != turn:
+                return  # the time ran out meanwhile, and the turn is over
+            if move is not None:
+                break
+        room.turn_hint = [move] if move is not None else []
+
+    if room.turn_hint:
+        room.clear_challenge()  # as with every first tile of a turn
+        _lay_tiles(game, room.turn_hint[0])
     await room.broadcast_game_state()
+    if not room.turn_hint:
+        await ws.send_json({"type": "no_hint"})
 
 
 async def _do_commit(ws: WebSocket, room: Room, force: bool = False):
@@ -1361,6 +1420,9 @@ async def _dispatch(ws: WebSocket, room: Room | None, data: Dict[str, Any]) -> R
 
     elif action == "recall_tiles":
         await _handle_recall_tiles(ws, room)
+
+    elif action == "hint":
+        await _handle_hint(ws, room)
 
     elif action == "remove_tile":
         await _handle_remove_tile(ws, room, data)

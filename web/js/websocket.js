@@ -115,14 +115,16 @@ class ScrabbleWebSocket {
    * @param {boolean} [isPublic=false]
    * @param {number|null} [turnTimeLimit=null] - seconds per turn, or null
    * @param {number|null} [gameTimeLimit=null] - chess-clock seconds per player, or null
+   * @param {boolean} [hints=true] - whether the players may ask for a hint
    */
-  createRoom(playerName, isPublic = false, turnTimeLimit = null, gameTimeLimit = null) {
+  createRoom(playerName, isPublic = false, turnTimeLimit = null, gameTimeLimit = null, hints = true) {
     this.send({
       action: "create_room",
       player_name: playerName,
       public: isPublic,
       turn_time_limit: turnTimeLimit,
       game_time_limit: gameTimeLimit,
+      hints,
     });
   }
 
@@ -176,6 +178,11 @@ class ScrabbleWebSocket {
   /** Take back all tiles placed this turn. */
   recallTiles() {
     this.send({ action: "recall_tiles" });
+  }
+
+  /** Ask the server to lay an allowed word on the board as a trial. */
+  hint() {
+    this.send({ action: "hint" });
   }
 
   commitTurn() {
