@@ -2,9 +2,10 @@
 
 import asyncio
 import logging
+import os
 import random
 from pathlib import Path
-from typing import Any, Dict, Optional
+from typing import Any, Dict, List, Optional
 
 from fastapi import FastAPI, WebSocket, WebSocketDisconnect
 from fastapi.responses import HTMLResponse
@@ -13,14 +14,17 @@ from fastapi.staticfiles import StaticFiles
 from game.ai_player import select_move
 from game.constants import LETTER_DISTRIBUTION
 from game.state import GameState
+from game.word_validator import Refusal
 
 from .room import Room, RoomManager
 from .serialization import serialize_game_over
+from .word_log import PATH_ENV, WordLog
 
 logger = logging.getLogger(__name__)
 
 app = FastAPI(title="Estonian Scrabble Server")
 room_manager = RoomManager()
+word_log = WordLog(os.environ.get(PATH_ENV))
 
 # Letters a blank tile may be designated as (everything except the blank itself)
 _VALID_LETTERS = frozenset(k for k in LETTER_DISTRIBUTION if k != "_")
@@ -353,6 +357,14 @@ async def _maybe_run_ai_turn(room: Room):
     asyncio.ensure_future(_execute_ai_turn(room))
 
 
+def _score_text(words: List[Dict[str, Any]], bonus: int) -> str:
+    """The sum of a move for the chat."""
+    parts = [f"{w['word'].upper()}: {w['score']}" for w in words]
+    if bonus:
+        parts.append(f"{bonus} lisapunkti")
+    return f"{' + '.join(parts)} = {sum(w['score'] for w in words) + bonus} p."
+
+
 async def _execute_ai_turn(room: Room):
     """Execute the AI player's turn in a thread pool.
 
@@ -437,7 +449,8 @@ async def _execute_ai_turn(room: Room):
         # Capture score info before commit
         score_breakdown = game.calculate_turn_score()
         words = [{"word": w, "score": s} for w, s in score_breakdown]
-        total_score = sum(s for _, s in score_breakdown)
+        bonus = game.turn_bonus
+        total_score = sum(s for _, s in score_breakdown) + bonus
         placed_positions = [{"row": r, "col": c} for r, c in game.current_turn_tiles]
 
         # No snapshot and no deferred draw: AI moves are not challengeable
@@ -457,6 +470,7 @@ async def _execute_ai_turn(room: Room):
                 "action": "word",
                 "player_name": player_name,
                 "words": words,
+                "bonus": bonus,
                 "total_score": total_score,
                 "tiles": placed_positions,
                 "challengeable": False,
@@ -465,8 +479,7 @@ async def _execute_ai_turn(room: Room):
         )
 
         # Post move to chat
-        word_parts = [f"{w['word'].upper()}: {w['score']}" for w in words]
-        chat_text = " + ".join(word_parts) + f" = {total_score} p."
+        chat_text = _score_text(words, bonus)
         await room.broadcast(
             {
                 "type": "chat",
@@ -591,7 +604,9 @@ async def _handle_join_room(ws: WebSocket, data: Dict[str, Any]) -> Room | None:
         return None
 
     if room.player_count >= 4:
-        await _send_error(ws, "Room is full")
+        await _send_error(
+            ws, "See tuba on juba täis, aga võid ise luua uue mängu.", code="room_full"
+        )
         return None
 
     # Names key the challenge and reconnection logic — duplicates would
@@ -777,6 +792,43 @@ async def _handle_remove_tile(ws: WebSocket, room: Room, data: Dict[str, Any]):
     await room.broadcast_game_state()
 
 
+async def _refuse_move(ws: WebSocket, room: Room, refusal: Refusal):
+    """Tell the player why the move is not allowed. The tiles stay on the board."""
+    unknown = room.game.word_validator.unknown_words
+    if refusal is Refusal.UNKNOWN_WORDS:
+        _log_words(room, "refused", unknown)
+    await ws.send_json(
+        {
+            "type": "move_refused",
+            "reason": refusal.value,
+            "words": [word.upper() for word in unknown],
+        }
+    )
+
+
+def _log_words(room: Room, outcome: str, words: List[str]):
+    """Log each word at most once per game and outcome, however often it is tried."""
+    new = [word for word in words if (outcome, word) not in room.logged_words]
+    if new:
+        room.logged_words.update((outcome, word) for word in new)
+        word_log.add(outcome, new)
+
+
+async def _handle_recall_tiles(ws: WebSocket, room: Room):
+    """Return all tiles placed this turn to the player's rack."""
+    game = room.game
+    if game is None or game.game_over:
+        await _send_error(ws, "Game not active")
+        return
+    if room.get_player_index(ws) != game.current_player_idx:
+        await _send_error(ws, "Not your turn")
+        return
+    for row, col in list(game.current_turn_tiles):
+        game.remove_tile(row, col)
+    game.validate_current_placement()
+    await room.broadcast_game_state()
+
+
 async def _do_commit(ws: WebSocket, room: Room, force: bool = False):
     """Shared commit logic for normal and forced commits."""
     game = room.game
@@ -789,7 +841,15 @@ async def _do_commit(ws: WebSocket, room: Room, force: bool = False):
         await _send_error(ws, "Not your turn")
         return
 
+    if game.current_turn_tiles:
+        game.validate_current_placement()
+        refusal = game.word_validator.refusal
+        if refusal is not None and not (force and refusal is Refusal.UNKNOWN_WORDS):
+            await _refuse_move(ws, room, refusal)
+            return
+
     # Capture move details before commit (commit clears current_turn_tiles)
+    room.forced_unknown_words = list(game.word_validator.unknown_words)
     player_name = game.players[player_index].name
     placed_positions = [{"row": r, "col": c} for r, c in game.current_turn_tiles]
     if force:
@@ -797,7 +857,8 @@ async def _do_commit(ws: WebSocket, room: Room, force: bool = False):
     else:
         score_breakdown = game.calculate_turn_score()
     words = [{"word": w, "score": s} for w, s in score_breakdown]
-    total_score = sum(s for _, s in score_breakdown)
+    bonus = game.turn_bonus
+    total_score = sum(s for _, s in score_breakdown) + bonus
 
     # Save snapshot for potential challenge undo
     room.save_snapshot(player_name)
@@ -813,6 +874,7 @@ async def _do_commit(ws: WebSocket, room: Room, force: bool = False):
             "action": "word",
             "player_name": player_name,
             "words": words,
+            "bonus": bonus,
             "total_score": total_score,
             "tiles": placed_positions,
             "challengeable": True,
@@ -821,8 +883,7 @@ async def _do_commit(ws: WebSocket, room: Room, force: bool = False):
     )
 
     # Post move to chat with score breakdown
-    word_parts = [f"{w['word'].upper()}: {w['score']}" for w in words]
-    chat_text = " + ".join(word_parts) + f" = {total_score} p."
+    chat_text = _score_text(words, bonus)
     await room.broadcast(
         {
             "type": "chat",
@@ -831,7 +892,7 @@ async def _do_commit(ws: WebSocket, room: Room, force: bool = False):
         }
     )
     if force:
-        forced_words = ", ".join(w["word"].upper() for w in words)
+        forced_words = ", ".join(room.forced_unknown_words).upper()
         notice = f"Sõna {forced_words} ei ole sõnastikus — vajab teiste mängijate heakskiitu."
         await room.broadcast(
             {
@@ -1064,6 +1125,7 @@ async def _handle_force_ack(ws: WebSocket, room: Room):
 
 async def _resume_after_approval(room: Room):
     """Everybody approved the forced word and no challenge is open: play on."""
+    _log_words(room, "approved", room.forced_unknown_words)
     room.clear_challenge(force_check=False)
     await room.broadcast({"type": "force_approved"})
     _arm_turn_timer(room)
@@ -1246,6 +1308,9 @@ async def _dispatch(ws: WebSocket, room: Room | None, data: Dict[str, Any]) -> R
 
     elif action == "place_tile":
         await _handle_place_tile(ws, room, data)
+
+    elif action == "recall_tiles":
+        await _handle_recall_tiles(ws, room)
 
     elif action == "remove_tile":
         await _handle_remove_tile(ws, room, data)

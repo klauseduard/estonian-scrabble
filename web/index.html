@@ -4,19 +4,19 @@
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1.0">
   <title>Eesti Scrabble — eestikeelne sõnamäng</title>
-  <meta name="description" content="Eestikeelne Scrabble mitmekesi veebis mängimiseks. Toetab eesti keele eritähti (õ, ä, ö, ü, š, ž).">
+  <meta name="description" content="Eestikeelne Scrabble veebis: mängi sõpradega või arvuti vastu. Toetab eesti keele eritähti (õ, ä, ö, ü, š, ž).">
   <meta name="keywords" content="scrabble, eesti, sõnamäng, lauamäng, eesti keel, multiplayer, veebimäng">
   <meta name="author" content="Klaus-Eduard Runnel">
   <meta property="og:title" content="Eesti Scrabble">
-  <meta property="og:description" content="Eestikeelne Scrabble mitmekesi veebis mängimiseks.">
+  <meta property="og:description" content="Eestikeelne Scrabble veebis: mängi sõpradega või arvuti vastu.">
   <meta property="og:type" content="website">
   <meta property="og:locale" content="et_EE">
   <link rel="preconnect" href="https://fonts.googleapis.com">
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
   <link href="https://fonts.googleapis.com/css2?family=JetBrains+Mono:wght@700&family=Noto+Sans:wght@400;600;700&display=swap" rel="stylesheet">
-  <link rel="stylesheet" href="css/style.css?v=20261225">
-  <link rel="stylesheet" href="css/board.css?v=20261225">
-  <link rel="stylesheet" href="css/responsive.css?v=20261225">
+  <link rel="stylesheet" href="css/style.css?v=20261226">
+  <link rel="stylesheet" href="css/board.css?v=20261226">
+  <link rel="stylesheet" href="css/responsive.css?v=20261226">
 </head>
 <body>
 
@@ -27,16 +27,24 @@
     <div class="lobby__wrapper">
       <div class="lobby__card">
         <h1 class="lobby__title">Eesti Scrabble</h1>
-        <p class="lobby__subtitle">Mitme mängijaga sõnamäng</p>
+        <p class="lobby__subtitle">Sõnamäng sõprade või arvuti vastu</p>
 
         <div class="lobby__section">
           <label for="player-name" class="label">Sinu nimi</label>
           <input type="text" id="player-name" class="input" maxlength="20" placeholder="Sisesta oma nimi" autocomplete="off">
         </div>
 
+        <div class="lobby__solo">
+          <h3 class="lobby__action-heading">Mängi arvuti vastu</h3>
+          <div class="lobby__solo-buttons">
+            <button id="solo-easy-btn" class="btn btn--primary">Lihtne vastane</button>
+            <button id="solo-strong-btn" class="btn btn--primary">Tugev vastane</button>
+          </div>
+        </div>
+
         <div class="lobby__actions">
-          <div class="lobby__action-col">
-            <h3 class="lobby__action-heading">Uus mäng</h3>
+          <div class="lobby__action-col lobby__create">
+            <h3 class="lobby__action-heading">Mängi teistega</h3>
             <div class="timer-control">
               <span class="timer-control__label">Ajakontroll</span>
               <div class="chip-row" id="timer-mode-row" role="radiogroup" aria-label="Ajakontroll">
@@ -68,7 +76,7 @@
         </div>
       </div>
 
-      <p class="lobby__footer-note">Hobi&shy;projekt — juhuslikke külastajaid on vähe. Kutsu sõpru toa koodiga või proovi üksi mitmes brauseri aknas.</p>
+      <p class="lobby__footer-note">See on hobiprojekt ja juhuslikke kaasmängijaid leiab siin harva. Loo mäng ja saada link sõpradele või mängi arvuti vastu.</p>
     </div>
   </div>
 
@@ -79,12 +87,12 @@
       <div class="waiting__code-row">
         <span class="label">Toa kood:</span>
         <span id="waiting-room-code" class="waiting__code"></span>
-        <button id="copy-code-btn" class="btn btn--small">Kopeeri</button>
       </div>
+      <button id="invite-btn" class="btn btn--secondary btn--full waiting__invite"></button>
       <h3>Mängijad</h3>
       <ul id="waiting-player-list" class="waiting__players"></ul>
-      <button id="add-ai-btn" class="waiting__add-ai hidden" title="Mängib meelega leebemalt — hea harjutamiseks">+ Lisa lihtne arvuti</button>
-      <button id="add-ai-strong-btn" class="waiting__add-ai hidden" title="Leiab alati parima käigu, ka pikad sõnad ja tühjad klotsid">+ Lisa tugev arvuti</button>
+      <button id="add-ai-btn" class="waiting__add-ai hidden" title="Mängib meelega leebemalt — hea harjutamiseks">+ Lisa lihtne arvutivastane</button>
+      <button id="add-ai-strong-btn" class="waiting__add-ai hidden" title="Leiab alati parima käigu, ka pikad sõnad ja tühjad klotsid">+ Lisa tugev arvutivastane</button>
       <button id="start-game-btn" class="btn btn--primary btn--full hidden" disabled>Alusta mängu</button>
       <p id="waiting-status" class="waiting__status" aria-live="polite"></p>
       <p class="waiting__hint">Testimiseks <a href="#" id="open-test-tab">ava teine aken</a> teise mängijana</p>
@@ -112,7 +120,6 @@
           <button id="info-btn" class="info-btn" title="Abi / Info">?</button>
         </div>
         <div id="board-container" class="board-container"></div>
-        <div id="score-preview" class="score-preview"></div>
       </main>
 
       <!-- Right: game info + chat / move history -->
@@ -138,9 +145,12 @@
 
     <!-- Bottom bar: rack + controls -->
     <div class="game__bottom">
+      <!-- The score of the move, or why it is not allowed -->
+      <div id="score-preview" class="score-preview" aria-live="polite"></div>
       <div id="rack-container" class="rack-container"></div>
       <div class="game__controls">
         <button id="submit-btn" class="btn btn--primary" disabled>Kinnita käik</button>
+        <button id="arrange-btn" class="btn btn--secondary"></button>
         <button id="force-submit-btn" class="btn btn--warning hidden" disabled>Palu heakskiitu</button>
         <button id="pass-btn" class="btn btn--danger" disabled>Jäta vahele</button>
         <button id="exchange-btn" class="btn btn--secondary" disabled>Vaheta</button>
@@ -181,13 +191,31 @@
           <li>Paremklõps eemaldab käigul asetatud tähe</li>
           <li>Riiulis saad tähti ümber järjestada lohistades</li>
           <li>Värvilised ruudud: <strong>3×S / 2×S</strong> — kolme-/kahekordne sõnaboonus, <strong>3×T / 2×T</strong> — kolme-/kahekordne täheboonus</li>
+          <li>Kui paned ühe käiguga lauale kõik seitse tähte, saad 50 lisapunkti</li>
           <li><strong>Kinnita käik</strong> — esita sõna</li>
-          <li><strong>Palu heakskiitu</strong> — esita sõna, mida sõnastikus ei ole</li>
+          <li><strong>Palu heakskiitu</strong> — kui mäng on sõna tagasi lükanud, ilmub see nupp ja vastased saavad otsustada, kas lubavad sõna, mida sõnastikus ei ole</li>
           <li><strong>Vaheta</strong> — pane tähti kotti tagasi ja võta sama palju uusi (kotis peab olema vähemalt 7 tähte); sellega on käik tehtud</li>
           <li><strong>Vaidlusta</strong> — vaidlusta vastase viimane käik</li>
         </ul>
+        <details class="two-letter-words">
+          <summary>Kahetähelised sõnad</summary>
+          <p>Mäng tunneb 40 kahetähelist sõna. Neid tasub teada, sest nende abil saab uue sõna laduda rööbiti teise sõna kõrvale.</p>
+          <dl>
+            <dt>Nimisõnad</dt>
+            <dd>AU, ÕU, ÖÖ, ÄI (abikaasa isa), UI (nõel võrkude ja vööde kudumiseks)</dd>
+            <dt>Nimisõnad omastavas (kelle? mille?)</dt>
+            <dd>AO (agu ehk koit), EA (iga ehk vanus), EO (idu), OA (uba), ÕE (õde)</dd>
+            <dt>Asesõnad</dt>
+            <dd>MA, SA, TA, ME, TE, MU, SU</dd>
+            <dt>Muud sõnad</dt>
+            <dd>ON, EI, ET, JA, KA, JU, OK, NA (kõnekeelne „nii“), VA (kõnekeelne, nagu „va kelm“), EP (vananenud sõna: „ei“ või „just“)</dd>
+            <dt>Hüüdsõnad</dt>
+            <dd>AA, AE (hõige), AH, AI, EE, EH, NO, OH, OI, OO, UH, UU (hõige), ÄH</dd>
+          </dl>
+          <p>Nipp: kui lisad nimisõna ainsuse omastava lõppu D, S või L, saad peaaegu alati uue sõna (TAIME → TAIMED, TAIMES, TAIMEL).</p>
+        </details>
         <h3>Sõnastik</h3>
-        <p>Mängu sõnastik põhineb Vabamorfil, Filosofti vabal tarkvaral, mis tunneb eesti keele sõnu ja nende vorme. Sõnastikus on nende sõnade kõik vormid, ka gi- ja ki-liitega, ning lisaks liitsõnad ja mine-lõpulised nimisõnad, mis esinevad eestikeelses Vikipeedias vähemalt kolmes artiklis. Arvutivastane mängib sama sõnastikuga. Mõni eesti keele sõna on sõnastikust siiski puudu: kui mängus on peale sinu veel mõni inimene, saad sellise sõna esitada nupuga <strong>Palu heakskiitu</strong> ja vastased kas kiidavad selle heaks või vaidlustavad.</p>
+        <p>Mängu sõnastik põhineb Vabamorfil, Filosofti vabal tarkvaral, mis tunneb eesti keele sõnu ja nende vorme. Sõnastikus on nende sõnade kõik vormid, ka gi- ja ki-liitega, ning lisaks liitsõnad ja mine-lõpulised nimisõnad, mis esinevad eestikeelses Vikipeedias vähemalt kolmes artiklis. Arvutivastane mängib sama sõnastikuga. Mõni eesti keele sõna on sõnastikust siiski puudu: kui mängus on peale sinu veel mõni inimene, saad sellise sõna esitada nupuga <strong>Palu heakskiitu</strong> ja vastased kas kiidavad selle heaks või vaidlustavad. Sõnad, mida mäng ei tunne või mille mängijad heaks kiidavad, salvestatakse serverisse, et puuduvad sõnad saaks hiljem sõnastikku lisada. Mängija nime ega toa koodi ei salvestata.</p>
         <h3>Projektist</h3>
         <p>AI-kodeerimise katsetusprojekt. Pygame versioon loodi 2025. aastal Cursoriga, veebiversioon ja võrgumäng lisati 2026. aastal Claude Code'iga. Kui eestikeelsed tekstid tunduvad kohati kohmakad, siis selgituseks olgu öeldud, et need kirjutas Claude, mille emakeel ei ole eesti keel. Lähtekood: <a href="https://github.com/klauseduard/estonian-scrabble" target="_blank">GitHub</a></p>
         <h3>Vead ja ettepanekud</h3>
@@ -212,6 +240,6 @@
     </div>
   </div>
 
-  <script type="module" src="js/app.js?v=20261225"></script>
+  <script type="module" src="js/app.js?v=20261226"></script>
 </body>
 </html>

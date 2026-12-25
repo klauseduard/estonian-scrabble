@@ -2,7 +2,7 @@
  * Tile rack rendering, drag-and-drop, and tap-to-select interaction.
  */
 
-import { getLetterPoints } from "./constants.js?v=20261225";
+import { getLetterPoints } from "./constants.js?v=20261226";
 
 /** @type {HTMLElement|null} */
 let rackEl = null;
@@ -367,6 +367,23 @@ export function setExchangeMode(enabled) {
     rackEl.classList.toggle("rack--exchange-mode", enabled);
   }
   updateRack(currentRack);
+}
+
+/**
+ * Put the tiles in a new random order. The order exists only in this client,
+ * so it can change during the opponent's turn as well.
+ */
+export function shuffleRack() {
+  if (exchangeMode || new Set(localRackOrder).size < 2) return;
+  const before = localRackOrder.join();
+  do {
+    for (let i = localRackOrder.length - 1; i > 0; i--) {
+      const j = Math.floor(Math.random() * (i + 1));
+      [localRackOrder[i], localRackOrder[j]] = [localRackOrder[j], localRackOrder[i]];
+    }
+  } while (localRackOrder.join() === before);  /* a tap must have a visible effect */
+  selectedTileIdx = null;
+  updateRack(localRackOrder);
 }
 
 /** Reset local rack ordering (call when starting a new game). */

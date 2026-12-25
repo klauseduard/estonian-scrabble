@@ -119,9 +119,19 @@
   animation: tilePlaced 0.15s ease-out;
 }
 
+/* This turn's tiles: grey until the word is complete, green when the move is
+   allowed, red after the server refused it */
 .board-tile--current-turn {
   border-color: var(--current-turn-border);
   border-width: 2px;
+}
+
+.board-tile--valid {
+  border-color: #3E9C46;
+}
+
+.board-tile--refused {
+  border-color: var(--invalid-border);
 }
 
 .board-tile--last-move {

@@ -16,7 +16,7 @@ try:
 except ImportError:
     HAS_SPYLLS = False
 
-from game.ai_player import find_all_moves, select_move
+from game.ai_player import _rack_balance_bonus, find_all_moves, select_move
 
 
 def _empty_board():
@@ -66,6 +66,15 @@ class TestMoveGeneration(unittest.TestCase):
         for move in moves:
             for word in move.words_formed:
                 self.assertTrue(wl.is_valid_word(word), f"AI generated unvalidated word {word!r}")
+
+
+class TestRackBalance(unittest.TestCase):
+    def test_every_vowel_counts_as_a_vowel(self):
+        """U was missing from the list, so the computer kept racks full of vowels."""
+        expected = _rack_balance_bonus(["a", "k", "s"])
+        for vowel in "aeiouõäöü":
+            with self.subTest(vowel=vowel):
+                self.assertEqual(_rack_balance_bonus([vowel, "k", "s"]), expected)
 
 
 class TestStrongMode(unittest.TestCase):

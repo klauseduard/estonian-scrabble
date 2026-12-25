@@ -104,6 +104,9 @@ class TestModelWords(unittest.TestCase):
                 f.write("# comment\n\nlaup kaup  # forehead\nkookos lootos\n")
             self.assertEqual(read_model_words(path), [("laup", "kaup"), ("kookos", "lootos")])
             with open(path, "w", encoding="utf-8") as f:
+                f.write("hinnanguliselt -\n")
+            self.assertEqual(read_model_words(path), [("hinnanguliselt", None)])
+            with open(path, "w", encoding="utf-8") as f:
                 f.write("laup\n")
             with self.assertRaises(BuildError):
                 read_model_words(path)

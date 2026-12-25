@@ -1126,6 +1126,18 @@ class _RoomScenario(unittest.TestCase):
         joined = self._run(_handle_join_room(ws, {"room_code": room.code, "player_name": name}))
         return ws, joined
 
+    def _place(self, room, letters):
+        """Put {(row, col): letter} on the board as the current player's tiles."""
+        room.game.current_player.rack = list(letters.values())
+        for row, col in letters:
+            room.game.place_tile(row, col, 0)
+        room.game.validate_current_placement()
+
+    def _commit(self, room, ws, force=False):
+        from server.app import _handle_commit_turn, _handle_force_commit
+
+        self._run((_handle_force_commit if force else _handle_commit_turn)(ws, room))
+
     def _force(self, room, ws):
         """The current player asks for approval of a word that is not in the list."""
         from server.app import _handle_force_commit
@@ -1316,6 +1328,14 @@ class TestWaitingRoomSurvivesDisconnect(_RoomScenario):
         frame = self._frames(friend, "room_joined")[0]
         self.assertEqual((frame["player_index"], frame["is_host"]), (1, False))
 
+    def test_fifth_player_learns_that_the_room_is_full(self):
+        room, _ws = self._waiting("Alice", "Bob", "Cid", "Dora")
+        friend, joined = self._join(room, "Eva")
+        self.assertIsNone(joined)
+        frame = self._frames(friend, "error")[0]
+        self.assertEqual(frame["code"], "room_full")
+        self.assertIn("täis", frame["message"])
+
     def test_friend_who_leaves_gives_up_the_seat(self):
         room, ws = self._waiting("Alice", "Bob", "AI")
         self._leave(room, ws["Bob"])
@@ -1387,6 +1407,126 @@ class TestEndOfGame(_RoomScenario):
         room.game.place_tile(7, 7, 0, designated_letter="s")
         self._run(room.broadcast_game_state())
         self.assertEqual(self._last_state(ws["Bob"])["blanks"], [{"row": 7, "col": 7}])
+
+
+class TestRefusedMove(_RoomScenario):
+    """ "Kinnita käik" on a move that is not allowed answers with the reason."""
+
+    def test_unknown_word_is_named(self):
+        room, ws = self._start("Alice", "AI")
+        self._place(room, {(7, 7): "k", (7, 8): "s"})
+        self._commit(room, ws["Alice"])
+        self.assertEqual(
+            self._frames(ws["Alice"], "move_refused"),
+            [{"type": "move_refused", "reason": "words", "words": ["KS"]}],
+        )
+        self.assertEqual(self._frames(ws["Alice"], "error"), [])
+        self.assertEqual(len(room.game.current_turn_tiles), 2)
+
+    def test_misplaced_tiles(self):
+        room, ws = self._start("Alice", "AI")
+        self._place(room, {(7, 7): "k", (9, 9): "s"})
+        self._commit(room, ws["Alice"])
+        frame = self._frames(ws["Alice"], "move_refused")[0]
+        self.assertEqual((frame["reason"], frame["words"]), ("line", []))
+
+    def test_only_the_player_who_moves_sees_the_reason(self):
+        room, ws = self._start("Alice", "Bob")
+        self._place(room, {(7, 7): "k", (7, 8): "s"})
+        self._commit(room, ws["Alice"])
+        self.assertEqual(self._frames(ws["Bob"], "move_refused"), [])
+
+    def test_approval_cannot_be_asked_for_misplaced_tiles(self):
+        room, ws = self._start("Alice", "Bob")
+        self._place(room, {(7, 7): "k", (9, 9): "s"})
+        self._commit(room, ws["Alice"], force=True)
+        self.assertEqual(self._frames(ws["Alice"], "move_refused")[0]["reason"], "line")
+        self.assertFalse(room.force_pending)
+
+    def test_commit_without_tiles_says_nothing_about_words(self):
+        room, ws = self._start("Alice", "AI")
+        self._commit(room, ws["Alice"])
+        self.assertEqual(self._frames(ws["Alice"], "move_refused"), [])
+        self.assertEqual(len(self._frames(ws["Alice"], "error")), 1)
+
+
+class TestWordLogging(_RoomScenario):
+    """What the word log learns from a game."""
+
+    def setUp(self):
+        patcher = patch("server.app.word_log")
+        self.log = patcher.start()
+        self.addCleanup(patcher.stop)
+
+    def test_refused_word_is_logged_once_per_game(self):
+        room, ws = self._start("Alice", "AI")
+        self._place(room, {(7, 7): "k", (7, 8): "s"})
+        self._commit(room, ws["Alice"])
+        self._commit(room, ws["Alice"])
+        self.log.add.assert_called_once_with("refused", ["ks"])
+
+    def test_misplaced_tiles_are_not_logged(self):
+        room, ws = self._start("Alice", "AI")
+        self._place(room, {(7, 7): "k", (9, 9): "s"})
+        self._commit(room, ws["Alice"])
+        self.log.add.assert_not_called()
+
+    def test_word_that_everybody_approved_is_logged(self):
+        from server.app import _handle_force_ack
+
+        room, ws = self._start("Alice", "Bob")
+        self._place(room, {(7, 7): "k", (7, 8): "s"})
+        self._commit(room, ws["Alice"], force=True)
+        self.log.add.assert_not_called()
+        self._run(_handle_force_ack(ws["Bob"], room))
+        self.log.add.assert_called_once_with("approved", ["ks"])
+
+
+class TestRecallTiles(_RoomScenario):
+    def test_all_tiles_of_this_turn_return_to_the_rack(self):
+        from server.app import _dispatch
+
+        room, ws = self._start("Alice", "Bob")
+        room.game.board[7][7] = "a"
+        room.game.first_move = False
+        room.game.players[0].rack = ["k", "_", "s"]
+        room.game.place_tile(8, 7, 0)
+        room.game.place_tile(9, 7, 0, designated_letter="e")
+        self._run(_dispatch(ws["Alice"], room, {"action": "recall_tiles"}))
+        self.assertEqual(sorted(room.game.players[0].rack), ["_", "k", "s"])
+        self.assertEqual(room.game.current_turn_tiles, set())
+        self.assertEqual(room.game.board[7][7], "a")
+        self.assertEqual(self._last_state(ws["Alice"])["current_turn_tiles"], [])
+
+    def test_only_on_your_own_turn(self):
+        from server.app import _dispatch
+
+        room, ws = self._start("Alice", "Bob")
+        room.game.players[0].rack = ["k"]
+        room.game.place_tile(7, 7, 0)
+        self._run(_dispatch(ws["Bob"], room, {"action": "recall_tiles"}))
+        self.assertEqual(len(room.game.current_turn_tiles), 1)
+        self.assertEqual(len(self._frames(ws["Bob"], "error")), 1)
+
+
+class TestBonusForAllTiles(_RoomScenario):
+    def test_bonus_is_separate_from_the_words(self):
+        from server.app import _handle_commit_turn
+
+        room, ws = self._start("Alice", "Bob")
+        room.game.wordlist.words = {"seitset"}
+        room.game.players[0].rack = list("seitset")
+        for i in range(7):
+            room.game.place_tile(7, 4 + i, 0)
+        room.game.validate_current_placement()
+        self._run(room.broadcast_game_state())
+        self.assertEqual(self._last_state(ws["Alice"])["turn_bonus"], 50)
+        self._run(_handle_commit_turn(ws["Alice"], room))
+        move = room.last_move
+        self.assertEqual(move["words"], [{"word": "SEITSET", "score": 14}])
+        self.assertEqual((move["bonus"], move["total_score"]), (50, 64))
+        chat = self._frames(ws["Bob"], "chat")[-1]["text"]
+        self.assertEqual(chat, "Alice: SEITSET: 14 + 50 lisapunkti = 64 p.")
 
 
 if __name__ == "__main__":

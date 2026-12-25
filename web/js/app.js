@@ -3,8 +3,8 @@
  * Handles view routing (lobby <-> game) and orchestrates all modules.
  */
 
-import ScrabbleWebSocket from "./websocket.js?v=20261225";
-import { initBoard, updateBoard, showBlankPicker } from "./board.js?v=20261225";
+import ScrabbleWebSocket from "./websocket.js?v=20261226";
+import { initBoard, updateBoard, showBlankPicker } from "./board.js?v=20261226";
 import {
   initRack,
   updateRack,
@@ -14,8 +14,9 @@ import {
   setExchangeMode,
   isExchangeMode,
   resetRackOrder,
+  shuffleRack,
   localToServerIdx,
-} from "./rack.js?v=20261225";
+} from "./rack.js?v=20261226";
 
 /* ------------------------------------------------------------------ */
 /*  State                                                              */
@@ -35,6 +36,15 @@ let isHost = false;
 
 /** @type {object|null} Latest game state from the server. */
 let gameState = null;
+
+/**
+ * Why the server refused this turn's move, until the next state arrives.
+ * @type {{reason: string, words: string[]}|null}
+ */
+let refusal = null;
+
+/** @type {string|null} Difficulty of the computer while a solo game is being set up. */
+let soloDifficulty = null;
 
 /** @type {string[]} Player names in the waiting room. */
 let waitingPlayers = [];
@@ -67,8 +77,29 @@ const TEXT = {
   leaveGameYes: "Lahku",
   leaveGameNo: "Mängi edasi",
   serverUnreachable: "Serveriga ei saanud ühendust. Proovi veidi hiljem uuesti.",
+  refused: {
+    line: "Pane uued tähed ühte ritta või veergu.",
+    gap: "Tähtede vahele ei tohi jääda tühja ruutu.",
+    centre: "Esimene sõna peab katma tärniga ruudu laua keskel.",
+    apart: "Uus sõna peab puudutama mõnda laual olevat sõna.",
+    single: "Sõnas peab olema vähemalt kaks tähte.",
+    words: (words) =>
+      `Sõnastikus ei ole ${words.length === 1 ? "sõna" : "sõnu"} ${_listOf(words)}.`,
+  },
+  soloName: "Mängija",
+  invite: "Saada sõbrale link",
+  copyLink: "Kopeeri mängu link",
+  linkCopied: "Kopeeritud!",
+  inviteMessage: "Tule minuga Eesti Scrabble'it mängima!",
+  shuffle: "Sega tähed",
+  recall: "Võta tagasi",
   exchanged: (name, n) => `${name} vahetas ${n === 1 ? "ühe tähe" : `${n} tähte`}`,
 };
+
+/** "A", "A ja B", "A, B ja C" */
+function _listOf(words) {
+  return words.length < 2 ? words.join() : `${words.slice(0, -1).join(", ")} ja ${words.at(-1)}`;
+}
 
 /** Where this tab sits: {code, name}. Survives a reload, not a closed tab. */
 const SEAT_KEY = "scrabble-seat";
@@ -101,13 +132,14 @@ const waitingPlayerList = document.getElementById("waiting-player-list");
 const startGameBtn = document.getElementById("start-game-btn");
 const addAiBtn = document.getElementById("add-ai-btn");
 const addAiStrongBtn = document.getElementById("add-ai-strong-btn");
-const copyCodeBtn = document.getElementById("copy-code-btn");
+const inviteBtn = document.getElementById("invite-btn");
 const waitingStatus = document.getElementById("waiting-status");
 
 /* Game elements */
 const boardContainer = document.getElementById("board-container");
 const rackContainer = document.getElementById("rack-container");
 const submitBtn = document.getElementById("submit-btn");
+const arrangeBtn = document.getElementById("arrange-btn");
 const passBtn = document.getElementById("pass-btn");
 const exchangeBtn = document.getElementById("exchange-btn");
 const forceSubmitBtn = document.getElementById("force-submit-btn");
@@ -290,6 +322,7 @@ document.addEventListener("visibilitychange", () => {
 function _backToLobby() {
   _forgetSeat();
   if (ws) ws.close();
+  lobbyView.classList.remove("lobby--invited");
   gameOverOverlay.classList.add("hidden");
   infoModal.classList.add("hidden");
   showView(lobbyView);
@@ -330,6 +363,9 @@ function handleServerMessage(msg) {
     case "game_state":
       _onGameState(msg);
       break;
+    case "move_refused":
+      _onMoveRefused(msg);
+      break;
     case "game_over":
       _onGameOver(msg);
       break;
@@ -361,7 +397,12 @@ function handleServerMessage(msg) {
 /* ------------------------------------------------------------------ */
 
 function _onError(msg) {
+  soloDifficulty = null;
   if (!rejoin) {
+    /* An invitation that no longer works: offer everything else again */
+    if (["room_not_found", "game_started", "room_full"].includes(msg.code)) {
+      lobbyView.classList.remove("lobby--invited");
+    }
     showError(msg.message);
   } else if (msg.code === "room_not_found") {
     _endRejoin(TEXT.roomGone);
@@ -372,6 +413,7 @@ function _onError(msg) {
 }
 
 function _onConnectionLost() {
+  soloDifficulty = null;
   if (rejoin) {
     _scheduleRejoin();
     return;
@@ -388,6 +430,12 @@ function _onRoomCreated(msg) {
   isHost = true;
   waitingPlayers = msg.players;
   _rememberSeat(waitingPlayers[myPlayerIndex]);
+  if (soloDifficulty !== null) {
+    /* The game against the computer has no use for the waiting room */
+    ws.addAi(soloDifficulty);
+    ws.startGame();
+    return;
+  }
   _showWaitingRoom();
 }
 
@@ -407,6 +455,7 @@ function _onPlayerJoined(msg) {
   if (msg.is_ai) {
     aiPlayerNames.add(msg.player_name);
   }
+  if (soloDifficulty !== null) return;
   _renderWaitingPlayers();
   _playTurnSound();
   _showLastMoveBanner({
@@ -442,6 +491,8 @@ function _onGameStarted(msg) {
 
 function _onGameState(msg) {
   gameState = msg;
+  refusal = null;
+  soloDifficulty = null;
   /* Update player index — may change after shuffle at game start */
   if (msg.your_player_index !== undefined) {
     myPlayerIndex = msg.your_player_index;
@@ -449,6 +500,15 @@ function _onGameState(msg) {
   if (gameView.classList.contains("hidden")) {
     showView(gameView);
   }
+  /* Only here: the values are those of the moment when the server sent them,
+     and drawing the same state again must not set the clocks back */
+  _syncTurnTimer(msg.turn_time_remaining);
+  _syncGameClock(msg.game_clock);
+  _renderGame();
+}
+
+function _onMoveRefused(msg) {
+  refusal = msg;
   _renderGame();
 }
 
@@ -576,7 +636,7 @@ function _renderWaitingPlayers() {
     /* Explain why the start button is disabled */
     waitingStatus.textContent =
       waitingPlayers.length < 2
-        ? "Mängu alustamiseks on vaja vähemalt kahte mängijat — jaga toa koodi või lisa arvutimängija."
+        ? "Alustada saab, kui mängijaid on vähemalt kaks. Saada sõbrale link või lisa arvutivastane."
         : "";
   } else {
     waitingStatus.textContent = "Mängu alustab toa looja.";
@@ -640,7 +700,8 @@ function _showLastMoveBanner(lastMove) {
   let text = "";
   if (lastMove.action === "word") {
     const words = (lastMove.words || []).map((w) => w.word.toUpperCase()).join(", ");
-    text = `${lastMove.player_name} mängis ${words} — ${lastMove.total_score} punkti`;
+    text = `${lastMove.player_name} pani lauale ${words} — ${lastMove.total_score} punkti`;
+    if (lastMove.bonus) text += `, neist ${lastMove.bonus} lisapunkti`;
   } else if (lastMove.action === "pass") {
     text = lastMove.timeout
       ? `Aeg sai otsa — ${lastMove.player_name} jättis käigu vahele`
@@ -712,7 +773,7 @@ function _renderApproval(approval) {
   forcedWordAlert.classList.toggle("hidden", !askMe);
   if (askMe) {
     forcedWordText.textContent =
-      `${approval.player_name}: ${approval.words.join(", ")} ei ole sõnastikus!`;
+      `${approval.player_name}: ${_listOf(approval.words)} ei ole sõnastikus!`;
   }
 }
 
@@ -758,13 +819,12 @@ function _renderGame() {
     currentTurnTiles: gameState.current_turn_tiles || [],
     lastMoveTiles,
     blanks: gameState.blanks,
+    placement: refusal ? "refused" : gameState.score_preview.length > 0 ? "valid" : "open",
     isMyTurn,
   });
 
   updateRack(gameState.rack || []);
   _renderMoveHistory(gameState.move_history || []);
-  _syncTurnTimer(gameState.turn_time_remaining);
-  _syncGameClock(gameState.game_clock);
 
   _renderScorePanel();
   _renderGameInfo(isMyTurn);
@@ -884,29 +944,29 @@ function _renderGameInfo(isMyTurn) {
 
 function _renderControls(isMyTurn) {
   const hasTilesPlaced = (gameState.current_turn_tiles || []).length > 0;
-  const hasValidWords =
-    (gameState.score_preview || []).length > 0 &&
-    gameState.score_preview.some((w) => w.score >= 0);
 
-  submitBtn.disabled = !isMyTurn || !hasTilesPlaced || !hasValidWords;
+  /* Also for a move that will be refused: the answer says what is wrong */
+  submitBtn.disabled = !isMyTurn || !hasTilesPlaced;
+  arrangeBtn.textContent = hasTilesPlaced ? TEXT.recall : TEXT.shuffle;
   passBtn.disabled = !isMyTurn;
   exchangeBtn.disabled =
     !isMyTurn || gameState.tiles_remaining < 7 || hasTilesPlaced;
 
-  /* Show "Palu heakskiitu" when tiles are placed but words are invalid.
-     Hidden without human opponents — there is nobody to ask for approval
+  /* Show "Palu heakskiitu" once the server refused a word as unknown, and not
+     for tiles that lie wrong, because no approval can help those. Hidden without human opponents — there is nobody to ask for approval
      and the word would commit unopposed (the server rejects it too). */
   const aiSet = new Set(gameState.ai_players || []);
   const hasHumanOpponent = (gameState.players || []).some(
     (p, i) => i !== myPlayerIndex && !aiSet.has(i)
   );
-  const showForce = isMyTurn && hasTilesPlaced && !hasValidWords && hasHumanOpponent;
+  const showForce = isMyTurn && refusal?.reason === "words" && hasHumanOpponent;
   forceSubmitBtn.classList.toggle("hidden", !showForce);
   forceSubmitBtn.disabled = !showForce;
 
-  /* Show challenge button when the last move is challengeable and it's not my move */
+  /* Show challenge button when the last move is challengeable and it's not my
+     move. Placing a tile accepts that move, so the button goes with it. */
   const lastMove = gameState.last_move;
-  const canChallenge = lastMove && lastMove.challengeable &&
+  const canChallenge = lastMove && lastMove.challengeable && !hasTilesPlaced &&
     lastMove.player_name !== _getMyName();
   challengeBtn.classList.toggle("hidden", !canChallenge);
   challengeBtn.disabled = !canChallenge;
@@ -924,6 +984,13 @@ function _renderScorePreview() {
     scorePreview.removeChild(scorePreview.firstChild);
   }
 
+  scorePreview.classList.toggle("score-preview--refused", refusal !== null);
+  if (refusal) {
+    const { reason, words } = refusal;
+    scorePreview.textContent = reason === "words" ? TEXT.refused.words(words) : TEXT.refused[reason];
+    return;
+  }
+
   const preview = gameState.score_preview || [];
   if (preview.length === 0) {
     scorePreview.textContent = "";
@@ -935,6 +1002,10 @@ function _renderScorePreview() {
   for (const entry of preview) {
     parts.push(`${entry.word.toUpperCase()}: ${entry.score}`);
     total += entry.score;
+  }
+  if (gameState.turn_bonus) {
+    parts.push(`${gameState.turn_bonus} lisapunkti`);
+    total += gameState.turn_bonus;
   }
 
   const text = document.createElement("span");
@@ -1252,6 +1323,29 @@ timerModeRow.querySelectorAll(".chip").forEach((chip) => {
   });
 });
 
+/** Time limits that the chips select: [per turn, per game]; at most one is set. */
+function _timeLimits() {
+  return [timerMode === "turn" ? timerSeconds : null, timerMode === "game" ? timerSeconds : null];
+}
+
+async function _playAgainstComputer(difficulty) {
+  if (soloDifficulty !== null) return;  /* a second tap while the game starts */
+  soloDifficulty = difficulty;
+  lobbyError.textContent = "";
+  if (!(await _connectFromLobby())) {
+    soloDifficulty = null;
+    return;
+  }
+  ws.createRoom(nameInput.value.trim() || TEXT.soloName, false, ..._timeLimits());
+}
+
+document.getElementById("solo-easy-btn").addEventListener("click", () => {
+  _playAgainstComputer("easy");
+});
+document.getElementById("solo-strong-btn").addEventListener("click", () => {
+  _playAgainstComputer("strong");
+});
+
 createBtn.addEventListener("click", async () => {
   const name = nameInput.value.trim();
   if (!name) {
@@ -1260,9 +1354,12 @@ createBtn.addEventListener("click", async () => {
   }
   lobbyError.textContent = "";
   if (!(await _connectFromLobby())) return;
-  const turnLimit = timerMode === "turn" ? timerSeconds : null;
-  const gameLimit = timerMode === "game" ? timerSeconds : null;
-  ws.createRoom(name, publicToggle.checked, turnLimit, gameLimit);
+  ws.createRoom(name, publicToggle.checked, ..._timeLimits());
+});
+
+/* A friend who opened an invitation has only the name to enter */
+nameInput.addEventListener("keydown", (e) => {
+  if (e.key === "Enter" && lobbyView.classList.contains("lobby--invited")) joinBtn.click();
 });
 
 joinBtn.addEventListener("click", async () => {
@@ -1281,6 +1378,14 @@ joinBtn.addEventListener("click", async () => {
   ws.joinRoom(code, name);
 });
 
+arrangeBtn.addEventListener("click", () => {
+  if ((gameState.current_turn_tiles || []).length > 0) {
+    ws.recallTiles();
+  } else {
+    shuffleRack();
+  }
+});
+
 startGameBtn.addEventListener("click", () => {
   ws.startGame();
 });
@@ -1293,30 +1398,41 @@ addAiStrongBtn.addEventListener("click", () => {
   ws.addAi("strong");
 });
 
-copyCodeBtn.addEventListener("click", () => {
+/** On a phone the invitation goes through the phone's own sharing menu. */
+const canShare = Boolean(navigator.share) && matchMedia("(pointer: coarse)").matches;
+inviteBtn.textContent = canShare ? TEXT.invite : TEXT.copyLink;
+
+inviteBtn.addEventListener("click", async () => {
   if (!roomCode) return;
-  /* navigator.clipboard requires HTTPS or localhost — use fallback for plain HTTP */
-  function onCopied() {
-    copyCodeBtn.textContent = "Kopeeritud!";
-    setTimeout(() => { copyCodeBtn.textContent = "Kopeeri"; }, 2000);
+  const url = `${location.origin}${location.pathname}?join=${roomCode}`;
+  if (canShare) {
+    try {
+      await navigator.share({ text: TEXT.inviteMessage, url });
+    } catch { /* the player closed the menu */ }
+    return;
   }
-  if (navigator.clipboard && window.isSecureContext) {
-    navigator.clipboard.writeText(roomCode).then(onCopied).catch(fallbackCopy);
-  } else {
-    fallbackCopy();
-  }
-  function fallbackCopy() {
-    const ta = document.createElement("textarea");
-    ta.value = roomCode;
-    ta.style.position = "fixed";
-    ta.style.opacity = "0";
-    document.body.appendChild(ta);
-    ta.select();
-    document.execCommand("copy");
-    document.body.removeChild(ta);
-    onCopied();
-  }
+  await _copyText(url);
+  inviteBtn.textContent = TEXT.linkCopied;
+  setTimeout(() => { inviteBtn.textContent = TEXT.copyLink; }, 2000);
 });
+
+async function _copyText(text) {
+  /* navigator.clipboard requires HTTPS or localhost — use a fallback otherwise */
+  if (navigator.clipboard && window.isSecureContext) {
+    try {
+      await navigator.clipboard.writeText(text);
+      return;
+    } catch { /* not allowed: fall through */ }
+  }
+  const ta = document.createElement("textarea");
+  ta.value = text;
+  ta.style.position = "fixed";
+  ta.style.opacity = "0";
+  document.body.appendChild(ta);
+  ta.select();
+  document.execCommand("copy");
+  document.body.removeChild(ta);
+}
 
 submitBtn.addEventListener("click", () => {
   ws.commitTurn();
@@ -1513,6 +1629,10 @@ function _renderMoveHistory(history) {
       const words = (move.words || []).map((w) => w.word.toUpperCase()).join(", ");
       const textSpan = document.createElement("span");
       textSpan.textContent = move.forced ? `${words} ⚠` : words;
+      if (move.bonus) {
+        textSpan.textContent += ` (+${move.bonus})`;
+        textSpan.title = `${move.bonus} lisapunkti kõigi seitsme tähe eest`;
+      }
       if (move.forced) {
         textSpan.title = "Sõnastikuväline sõna, mängijate heakskiidul";
       }
@@ -1584,7 +1704,7 @@ if (savedSeat && (!joinCode || joinCode === savedSeat.code)) {
   _startRejoin(savedSeat);
 } else if (joinCode) {
   roomCodeInput.value = joinCode;
-  nameInput.value = "Mängija " + (Math.floor(Math.random() * 99) + 2);
+  lobbyView.classList.add("lobby--invited");
   nameInput.focus();
 }
 

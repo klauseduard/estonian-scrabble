@@ -38,6 +38,12 @@ LETTER_DISTRIBUTION = {
 }
 
 # Board premium squares (sets for O(1) lookup)
+VOWELS = frozenset("aeiouõäöü")
+
+RACK_SIZE = 7
+# For placing a whole rack in one turn, added to the scores of the words
+ALL_TILES_BONUS = 50
+
 TRIPLE_WORD_SCORE = {
     (0, 0),
     (0, 7),

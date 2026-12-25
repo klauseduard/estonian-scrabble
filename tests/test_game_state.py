@@ -165,6 +165,18 @@ class TestScoring(unittest.TestCase):
         # + 50 bingo bonus = 64
         self.assertEqual(game.players[0].score, 64)
 
+    def test_bonus_is_not_listed_as_a_word(self):
+        """BINGO is a word in the dictionary, so the bonus must not look like one."""
+        game = create_game_with_mock_wordlist(valid_words={"seitset"})
+        game.current_player.rack = list("seitset")
+        self.assertEqual(game.turn_bonus, 0)
+        for i in range(7):
+            game.place_tile(7, 4 + i, 0)
+        game.validate_current_placement()
+        self.assertEqual(game.calculate_turn_score(), [("SEITSET", 14)])
+        self.assertEqual(game.force_calculate_turn_score(), [("SEITSET", 14)])
+        self.assertEqual(game.turn_bonus, 50)
+
 
 class TestEndGameAdjustment(unittest.TestCase):
     """Tests for end-game score adjustment."""
