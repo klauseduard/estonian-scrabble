@@ -117,9 +117,7 @@ const TEXT = {
   askPassNo: "Tühista",
   notInDictionary: (name, words) => `${name}: ${_listOf(words)} ei ole sõnastikus!`,
   needsApproval: (words) =>
-    words.length === 1
-      ? `Sõna ${words[0]} ei ole sõnastikus — vajab teiste mängijate heakskiitu.`
-      : `Sõnad ${_listOf(words)} ei ole sõnastikus — vajavad teiste mängijate heakskiitu.`,
+    `Sõna ${words.join(", ")} ei ole sõnastikus — vajab teiste mängijate heakskiitu.`,
   nameMissing: "Palun sisesta oma nimi.",
   codeMissing: "Palun sisesta 4-täheline toa kood.",
 };
@@ -888,7 +886,7 @@ function _renderGame() {
     isMyTurn,
   });
 
-  updateRack(gameState.rack || [], isMyTurn ? (gameState.current_turn_tiles || []).length : 0);
+  updateRack(gameState.rack || [], (gameState.current_turn_tiles || []).length);
   _renderMoveHistory(gameState.move_history || []);
   _renderScores(isMyTurn);
   _renderActions();
@@ -1042,7 +1040,7 @@ function _lineContent(isMyTurn) {
   }
 
   if (gameState.score_preview?.length > 0) return { kind: "good", text: _previewText() };
-  if (isMyTurn && (gameState.current_turn_tiles || []).length > 0) return { text: "" };
+  if (_hasTilesPlaced()) return { text: "" };
 
   /* Placing a tile accepts the last move, so the button goes with it */
   const canChallenge = lastMove?.challengeable && lastMove.player_name !== _getMyName();
@@ -1081,13 +1079,18 @@ function _previewText() {
 
 /* ---- Buttons ---- */
 
+/** Whether tiles of this turn lie on the board; the server tells only their owner. */
+function _hasTilesPlaced() {
+  return (gameState.current_turn_tiles || []).length > 0;
+}
+
 function _renderControls(canAct) {
-  const hasTilesPlaced = (gameState.current_turn_tiles || []).length > 0;
+  const hasTilesPlaced = _hasTilesPlaced();
 
   /* Open also for a move that will be refused, because the answer says what is
      wrong; the same tiles need no second answer */
   submitBtn.disabled = !canAct || !hasTilesPlaced || refusal !== null;
-  arrangeBtn.textContent = canAct && hasTilesPlaced ? TEXT.recall : TEXT.shuffle;
+  arrangeBtn.textContent = hasTilesPlaced ? TEXT.recall : TEXT.shuffle;
   passBtn.disabled = !canAct;
   exchangeBtn.disabled = !canAct || gameState.tiles_remaining < 7 || hasTilesPlaced;
 
@@ -1479,7 +1482,7 @@ joinBtn.addEventListener("click", async () => {
 });
 
 arrangeBtn.addEventListener("click", () => {
-  if ((gameState.current_turn_tiles || []).length > 0) {
+  if (_hasTilesPlaced()) {
     ws.recallTiles();
   } else {
     shuffleRack();

@@ -157,6 +157,27 @@
 .talk__write { flex: none; display: flex; gap: 6px; }
 .talk__write .field { height: 44px; }
 
+/* ---- The message box ---- */
+
+.toast {
+  position: absolute;
+  z-index: 1000;
+  width: max-content;
+  max-width: calc(100vw - 24px);
+  padding: 8px 14px;
+  border: 1px solid #E8A030;
+  border-radius: 8px;
+  background: var(--panel-bg);
+  color: var(--text-light);
+  font-size: 13px;
+  font-weight: 600;
+  text-align: center;
+  box-shadow: 0 4px 16px rgba(0, 0, 0, 0.3);
+  animation: fadeIn 0.3s ease-out;
+  pointer-events: none;  /* it must not take the taps meant for what is under it */
+}
+.toast--error { background: var(--btn-danger); border-color: transparent; color: #FFFFFF; }
+
 /* ---- Phone (and every window that is not wide) ---- */
 
 @media not all and (min-aspect-ratio: 5/4) and (min-width: 560px) {
@@ -260,7 +281,7 @@
   .shade { display: none !important; }
 
   /* Over the messages, never over the board */
-  .toast { position: relative; grid-area: talk; align-self: start; justify-self: stretch; }
+  .toast { position: relative; grid-area: talk; align-self: start; justify-self: stretch; width: auto; max-width: 100%; }
 }
 
 /* A tall column shows the moves and the messages together */
@@ -287,24 +308,3 @@
   .talk--open { visibility: visible; grid-area: scores / scores / controls / controls; z-index: 30; background: var(--page-bg); }
   .talk__close { display: block; }
 }
-
-/* ---- The message box ---- */
-
-.toast {
-  position: absolute;
-  z-index: 1000;
-  width: max-content;
-  max-width: calc(100vw - 24px);
-  padding: 8px 14px;
-  border: 1px solid #E8A030;
-  border-radius: 8px;
-  background: var(--panel-bg);
-  color: var(--text-light);
-  font-size: 13px;
-  font-weight: 600;
-  text-align: center;
-  box-shadow: 0 4px 16px rgba(0, 0, 0, 0.3);
-  animation: fadeIn 0.3s ease-out;
-  pointer-events: none;  /* it must not take the taps meant for what is under it */
-}
-.toast--error { background: var(--btn-danger); border-color: transparent; color: #FFFFFF; }
