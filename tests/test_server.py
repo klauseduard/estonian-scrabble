@@ -1819,6 +1819,25 @@ class TestSystemMessages(_RoomScenario):
         self.assertNotIn("system", self._frames(ws["Bob"], "chat")[-1])
 
 
+class TestChallengeWindow(_RoomScenario):
+    def test_first_tile_of_the_next_player_closes_it_for_everybody(self):
+        """The third player kept the button, and a tap on it could only fail."""
+        room, _ws = self._start("Alice", "Bob", "Cia")
+        room.last_move = {"action": "word", "player_name": "Alice", "challengeable": True}
+        room.save_snapshot("Alice")
+
+        def challengeable(name):
+            ws = next(p["ws"] for p in room.players if p["name"] == name)
+            ws.send_json.reset_mock()
+            self._run(room.broadcast_game_state())
+            return self._frames(ws, "game_state")[-1]["last_move"]["challengeable"]
+
+        self.assertTrue(challengeable("Cia"))
+        room.clear_challenge()  # as when Bob places a tile
+        self.assertFalse(challengeable("Cia"))
+        self.assertFalse(challengeable("Bob"))
+
+
 class TestOneRoomPerConnection(_RoomScenario):
     """A second tap while the first game still starts must not seat a player twice.
 
