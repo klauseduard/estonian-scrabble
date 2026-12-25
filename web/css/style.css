@@ -13,7 +13,7 @@
   --tile-letter: #1A1A1A;
   --tile-points: #666666;
   --blank-face: #E0D8C8;
-  --blank-letter: #888888;
+  --blank-letter: #6B6255;
 
   /* Premium squares */
   --tw-color: #CC3333;
@@ -43,10 +43,17 @@
   --text-gold: #FFD700;
   --text-dark: #1A1A1A;
   --turn-green: #66BB6A;
+  --text-muted: #A9B4BF;
 
   /* Sizing */
-  --cell-size: 36px;
-  --tile-size: 34px;
+  /* The board must fit under the turn indicator and above the rack, so its
+     square is as large as the window's height allows. --cell-max is what the
+     width allows, set per breakpoint in responsive.css. 206px is everything
+     in the game view that is not a square: 52 above the board, 16 of grid
+     lines, 60 for the score preview, 78 for the rack bar. */
+  --cell-max: 36px;
+  --cell-size: min(var(--cell-max), calc((100vh - 206px) / 15));
+  --tile-size: calc(var(--cell-size) - 2px);
   --rack-tile-size: 44px;
 }
 
@@ -842,7 +849,7 @@ body {
   transition: color 0.12s ease, border-color 0.12s ease, background 0.12s ease;
 }
 
-.chip:hover {
+.chip:hover:not(.chip--active) {
   color: var(--text-light);
   border-color: #889;
 }
@@ -921,6 +928,22 @@ body {
   font-weight: 600;
   z-index: 1000;
   box-shadow: 0 4px 16px rgba(0, 0, 0, 0.3);
+  /* It appears at the start of the player's turn, so it must not take taps */
+  pointer-events: none;
+}
+
+.connection-banner {
+  position: fixed;
+  top: 0;
+  left: 0;
+  right: 0;
+  z-index: 1100;
+  padding: 10px 16px;
+  background: #D4A017;
+  color: var(--text-dark);
+  font-size: 14px;
+  font-weight: 600;
+  text-align: center;
 }
 
 .last-move-toast {
@@ -1038,6 +1061,27 @@ body {
 }
 
 .challenge-prompt__card p {
+  font-size: 16px;
+  margin-bottom: 16px;
+  line-height: 1.5;
+}
+
+.ask-dialog {
+  margin: auto;
+  max-width: min(400px, calc(100vw - 32px));
+  padding: 24px 32px;
+  background: var(--panel-bg);
+  color: var(--text-light);
+  border: 2px solid #D4A017;
+  border-radius: 12px;
+  text-align: center;
+}
+
+.ask-dialog::backdrop {
+  background: rgba(0, 0, 0, 0.5);
+}
+
+.ask-dialog p {
   font-size: 16px;
   margin-bottom: 16px;
   line-height: 1.5;
@@ -1184,6 +1228,9 @@ body {
 }
 .info-modal__card button {
   margin-top: 16px;
+}
+.info-modal__card button + button {
+  margin-top: 8px;
 }
 
 /* Chat is integrated into .game-info-panel — see styles above */

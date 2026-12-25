@@ -6,8 +6,7 @@
 
 @media (min-width: 1200px) {
   :root {
-    --cell-size: 40px;
-    --tile-size: 38px;
+    --cell-max: 40px;
     --rack-tile-size: 48px;
   }
 
@@ -24,8 +23,7 @@
 
 @media (min-width: 900px) and (max-width: 1199px) {
   :root {
-    --cell-size: 36px;
-    --tile-size: 34px;
+    --cell-max: 36px;
     --rack-tile-size: 44px;
   }
 }
@@ -34,8 +32,7 @@
 
 @media (min-width: 600px) and (max-width: 899px) {
   :root {
-    --cell-size: 32px;
-    --tile-size: 30px;
+    --cell-max: 32px;
     --rack-tile-size: 44px;
   }
 
@@ -59,26 +56,16 @@
     font-size: 17px;
   }
 
-  .board-tile__letter {
-    font-size: 17px;
-  }
-
-  .board-tile__points {
-    font-size: 9px;
-  }
-
-  .cell__label {
-    font-size: 8px;
-  }
 }
 
 /* ---- Mobile (< 600px) ---- */
 
 @media (max-width: 599px) {
   :root {
-    --cell-size: calc((100vw - 32px) / 15);
-    --tile-size: calc((100vw - 32px) / 15 - 2px);
-    --rack-tile-size: 44px;
+    /* The page scrolls, so only the width counts: 24px around the view and
+       16px of grid lines. Seven tiles share one row, 5px apart. */
+    --cell-size: calc((100vw - 40px) / 15);
+    --rack-tile-size: min(44px, calc((100vw - 78px) / 7));
   }
 
   .view {
@@ -104,14 +91,19 @@
     font-size: 28px;
   }
 
-  /* Game layout — stacked */
+  /* Game layout — stacked. The page scrolls down to the chat and the moves;
+     the rack and the buttons stay at the bottom of the screen. */
   .game {
-    min-height: auto;
+    height: auto;
+    min-height: 100dvh;
+    overflow: visible;
+    padding-bottom: 0;
   }
 
   .game__layout {
     flex-direction: column;
     align-items: center;
+    overflow: visible;
   }
 
   .score-panel {
@@ -121,6 +113,29 @@
     gap: 12px;
     padding: 8px 12px;
     overflow-x: auto;
+  }
+
+  .turn-row {
+    position: relative;
+    width: 100%;
+    min-height: 32px;
+    justify-content: center;
+  }
+
+  .info-btn {
+    position: absolute;
+    top: 0;
+    right: 0;
+    bottom: auto;
+    left: auto;
+  }
+
+  /* At the top: the rack at the bottom is where the player's fingers are */
+  .error-toast {
+    top: 8px;
+    bottom: auto;
+    width: max-content;
+    max-width: calc(100vw - 24px);
   }
 
   .score-panel h2 {
@@ -144,16 +159,18 @@
 
   .game-info-panel {
     width: 100%;
-    display: flex;
-    align-items: center;
-    justify-content: center;
-    gap: 16px;
-    padding: 6px 12px;
+    padding: 12px;
+  }
+
+  .chat-messages,
+  .move-history {
+    max-height: 40vh;
   }
 
   .game__center {
-    padding: 4px 8px;
+    padding: 4px 0;
     width: 100%;
+    flex: none;
   }
 
   .board-container {
@@ -161,16 +178,18 @@
     justify-content: center;
   }
 
-  .board {
-    width: calc(100vw - 32px);
-  }
-
   .board-tile__letter {
-    font-size: 16px;
+    font-size: calc(var(--cell-size) * 0.62);
   }
 
   .board-tile__points {
-    font-size: 9px;
+    font-size: 7px;
+    right: 1px;
+  }
+
+  /* Room for the value beside the letter */
+  .board-tile:not(.board-tile--blank) .board-tile__letter {
+    margin-right: 4px;
   }
 
   .cell__label {
@@ -183,9 +202,16 @@
 
   /* Rack and controls — stacked */
   .game__bottom {
+    position: sticky;
+    bottom: 0;
+    z-index: 50;
     flex-direction: column;
     padding: 8px 12px;
     gap: 8px;
+  }
+
+  .rack {
+    gap: 5px;
   }
 
   .game__controls {
