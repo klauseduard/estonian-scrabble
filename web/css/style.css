@@ -30,9 +30,9 @@
   --page-bg: #2C3E50;
   --panel-bg: #3D5266;
   --panel-border: #4A6378;
-  --btn-primary: #4A90D9;
-  --btn-primary-hover: #5CA0E9;
-  --btn-primary-active: #3A80C9;
+  --btn-primary: #2B70B8;
+  --btn-primary-hover: #3580CC;
+  --btn-primary-active: #245F9D;
   --btn-danger: #D9534F;
   --btn-danger-hover: #E06460;
   --btn-secondary: #5A6A7A;
@@ -43,18 +43,27 @@
   --text-gold: #FFD700;
   --text-dark: #1A1A1A;
   --turn-green: #66BB6A;
-  --text-muted: #A9B4BF;
+  --text-muted: #C0CAD4;
+  --link: #9CCBFF;
 
-  /* Sizing */
-  /* The board must fit under the turn indicator and above the rack, so its
-     square is as large as the window's height allows. --cell-max is what the
-     width allows, set per breakpoint in responsive.css. 206px is everything
-     in the game view that is not a square: 52 above the board, 24 below it
-     with the padding, 16 of grid lines, 114 for the bar with the rack. */
-  --cell-max: 36px;
-  --cell-size: min(var(--cell-max), calc((100vh - 206px) / 15));
-  --tile-size: calc(var(--cell-size) - 2px);
+  /* The game table and the first page */
+  --quiet-bg: rgba(255, 255, 255, 0.07);   /* every button but the main one */
+  --quiet-border: #64809A;
+  --ask: #F0BE3C;                          /* Vaidlusta, Palu heakskiitu */
+  --refused: #FFB4AE;
+  --turn-bg: rgba(255, 215, 0, 0.15);
+
+  /* Sizing. --cell-size is set where a board stands: table.css, first.css. */
+  --cell-size: 24px;
   --rack-tile-size: 44px;
+  --rack-gap: 6px;
+
+  /* 100dvh follows the browser's bars on a phone; old browsers lack it */
+  --screen: 100vh;
+}
+
+@supports (height: 100dvh) {
+  :root { --screen: 100dvh; }
 }
 
 /* ---- Reset & base ---- */
@@ -161,7 +170,70 @@ body {
   background: var(--btn-secondary-hover);
 }
 
+/* Keys: the buttons of the game table and the first page. One is filled, the
+   others stay quiet, and a disabled one loses its outline. */
+
+.key {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 0.5em;
+  min-width: 44px;
+  min-height: 44px;
+  padding: 0 0.7em;
+  position: relative;
+  border: 1px solid var(--quiet-border);
+  border-radius: 6px;
+  background: var(--quiet-bg);
+  color: var(--text-light);
+  font: inherit;
+  font-weight: 600;
+  line-height: 1.15;
+  text-align: center;
+  cursor: pointer;
+}
+.key:hover:not(:disabled) { filter: brightness(1.12); }
+.key:active:not(:disabled) { transform: scale(0.97); }
+.key:focus-visible { outline: 2px solid var(--text-gold); outline-offset: 2px; }
+.key:disabled {
+  background: transparent;
+  border-color: transparent;
+  color: var(--text-muted);
+  opacity: 0.6;
+  cursor: default;
+}
+.key--main { background: var(--btn-primary); border-color: transparent; color: var(--btn-text); }
+.key--main:disabled { background: var(--quiet-bg); }
+.key--ask { border-color: var(--ask); background: transparent; color: var(--ask); }
+.key--icon { padding: 0; }
+.key svg { width: 1.6em; height: 1.6em; flex: none; display: block; }
+
 /* ---- Inputs ---- */
+
+.field {
+  width: 100%;
+  min-width: 0;
+  height: 48px;
+  padding: 0 14px;
+  border: 1px solid var(--quiet-border);
+  border-radius: 6px;
+  background: rgba(0, 0, 0, 0.18);
+  color: var(--text-light);
+  font: inherit;
+  font-size: 16px;  /* a smaller field makes iOS zoom the page */
+  outline: none;
+}
+.field:focus { border-color: var(--text-gold); }
+.field::placeholder { color: var(--text-muted); opacity: 1; }
+.field--code {
+  font-family: "JetBrains Mono", monospace;
+  font-size: 20px;
+  font-weight: 700;
+  letter-spacing: 6px;
+  text-align: center;
+  text-transform: uppercase;
+}
+.field--code::placeholder { opacity: 0.45; }
 
 .label {
   display: block;
@@ -206,157 +278,8 @@ body {
   min-height: 20px;
 }
 
-/* ---- Lobby ---- */
-
-.lobby__wrapper {
-  display: flex;
-  flex-direction: column;
-  align-items: center;
-  gap: 16px;
-  width: 100%;
-  max-width: 480px;
-}
-
-.lobby__card {
-  background: var(--panel-bg);
-  border: 1px solid var(--panel-border);
-  border-radius: 12px;
-  padding: 32px 28px 24px;
-  width: 100%;
-}
-
-.lobby__title {
-  font-size: 28px;
-  font-weight: 700;
-  text-align: center;
-  margin-bottom: 4px;
-}
-
-.lobby__subtitle {
-  text-align: center;
-  font-size: 14px;
-  color: #AAB;
-  margin-bottom: 24px;
-}
-
-.lobby__section {
-  margin-bottom: 16px;
-}
-
-.lobby__actions {
-  display: flex;
-  gap: 0;
-  margin-top: 20px;
-}
-
-.lobby__action-col {
-  flex: 1;
-  display: flex;
-  flex-direction: column;
-  gap: 8px;
-  padding: 0 16px;
-}
-
-.lobby__action-col:first-child {
-  padding-left: 0;
-}
-
-.lobby__action-col:last-child {
-  padding-right: 0;
-}
-
-.lobby__action-divider {
-  width: 1px;
-  background: var(--panel-border);
-  margin: 4px 0;
-}
-
-.lobby__action-heading {
-  font-size: 12px;
-  font-weight: 600;
-  text-transform: uppercase;
-  letter-spacing: 0.05em;
-  color: #889;
-  margin-bottom: 2px;
-}
-
-.input--compact {
-  padding: 8px 10px;
-  font-size: 20px;
-  letter-spacing: 6px;
-}
-
-.lobby__solo {
-  padding-bottom: 20px;
-  border-bottom: 1px solid var(--panel-border);
-}
-
-.lobby__solo-buttons {
-  display: flex;
-  gap: 8px;
-  margin-top: 8px;
-}
-
-.lobby__solo-buttons .btn {
-  flex: 1;
-}
-
-/* Opened from an invitation: the friend only enters a name and joins */
-.lobby--invited .lobby__solo,
-.lobby--invited .lobby__create,
-.lobby--invited .lobby__action-divider,
-.lobby--invited .lobby__public-rooms {
-  display: none;
-}
-
-.lobby--invited .lobby__action-col:last-child {
-  padding-left: 0;
-}
-
-.lobby--busy {
-  cursor: progress;
-}
-
 .waiting__invite {
   margin-bottom: 24px;
-}
-
-.lobby__divider {
-  display: flex;
-  align-items: center;
-  margin: 24px 0;
-  gap: 12px;
-}
-
-.lobby__divider::before,
-.lobby__divider::after {
-  content: "";
-  flex: 1;
-  height: 1px;
-  background: var(--panel-border);
-}
-
-.lobby__divider span {
-  font-size: 13px;
-  color: #889;
-  white-space: nowrap;
-}
-
-.lobby__footer-note {
-  font-size: 11px;
-  color: #667;
-  text-align: center;
-  line-height: 1.6;
-  max-width: 360px;
-}
-
-.lobby__footer-note a {
-  color: var(--btn-primary);
-  text-decoration: none;
-}
-
-.lobby__footer-note a:hover {
-  text-decoration: underline;
 }
 
 /* ---- Waiting Room ---- */
@@ -467,69 +390,6 @@ body {
   color: var(--text-dark);
 }
 
-.lobby__checkbox {
-  display: flex;
-  align-items: center;
-  gap: 8px;
-  font-size: 13px;
-  color: var(--text-muted);
-  margin-bottom: 10px;
-  cursor: pointer;
-}
-
-.lobby__checkbox input[type="checkbox"] {
-  accent-color: var(--btn-primary);
-}
-
-.lobby__public-rooms {
-  width: 100%;
-  background: var(--panel-bg);
-  border: 1px solid var(--panel-border);
-  border-radius: 10px;
-  padding: 12px 16px;
-}
-
-.lobby__rooms-list {
-  /* no extra margin */
-}
-
-.lobby__rooms-empty {
-  font-size: 12px;
-  color: #667;
-  text-align: center;
-  padding: 2px 0;
-}
-
-.lobby__room-item {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  padding: 8px 12px;
-  background: rgba(255, 255, 255, 0.05);
-  border-radius: 6px;
-  margin-bottom: 4px;
-  font-size: 14px;
-}
-
-.lobby__room-info {
-  display: flex;
-  align-items: center;
-  gap: 8px;
-}
-
-.lobby__room-host {
-  font-weight: 600;
-}
-
-.lobby__room-players {
-  font-size: 12px;
-  color: var(--text-muted);
-}
-
-.lobby__room-join {
-  font-size: 12px;
-}
-
 .waiting__hint {
   font-size: 12px;
   color: #889;
@@ -538,439 +398,12 @@ body {
 }
 
 .waiting__hint a {
-  color: var(--btn-primary);
+  color: var(--link);
   text-decoration: none;
 }
 
 .waiting__hint a:hover {
   text-decoration: underline;
-}
-
-/* ---- Game layout ---- */
-
-.game {
-  height: 100vh;
-  display: flex;
-  flex-direction: column;
-  align-items: stretch;
-  justify-content: flex-start;
-  overflow: hidden;
-}
-
-.game__layout {
-  display: flex;
-  flex: 1;
-  overflow: hidden;
-  min-height: 0;
-}
-
-.panel {
-  background: var(--panel-bg);
-  border: 1px solid var(--panel-border);
-  padding: 16px;
-}
-
-.score-panel {
-  width: 180px;
-  flex-shrink: 0;
-}
-
-.score-panel h2 {
-  font-size: 16px;
-  margin-bottom: 12px;
-}
-
-.score-row {
-  display: flex;
-  justify-content: space-between;
-  align-items: center;
-  flex-wrap: wrap;
-  padding: 8px 10px;
-  border-radius: 6px;
-  margin-bottom: 4px;
-}
-
-.score-row--active {
-  background: rgba(255, 215, 0, 0.15);
-  border-left: 3px solid var(--text-gold);
-  padding-left: 7px;
-}
-
-.score-row--active .score-row__name {
-  color: var(--text-gold);
-}
-
-.score-row--active .score-row__name::before {
-  content: "\25B6 ";
-  font-size: 0.65em;
-  vertical-align: middle;
-}
-
-.score-row__name {
-  font-size: 15px;
-  font-weight: 600;
-}
-
-.score-row__score {
-  font-size: 20px;
-  font-weight: 700;
-}
-
-.game__center {
-  flex: 1;
-  display: flex;
-  flex-direction: column;
-  align-items: center;
-  padding: 12px;
-  min-width: 0;
-}
-
-.game-info-panel {
-  width: 240px;
-  flex-shrink: 0;
-  display: flex;
-  flex-direction: column;
-  overflow: hidden;
-}
-
-.game-room-code {
-  font-size: 11px;
-  color: #667;
-  margin-bottom: 8px;
-  flex-shrink: 0;
-}
-
-.game-room-code span {
-  font-family: "JetBrains Mono", monospace;
-  font-weight: 700;
-  letter-spacing: 2px;
-  color: #889;
-}
-
-.tiles-remaining {
-  font-size: 14px;
-  margin-bottom: 12px;
-  flex-shrink: 0;
-}
-
-.panel-tabs {
-  display: flex;
-  gap: 2px;
-  margin-bottom: 8px;
-  flex-shrink: 0;
-  border-bottom: 1px solid var(--panel-border);
-}
-
-.panel-tab {
-  flex: 1;
-  font-size: 13px;
-  font-weight: 600;
-  color: #AAB;
-  background: none;
-  border: none;
-  border-bottom: 2px solid transparent;
-  padding: 6px 4px;
-  cursor: pointer;
-}
-
-.panel-tab:hover {
-  color: var(--text-light);
-}
-
-.panel-tab--active {
-  color: var(--text-light);
-  border-bottom-color: var(--btn-primary);
-}
-
-.panel-section {
-  flex: 1;
-  display: flex;
-  flex-direction: column;
-  min-height: 0;
-}
-
-.panel-section.hidden {
-  display: none;
-}
-
-.move-history {
-  flex: 1;
-  overflow-y: auto;
-  display: flex;
-  flex-direction: column;
-  gap: 4px;
-  margin: 0;
-  padding: 0;
-  list-style: none;
-  min-height: 0;
-}
-
-.move-history__entry {
-  font-size: 13px;
-  padding: 4px 8px;
-  border-radius: 4px;
-  background: rgba(255, 255, 255, 0.04);
-  word-break: break-word;
-}
-
-.move-history__entry:nth-child(even) {
-  background: rgba(255, 255, 255, 0.08);
-}
-
-.move-history__player {
-  font-weight: 700;
-  color: var(--text-gold);
-  margin-right: 6px;
-}
-
-.move-history__score {
-  float: right;
-  font-weight: 700;
-  color: var(--text-light);
-}
-
-.move-history__entry--event {
-  color: #AAB;
-  font-style: italic;
-}
-
-.move-history__empty {
-  font-size: 13px;
-  color: #778;
-  padding: 4px 8px;
-}
-
-.chat-messages {
-  flex: 1;
-  overflow-y: auto;
-  display: flex;
-  flex-direction: column;
-  gap: 4px;
-  margin-bottom: 8px;
-  min-height: 0;
-}
-
-.chat-message {
-  font-size: 13px;
-  padding: 4px 8px;
-  border-radius: 4px;
-  background: rgba(255, 255, 255, 0.04);
-  word-break: break-word;
-}
-
-.chat-message:nth-child(even) {
-  background: rgba(255, 255, 255, 0.08);
-}
-
-.chat-message__name {
-  font-weight: 700;
-  color: var(--text-gold);
-  margin-right: 6px;
-}
-
-.chat-message__name::after {
-  content: ":";
-}
-
-.chat-message__text {
-  color: var(--text-light);
-}
-
-.chat-input-area {
-  flex-shrink: 0;
-  display: flex;
-  flex-direction: column;
-  gap: 4px;
-}
-
-.chat-input {
-  width: 100%;
-  font-size: 13px;
-  padding: 6px 8px;
-  resize: none;
-  line-height: 1.4;
-}
-
-.chat-send-btn {
-  align-self: flex-end;
-}
-
-.turn-row {
-  display: flex;
-  align-items: center;
-  gap: 10px;
-  margin-bottom: 8px;
-}
-
-.turn-indicator {
-  font-size: 14px;
-  padding: 6px 16px;
-  border-radius: 20px;
-  margin-bottom: 8px;
-}
-
-.turn-row .turn-indicator {
-  margin-bottom: 0;
-}
-
-.turn-timer {
-  font-size: 14px;
-  font-weight: 700;
-  color: var(--text-light);
-  font-variant-numeric: tabular-nums;
-}
-
-.turn-timer--urgent {
-  color: #E57373;
-  animation: timerPulse 1s ease-in-out infinite;
-}
-
-.score-row__clock {
-  display: block;
-  width: 100%;
-  font-size: 12px;
-  color: #AAB;
-  font-variant-numeric: tabular-nums;
-  margin-top: 2px;
-}
-
-.score-row__clock--urgent {
-  color: #E57373;
-  animation: timerPulse 1s ease-in-out infinite;
-}
-
-.score-row__clock--overtime {
-  color: #E57373;
-  font-weight: 700;
-}
-
-@keyframes timerPulse {
-  50% { opacity: 0.5; }
-}
-
-/* Time control chips — styled like small board tiles */
-.timer-control {
-  margin-bottom: 12px;
-  text-align: left;
-}
-
-.timer-control__label {
-  display: block;
-  font-size: 12px;
-  color: #AAB;
-  margin-bottom: 6px;
-}
-
-.chip-row {
-  display: flex;
-  flex-wrap: wrap;
-  gap: 6px;
-}
-
-.chip-row + .chip-row {
-  margin-top: 6px;
-}
-
-.chip {
-  appearance: none;
-  padding: 5px 10px;
-  font-family: "Noto Sans", system-ui, sans-serif;
-  font-size: 13px;
-  color: #AAB;
-  background: transparent;
-  border: 1px solid var(--panel-border);
-  border-radius: 6px;
-  cursor: pointer;
-  transition: color 0.12s ease, border-color 0.12s ease, background 0.12s ease;
-}
-
-.chip:hover:not(.chip--active) {
-  color: var(--text-light);
-  border-color: #889;
-}
-
-.chip--active {
-  background: var(--tile-face);
-  border-color: var(--tile-border);
-  color: var(--text-dark);
-  font-weight: 600;
-}
-
-.turn-indicator--your-turn {
-  background: rgba(102, 187, 106, 0.2);
-  color: var(--turn-green);
-}
-
-.turn-indicator--waiting {
-  background: rgba(255, 255, 255, 0.08);
-  color: #AAB;
-}
-
-.board-container {
-  display: flex;
-  align-items: center;
-  justify-content: center;
-}
-
-.score-preview {
-  flex-basis: 100%;
-  min-height: 20px;
-  font-size: 14px;
-  font-weight: 600;
-  text-align: center;
-}
-
-.score-preview--refused {
-  color: #FFB4AE;
-}
-
-.score-preview__text {
-  color: var(--turn-green);
-}
-
-/* ---- Bottom bar ---- */
-
-.game__bottom {
-  background: var(--panel-bg);
-  border-top: 1px solid var(--panel-border);
-  padding: 12px 16px;
-  display: flex;
-  align-items: center;
-  justify-content: center;
-  gap: 8px 16px;
-  flex-wrap: wrap;
-}
-
-.rack-container {
-  display: flex;
-  align-items: center;
-  justify-content: center;
-}
-
-.game__controls {
-  display: flex;
-  gap: 8px;
-  flex-wrap: wrap;
-}
-
-/* ---- Error toast ---- */
-
-.error-toast {
-  position: fixed;
-  bottom: 100px;
-  left: 50%;
-  transform: translateX(-50%);
-  background: var(--btn-danger);
-  color: white;
-  padding: 10px 24px;
-  border-radius: 8px;
-  font-size: 14px;
-  font-weight: 600;
-  z-index: 1000;
-  box-shadow: 0 4px 16px rgba(0, 0, 0, 0.3);
-  /* It appears at the start of the player's turn, so it must not take taps */
-  pointer-events: none;
-  white-space: pre-line;  /* several moves, a line for each */
 }
 
 .connection-banner {
@@ -985,19 +418,6 @@ body {
   font-size: 14px;
   font-weight: 600;
   text-align: center;
-}
-
-.last-move-toast {
-  background: var(--panel-bg);
-  border: 1px solid #E8A030;
-  color: var(--text-light);
-  bottom: 120px;
-  animation: toastSlideIn 0.3s ease-out;
-}
-
-@keyframes toastSlideIn {
-  from { opacity: 0; transform: translateX(-50%) translateY(10px); }
-  to { opacity: 1; transform: translateX(-50%) translateY(0); }
 }
 
 /* ---- Game over overlay ---- */
@@ -1055,31 +475,6 @@ body {
 .game-over-table__winner td {
   color: var(--text-gold);
   font-weight: 700;
-}
-
-.forced-word-alert {
-  display: flex;
-  align-items: center;
-  gap: 10px;
-  background: rgba(212, 160, 23, 0.15);
-  border: 1px solid #D4A017;
-  border-radius: 8px;
-  padding: 8px 16px;
-  margin-bottom: 6px;
-  font-size: 13px;
-  animation: toastSlideIn 0.3s ease-out;
-}
-
-.forced-word-alert span {
-  flex: 1;
-}
-
-.btn--warning {
-  background: #D4A017;
-  color: var(--text-dark);
-}
-.btn--warning:hover:not(:disabled) {
-  background: #E0B030;
 }
 
 .challenge-prompt {
@@ -1214,29 +609,6 @@ body {
   color: var(--text-dark);
 }
 
-/* ---- Chat panel ---- */
-
-.info-btn {
-  position: fixed;
-  bottom: 12px;
-  left: 12px;
-  width: 32px;
-  height: 32px;
-  border-radius: 50%;
-  border: 1px solid var(--panel-border);
-  background: var(--panel-bg);
-  color: var(--text-muted);
-  font-size: 16px;
-  font-weight: 700;
-  cursor: pointer;
-  z-index: 100;
-  transition: border-color 0.15s, color 0.15s;
-}
-.info-btn:hover {
-  border-color: var(--btn-primary);
-  color: var(--btn-primary);
-}
-
 .info-modal {
   position: fixed;
   inset: 0;
@@ -1297,7 +669,7 @@ body {
   margin-top: 8px;
 }
 .info-modal__card a {
-  color: var(--btn-primary);
+  color: var(--link);
 }
 .info-modal__card button {
   margin-top: 16px;
@@ -1305,8 +677,6 @@ body {
 .info-modal__card button + button {
   margin-top: 8px;
 }
-
-/* Chat is integrated into .game-info-panel — see styles above */
 
 /* ---- Animations ---- */
 

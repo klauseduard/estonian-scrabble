@@ -106,8 +106,8 @@
 /* ---- Board tiles ---- */
 
 .board-tile {
-  width: var(--tile-size);
-  height: var(--tile-size);
+  width: calc(var(--cell-size) - 2px);
+  height: calc(var(--cell-size) - 2px);
   background: var(--tile-face);
   border: 1px solid var(--tile-border);
   border-radius: 3px;
@@ -185,19 +185,28 @@
 
 .rack {
   display: flex;
-  gap: 6px;
+  gap: var(--rack-gap);
   align-items: center;
-  flex-wrap: wrap;
-  justify-content: center;
 }
 
 .rack--exchange-mode {
   background: rgba(255, 215, 0, 0.08);
-  border-radius: 8px;
-  padding: 8px;
+  border-radius: 4px;
+  box-shadow: 0 0 0 4px rgba(255, 215, 0, 0.08);
+}
+
+/* The place that a tile on the board left empty */
+.rack-gap {
+  flex: none;
+  width: var(--rack-tile-size);
+  height: var(--rack-tile-size);
+  border: 2px dashed var(--quiet-border);
+  border-radius: 4px;
+  opacity: 0.6;
 }
 
 .rack-tile {
+  flex: none;
   width: var(--rack-tile-size);
   height: var(--rack-tile-size);
   background: var(--tile-face);
@@ -250,7 +259,7 @@
 }
 
 .rack-tile__letter {
-  font-size: 20px;
+  font-size: calc(var(--rack-tile-size) * 0.44);
   font-weight: 700;
   color: var(--tile-letter);
   line-height: 1;
@@ -260,20 +269,10 @@
   position: absolute;
   bottom: 2px;
   right: 3px;
-  font-size: 11px;
+  font-size: calc(var(--rack-tile-size) * 0.22);
   font-weight: 400;
   color: var(--tile-points);
   line-height: 1;
-}
-
-.btn--exchange-confirm {
-  background: var(--selected-ring);
-  color: var(--text-dark);
-  font-weight: 700;
-}
-
-.btn--exchange-cancel {
-  background: var(--btn-secondary);
 }
 
 @keyframes selectedPulse {

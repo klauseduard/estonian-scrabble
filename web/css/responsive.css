@@ -1,101 +1,13 @@
 /* ================================================================
-   Responsive breakpoints
+   Phones: the waiting room and the windows over the game
+   The table and the first page have their own rules, in table.css and
+   first.css.
    ================================================================ */
 
-/* ---- All desktops (>= 900px) ---- */
-
-@media (min-width: 900px) {
-  /* What the others played, in the free space under the scores: over the
-     board it would hide two rows at the start of the player's turn */
-  .last-move-toast {
-    left: 12px;
-    bottom: 128px;
-    width: 160px;
-    padding: 10px 12px;
-    font-size: 13px;
-    transform: none;
-    animation: fadeIn 0.3s ease-out;
-  }
-}
-
-/* ---- Large desktop (>= 1200px) ---- */
-
-@media (min-width: 1200px) {
-  :root {
-    --cell-max: 40px;
-    --rack-tile-size: 48px;
-  }
-
-  .score-panel {
-    width: 200px;
-  }
-
-  .game-info-panel {
-    width: 180px;
-  }
-}
-
-/* ---- Desktop (900px - 1199px) ---- */
-
-@media (min-width: 900px) and (max-width: 1199px) {
-  :root {
-    --cell-max: 36px;
-    --rack-tile-size: 44px;
-  }
-}
-
-/* ---- Tablet (600px - 899px) ---- */
-
-@media (min-width: 600px) and (max-width: 899px) {
-  :root {
-    --cell-max: 32px;
-    --rack-tile-size: 44px;
-  }
-
-  .score-panel {
-    width: 120px;
-  }
-
-  .game-info-panel {
-    width: 120px;
-  }
-
-  .score-panel h2 {
-    font-size: 14px;
-  }
-
-  .score-row__name {
-    font-size: 13px;
-  }
-
-  .score-row__score {
-    font-size: 17px;
-  }
-
-}
-
-/* ---- Mobile (< 600px) ---- */
-
 @media (max-width: 599px) {
-  :root {
-    /* The page scrolls, so only the width counts: 24px around the view and
-       16px of grid lines. Seven tiles share one row, 5px apart. */
-    --cell-size: calc((100vw - 40px) / 15);
-    --rack-tile-size: min(44px, calc((100vw - 78px) / 7));
-  }
-
   .view {
-    min-height: 100dvh;
+    min-height: var(--screen);
     padding: 12px;
-  }
-
-  /* Lobby */
-  .lobby__card {
-    padding: 24px 20px;
-  }
-
-  .lobby__title {
-    font-size: 22px;
   }
 
   /* Waiting */
@@ -105,157 +17,6 @@
 
   .waiting__code {
     font-size: 28px;
-  }
-
-  /* Game layout — stacked. The page scrolls down to the chat and the moves;
-     the rack and the buttons stay at the bottom of the screen. */
-  .game {
-    height: auto;
-    min-height: 100dvh;
-    overflow: visible;
-    padding-bottom: 0;
-  }
-
-  .game__layout {
-    flex-direction: column;
-    align-items: center;
-    overflow: visible;
-  }
-
-  .score-panel {
-    width: 100%;
-    display: flex;
-    align-items: center;
-    gap: 12px;
-    padding: 8px 12px;
-    overflow-x: auto;
-  }
-
-  .turn-row {
-    position: relative;
-    width: 100%;
-    min-height: 32px;
-    justify-content: center;
-  }
-
-  .info-btn {
-    position: absolute;
-    top: 0;
-    right: 0;
-    bottom: auto;
-    left: auto;
-  }
-
-  /* At the top: the rack at the bottom is where the player's fingers are */
-  .error-toast {
-    top: 8px;
-    bottom: auto;
-    width: max-content;
-    max-width: calc(100vw - 24px);
-    padding: 8px 12px;
-    font-size: 12px;  /* three moves then fit above the board */
-  }
-
-  .score-panel h2 {
-    display: none;
-  }
-
-  .score-row {
-    flex-shrink: 0;
-    padding: 4px 8px;
-    margin-bottom: 0;
-  }
-
-  .score-row__name {
-    font-size: 13px;
-  }
-
-  .score-row__score {
-    font-size: 16px;
-    margin-left: 6px;
-  }
-
-  .game-info-panel {
-    width: 100%;
-    padding: 12px;
-  }
-
-  .chat-messages,
-  .move-history {
-    max-height: 40vh;
-  }
-
-  .game__center {
-    padding: 4px 0;
-    width: 100%;
-    flex: none;
-  }
-
-  .board-container {
-    width: 100%;
-    justify-content: center;
-  }
-
-  .board-tile__letter {
-    font-size: calc(var(--cell-size) * 0.62);
-  }
-
-  .board-tile__points {
-    font-size: 7px;
-    right: 1px;
-  }
-
-  /* Room for the value beside the letter */
-  .board-tile:not(.board-tile--blank) .board-tile__letter {
-    margin-right: 4px;
-  }
-
-  .cell__label {
-    font-size: 8px;
-  }
-
-  .cell--center .cell__star {
-    font-size: 12px;
-  }
-
-  /* Rack and controls — stacked */
-  .game__bottom {
-    position: sticky;
-    bottom: 0;
-    z-index: 50;
-    flex-direction: column;
-    padding: 6px 12px 8px;
-    gap: 6px;
-  }
-
-  .rack {
-    gap: 5px;
-  }
-
-  .game__controls {
-    width: 100%;
-    display: grid;
-    grid-template-columns: repeat(3, 1fr);
-    gap: 6px;
-  }
-
-  /* Two full rows: confirming and the tiles above, giving up the turn below */
-  #submit-btn {
-    grid-column: span 2;
-  }
-
-  .game__controls .btn {
-    font-size: 13px;
-    padding: 6px 4px;
-    min-height: 44px;
-  }
-
-  .turn-indicator {
-    font-size: 12px;
-  }
-
-  .score-preview {
-    font-size: 12px;
   }
 
   /* Modal */
@@ -272,25 +33,14 @@
 
   /* Game over */
   .game-over-overlay__card {
+    min-width: 0;
     margin: 16px;
     padding: 24px 20px;
-  }
-
-  .game-over-overlay__card {
-    min-width: 0;
   }
 
   .game-over-table th,
   .game-over-table td {
     padding: 8px 4px;
     font-size: 13px;
-  }
-
-  .rack-tile__letter {
-    font-size: 18px;
-  }
-
-  .rack-tile__points {
-    font-size: 9px;
   }
 }

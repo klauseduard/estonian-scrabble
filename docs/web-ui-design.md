@@ -388,7 +388,9 @@ web/
   css/
     style.css         -- main styles
     board.css         -- board and tile styling
-    responsive.css    -- breakpoints
+    table.css         -- the game table: one layout for phones and wide screens
+    first.css         -- the first page with its piece of the board
+    responsive.css    -- phones: the waiting room and the windows over the game
   js/
     app.js            -- entry point, view routing
     board.js          -- board rendering and interaction
