@@ -1328,6 +1328,14 @@ class TestWaitingRoomSurvivesDisconnect(_RoomScenario):
         frame = self._frames(friend, "room_joined")[0]
         self.assertEqual((frame["player_index"], frame["is_host"]), (1, False))
 
+    def test_fifth_player_learns_that_the_room_is_full(self):
+        room, _ws = self._waiting("Alice", "Bob", "Cid", "Dora")
+        friend, joined = self._join(room, "Eva")
+        self.assertIsNone(joined)
+        frame = self._frames(friend, "error")[0]
+        self.assertEqual(frame["code"], "room_full")
+        self.assertIn("täis", frame["message"])
+
     def test_friend_who_leaves_gives_up_the_seat(self):
         room, ws = self._waiting("Alice", "Bob", "AI")
         self._leave(room, ws["Bob"])

@@ -604,7 +604,9 @@ async def _handle_join_room(ws: WebSocket, data: Dict[str, Any]) -> Room | None:
         return None
 
     if room.player_count >= 4:
-        await _send_error(ws, "Room is full", code="room_full")
+        await _send_error(
+            ws, "See tuba on juba täis, aga võid ise luua uue mängu.", code="room_full"
+        )
         return None
 
     # Names key the challenge and reconnection logic — duplicates would
