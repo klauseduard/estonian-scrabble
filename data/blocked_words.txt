@@ -2,7 +2,6 @@
 # words for Scrabble play. Exact lowercase forms, one per line.
 # Lines starting with # are comments. See GitHub issue #32.
 #
-# "öis" is accepted via a bogus suffix derivation of "öiga"; it is not
-# an Estonian word.
-
-öis
+# Empty at present. "öis" stood here until December 2026 as a bogus derivation
+# of "öiga", but it is the short plural inessive of öö, like öil and öist:
+# https://sonaveeb.ee/search/unif/dlall/dsall/öis/1/est

@@ -339,6 +339,11 @@ class GameState:
         # Switch to next player
         self.current_player_idx = (self.current_player_idx + 1) % len(self.players)
 
+    @property
+    def pass_ends_game(self) -> bool:
+        """Whether one more pass completes a full round of passes and ends the game."""
+        return not self.game_over and self.consecutive_passes + 1 >= len(self.players)
+
     def apply_end_game_adjustment(self):
         """Apply end-game score adjustment for remaining tiles.
 
@@ -425,6 +430,9 @@ class GameState:
         # Return old tiles to the bag and shuffle
         self.tile_bag.extend(old_tiles)
         random.shuffle(self.tile_bag)
+
+        # An exchange is a move, so the passes before it no longer count
+        self.consecutive_passes = 0
 
         # Switch to next player
         self.current_player_idx = (self.current_player_idx + 1) % len(self.players)

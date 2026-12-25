@@ -7,6 +7,7 @@ blocklist and vowelless guard in WordList.
 """
 
 import unittest
+from unittest import mock
 
 try:
     import spylls  # noqa: F401
@@ -47,7 +48,13 @@ class TestWordValidation(unittest.TestCase):
 
     def test_blocked_words_rejected(self):
         """Words from data/blocked_words.txt are rejected even if Hunspell accepts them."""
-        self.assert_invalid(["öis", "ÖIS"])
+        self.assert_valid(["maja"])
+        with mock.patch.object(self.wordlist, "_blocked", {"maja"}):
+            self.assert_invalid(["maja", "MAJA"])
+
+    def test_short_plural_of_night_accepted(self):
+        """öis was on the blocklist by mistake; öid, öil and öist never were."""
+        self.assert_valid(["öis", "öil", "öist"])
 
     def test_oud_paradigm_matches_eki(self):
         """'õud' (horror) declines <22e: õu, õudu> per EKSS/ÕS.

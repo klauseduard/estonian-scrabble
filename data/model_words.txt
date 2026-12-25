@@ -1,0 +1,83 @@
+# Words that inflect like another word: "word model", one pair per line.
+#
+# tools/build_wordlist.py inflects the model with Vabamorf and exchanges what
+# differs before the ending that both words share: laup takes kauba, kaubal,
+# ... from kaup and becomes lauba, laubal. The model must be a lemma of fs_lex.
+#
+# Add a pair only when a dictionary or a corpus shows the paradigm.
+
+# fs_lex states these paradigms, but the synthesizer does not produce them.
+laup kaup
+lohh krahh
+bardakk barakk
+friikas maasikas
+eilane tänane
+mingine tänane
+mänguohi ohi
+valitsusohi ohi
+võiku haiku
+
+# fs_lex has kookospähkel but not the plant itself.
+kookos lootos
+
+# The other reading of a word in the next list, where that is a word as well:
+# kaljupinnas is a kind of soil and also "in the rock face" (kaljupind).
+arvjoon joon
+kaljupind pind
+maitsekast kast
+täitepind pind
+õnnelugu lugu
+
+# Compounds and loans that Vabamorf reads as an oblique form of another word:
+# maitsekaste as "spice boxes" (maitse + kast), kimberliit as kimber + liit.
+# Estonian Wikipedia uses the word itself in at least 3 articles, and where it
+# uses other forms, they follow the model (lennukauguse, asuriidi, tuttvardi).
+aaskaerand erand
+arginiin vitamiin
+arvjoonis joonis
+asuriit graniit
+austrikaste hakklihakaste
+geomaatika matemaatika
+helikoid asteroid
+jõuluhani hani
+kaerand erand
+kaljupinnas pinnas
+keeleaines aines
+keelejuhis juhis
+kimberliit graniit
+koolrabi derbi
+kuulmekile kile
+kuumakse makse
+lasuriit graniit
+lennukaugus kaugus
+linalool fenool
+loomamaal maal
+lumekuul kuul
+maasai samurai
+maitsekaste hakklihakaste
+mereveos veos
+merivart vart
+meteoroid asteroid
+monokord akord
+oksalaat tsitaat
+parapood antipood
+permikomi derbi
+pingelangus langus
+propanool fenool
+püsimakse makse
+rahapaja paja
+sideriit graniit
+staarost kompost
+sõidukaugus kaugus
+sürjakomi derbi
+süljevoolus voolus
+temperamaal maal
+tetrakord akord
+tetrapood antipood
+tupevoolus voolus
+tuttvart vart
+täitepinnas pinnas
+uurea trahhea
+valgevoolus voolus
+väävliringe ringe
+õnneloos loos

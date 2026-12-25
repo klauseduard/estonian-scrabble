@@ -55,6 +55,8 @@ crash-course/
 deploy/
 # Archive of the (already ignored) crash-course material
 crash-course.tar
+# Reviews, sketches and screenshots: working material, not part of the public project
+sketches/
 # Browser-automation artifacts from UI work
 test-results/
 .playwright-mcp/

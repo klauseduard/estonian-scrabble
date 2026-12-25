@@ -13,7 +13,11 @@ Steps:
 2. Parse it (tools/fs_lex.py), dropping proper nouns and particle verbs.
 3. Inflect each lemma with EstNLTK's Vabamorf synthesizer: all 29 nominal
    codes for nominals, all 58 verb codes for verbs, the lemma alone for
-   words that do not inflect.
+   words that do not inflect. The synthesizer returns nothing for the entries
+   that fs_lex keeps out of the speller (tags nosp and nospv, mostly
+   colloquial words such as burks). For those it guesses, and the guess counts
+   only when it reproduces the stems on the entry's own line. What is left
+   takes its paradigm from a model word in data/model_words.txt.
 4. Keep the playable forms (tools/word_forms.py) and check that known forms
    are present and known defects are absent.
 5. Write dict/generated_forms.txt (no clitics; tools/build_dawg.py adds them),
@@ -37,7 +41,7 @@ import logging
 import os
 import time
 import urllib.request
-from typing import Dict, Iterable, List, Set
+from typing import Callable, Dict, Iterable, List, Optional, Set, Tuple
 
 from tools.build_dawg import _load_blocked
 from tools.fs_lex import Entry, FsLexParseError, Kind, parse_line
@@ -57,6 +61,9 @@ FS_LEX_FILE = os.path.join(DICT_DIR, "fs_lex")
 FORMS_FILE = os.path.join(DICT_DIR, "generated_forms.txt")
 METADATA_FILE = os.path.join(DICT_DIR, "generated_forms.json")
 NO_CLITIC_FILE = os.path.join(DICT_DIR, "generated_no_clitic.txt")
+MODEL_WORDS_FILE = os.path.join(
+    os.path.dirname(os.path.dirname(os.path.abspath(__file__))), "data", "model_words.txt"
+)
 
 # A format change upstream would show up as lines the parser rejects; above
 # this share, the list would shrink silently, so the build stops instead.
@@ -105,10 +112,16 @@ KNOWN_FORMS = (
     "iseenda",
     "ärge",
     "ei",
+    # A plural-only noun, a guessed paradigm and one from a model word.
+    "rõugeid",
+    "burksid",
+    "laubale",
+    "öis",
 )
 # Forms the list must not contain: the verb forms that the Hunspell clone of
-# maantee inherited from tee (tegema), and a compound no lexicon lists.
-KNOWN_NON_FORMS = ("maanteeb", "maanteeme", "laudmaja")
+# maantee inherited from tee (tegema), a compound no lexicon lists, and a
+# guessed paradigm that the lexicon line contradicts.
+KNOWN_NON_FORMS = ("maanteeb", "maanteeme", "laudmaja", "eilaned")
 
 
 class BuildError(RuntimeError):
@@ -150,25 +163,87 @@ def parse_fs_lex(lines: Iterable[str]) -> List[Entry]:
     return entries
 
 
-def generate_forms(entries: Iterable[Entry], synthesize) -> Dict[str, Set[str]]:
+Synthesize = Callable[[str, str, str], List[str]]
+
+
+def generate_forms(
+    entries: Iterable[Entry], synthesize: Synthesize, guess: Optional[Synthesize] = None
+) -> Dict[str, Set[str]]:
     """Inflect each entry. Returns the forms of each lemma, including the lemma.
 
     ``synthesize(lemma, code, pos)`` returns a list of forms; it is a
-    parameter so that the caller supplies the EstNLTK binding.
+    parameter so that the caller supplies the EstNLTK binding. ``guess`` has
+    the same signature and serves the entries for which it returns nothing.
     """
     paradigms: Dict[str, Set[str]] = collections.defaultdict(set)
     for entry in entries:
         forms = paradigms[entry.lemma]
         forms.add(entry.lemma)
-        if entry.kind is Kind.VERB:
-            for code in VERB_CODES:
-                forms.update(synthesize(entry.lemma, code, "V"))
-        elif entry.kind is Kind.NOMINAL:
-            # No part of speech: a lemma tagged SA or AS has one paradigm,
-            # and the synthesizer picks it from the lexicon.
-            for code in NOMINAL_CODES:
-                forms.update(synthesize(entry.lemma, code, ""))
+        if entry.kind is Kind.FIXED:
+            continue
+        inflected = _inflect(entry, synthesize)
+        if not inflected - {entry.lemma} and guess is not None:
+            inflected = _checked_guess(entry, guess)
+        forms.update(inflected)
     return paradigms
+
+
+def _inflect(entry: Entry, synthesize: Synthesize) -> Set[str]:
+    if entry.kind is Kind.VERB:
+        codes, pos = VERB_CODES, "V"
+    else:
+        # No part of speech: a lemma tagged SA or AS has one paradigm,
+        # and the synthesizer picks it from the lexicon.
+        codes, pos = NOMINAL_CODES, ""
+    return {form for code in codes for form in synthesize(entry.lemma, code, pos)}
+
+
+def _checked_guess(entry: Entry, guess: Synthesize) -> Set[str]:
+    """The guessed paradigm, or nothing unless it agrees with the lexicon line."""
+    expected = entry.expected_forms()
+    if expected is None:
+        return set()
+    pos = "V" if entry.kind is Kind.VERB else ""
+    if any(form not in guess(entry.lemma, code, pos) for code, form in expected.items()):
+        return set()
+    return _inflect(entry, guess)
+
+
+def read_model_words(path: str = MODEL_WORDS_FILE) -> List[Tuple[str, str]]:
+    """The (word, model) pairs of data/model_words.txt."""
+    pairs = []
+    with open(path, encoding="utf-8") as f:
+        for line in f:
+            fields = line.split("#", 1)[0].split()
+            if not fields:
+                continue
+            if len(fields) != 2:
+                raise BuildError(f"{path}: expected 'word model', got {line.strip()!r}")
+            pairs.append((fields[0], fields[1]))
+    return pairs
+
+
+def check_models(model_words: Iterable[Tuple[str, str]], entries: Iterable[Entry]) -> None:
+    """Fail before the slow synthesis when a model word is no inflecting lemma of fs_lex."""
+    inflecting = {e.lemma for e in entries if e.kind is not Kind.FIXED}
+    unknown = [f"{model} (for {word})" for word, model in model_words if model not in inflecting]
+    if unknown:
+        raise BuildError(f"model words that fs_lex does not inflect: {', '.join(unknown)}")
+
+
+def clone_paradigm(word: str, model: str, model_forms: Set[str]) -> Set[str]:
+    """The word's forms, made from the model's by exchanging what differs at the start.
+
+    laup and kaup share the ending "aup", so the k of kauba, kaubal, ... becomes l.
+    """
+    shared = len(os.path.commonprefix([word[::-1], model[::-1]]))
+    if not shared:
+        raise BuildError(f"{word} and its model {model} share no ending")
+    old, new = model[: len(model) - shared], word[: len(word) - shared]
+    strange = [form for form in model_forms if not form.startswith(old)]
+    if strange:
+        raise BuildError(f"{model} is no model for {word}: {strange} do not start with {old!r}")
+    return {new + form[len(old) :] for form in model_forms}
 
 
 def forms_with_clitic(entries: Iterable[Entry], paradigms: Dict[str, Set[str]]) -> Set[str]:
@@ -204,10 +279,17 @@ def build_wordlist() -> str:
     def synthesize(lemma: str, code: str, pos: str) -> List[str]:
         return vabamorf_synthesize(lemma, code, pos, guess=False)
 
+    def guess(lemma: str, code: str, pos: str) -> List[str]:
+        return vabamorf_synthesize(lemma, code, pos, guess=True)
+
     t0 = time.monotonic()
     with open(fetch_fs_lex(), encoding="utf-8") as f:
         entries = parse_fs_lex(f)
-    paradigms = generate_forms(entries, synthesize)
+    model_words = read_model_words()
+    check_models(model_words, entries)
+    paradigms = generate_forms(entries, synthesize, guess)
+    for word, model in model_words:
+        paradigms[word] |= clone_paradigm(word, model, paradigms[model])
 
     blocked = _load_blocked()
     forms = {form for group in paradigms.values() for form in group if is_playable(form, blocked)}
@@ -221,9 +303,8 @@ def build_wordlist() -> str:
         f.writelines(form + "\n" for form in sorted(no_clitic))
 
     entries_by_kind = collections.Counter(e.kind.value for e in entries)
-    uninflected = collections.Counter(
-        e.kind.value for e in entries if e.kind is not Kind.FIXED and len(paradigms[e.lemma]) == 1
-    )
+    bare = [e for e in entries if e.kind is not Kind.FIXED and len(paradigms[e.lemma]) == 1]
+    uninflected = collections.Counter(e.kind.value for e in bare)
     metadata = {
         "fs_lex_commit": FS_LEX_COMMIT,
         "fs_lex_sha256": FS_LEX_SHA256,
@@ -231,6 +312,7 @@ def build_wordlist() -> str:
         "entries": dict(entries_by_kind),
         "lemmas": len(paradigms),
         "inflecting_entries_without_generated_forms": dict(uninflected),
+        "words_inflected_like_a_model": len(model_words),
         "forms": len(forms),
         "forms_that_take_no_clitic": len(no_clitic),
         "clitics": False,
@@ -238,6 +320,7 @@ def build_wordlist() -> str:
     with open(METADATA_FILE, "w", encoding="utf-8") as f:
         json.dump(metadata, f, indent=2, ensure_ascii=False)
         f.write("\n")
+    logger.info("No inflected forms for: %s", ", ".join(sorted(e.lemma for e in bare)))
     logger.info(
         "Wrote %d forms of %d lemmas to %s in %.0f s",
         len(forms),

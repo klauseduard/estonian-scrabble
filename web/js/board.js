@@ -8,12 +8,13 @@ import {
   ESTONIAN_LETTERS,
   PREMIUM_LABELS,
   PREMIUM_DESCRIPTIONS,
-} from "./constants.js?v=20260705";
+} from "./constants.js?v=20261225";
 
 /**
  * @typedef {object} BoardState
  * @property {(string|null)[][]} board - 15x15 array of letters
  * @property {{row: number, col: number}[]} currentTurnTiles - tiles placed this turn
+ * @property {{row: number, col: number}[]} blanks - blank tiles, which score 0
  * @property {boolean} isMyTurn
  */
 
@@ -125,6 +126,8 @@ export function updateBoard(state) {
     (state.lastMoveTiles || []).map((t) => `${t.row},${t.col}`)
   );
 
+  const blankSet = new Set(state.blanks.map((t) => `${t.row},${t.col}`));
+
   const cells = boardEl.querySelectorAll(".cell");
   cells.forEach((cell) => {
     const row = parseInt(cell.dataset.row, 10);
@@ -152,17 +155,24 @@ export function updateBoard(state) {
       if (lastMoveTileSet.has(key)) {
         tile.classList.add("board-tile--last-move");
       }
+      const isBlank = blankSet.has(key);
+      if (isBlank) {
+        tile.classList.add("board-tile--blank");
+      }
 
       const letterSpan = document.createElement("span");
       letterSpan.className = "board-tile__letter";
       letterSpan.textContent = letter.toUpperCase();
       tile.appendChild(letterSpan);
 
-      const points = getLetterPoints(letter);
-      const pointsSpan = document.createElement("span");
-      pointsSpan.className = "board-tile__points";
-      pointsSpan.textContent = String(points);
-      tile.appendChild(pointsSpan);
+      /* A blank shows no value, as on a real tile: the letter scores nothing */
+      const points = isBlank ? 0 : getLetterPoints(letter);
+      if (!isBlank) {
+        const pointsSpan = document.createElement("span");
+        pointsSpan.className = "board-tile__points";
+        pointsSpan.textContent = String(points);
+        tile.appendChild(pointsSpan);
+      }
 
       cell.appendChild(tile);
 

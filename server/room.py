@@ -3,7 +3,7 @@
 import asyncio
 import random
 import string
-from typing import Any, Dict, List, Optional, Set
+from typing import Any, Callable, Dict, List, Optional, Set
 
 from fastapi import WebSocket
 
@@ -54,6 +54,7 @@ class Room:
         # Track which players have acknowledged a forced word
         self._force_acks: set = set()  # player indices who clicked OK
         self._force_required_acks: set = set()  # player indices who must acknowledge
+        self._removal_task: Optional[Any] = None  # asyncio.Task, set while nobody is connected
 
     @property
     def player_count(self) -> int:
@@ -95,6 +96,8 @@ class Room:
         for i, player in enumerate(self.players):
             if player["ws"] is ws:
                 self.players.pop(i)
+                # The seats after the free one move up, computer players included
+                self.ai_players = {j - 1 if j > i else j for j in self.ai_players}
                 return i
         return None
 
@@ -119,6 +122,27 @@ class Room:
             p["name"] == name and p["ws"] is None and i not in self.ai_players
             for i, p in enumerate(self.players)
         )
+
+    def schedule_removal(self, seconds: float, remove: Callable[[], None]):
+        """Call *remove* after *seconds*, unless somebody returns before that."""
+        self.cancel_removal()
+
+        async def wait():
+            await asyncio.sleep(seconds)
+            remove()
+
+        self._removal_task = asyncio.ensure_future(wait())
+
+    def cancel_removal(self):
+        """Keep the room: a player is back."""
+        if self._removal_task is not None:
+            self._removal_task.cancel()
+            self._removal_task = None
+
+    @property
+    def force_pending(self) -> bool:
+        """Whether a forced word still waits for somebody's approval."""
+        return not self._force_required_acks <= self._force_acks
 
     def record_move(self, move: Dict[str, Any]):
         """Set the last move and append it to the game's move history."""
@@ -301,23 +325,45 @@ class Room:
         if self.game is None:
             return
         for i, player in enumerate(self.players):
-            ws = player["ws"]
-            if ws is None:
-                continue
-            state = serialize_game_state(self.game, i, last_move=self.last_move)
-            state["your_player_index"] = i
-            state["move_history"] = self.move_history
-            state["ai_players"] = sorted(self.ai_players)
-            state["turn_time_limit"] = self.turn_time_limit
-            state["turn_time_remaining"] = self.turn_time_remaining()
-            state["game_clock"] = self.clock_snapshot()
-            await ws.send_json(state)
+            if player["ws"] is not None:
+                await self.send_game_state(i)
+
+    async def send_game_state(self, i: int):
+        """Send player *i* everything the client needs to draw the game from nothing.
+
+        A client that has just reloaded knows nothing else, so whatever a
+        player can be asked to do must be in here and not only in an event.
+        """
+        state = serialize_game_state(self.game, i, last_move=self.last_move)
+        state["your_player_index"] = i
+        state["move_history"] = self.move_history
+        state["ai_players"] = sorted(self.ai_players)
+        state["turn_time_limit"] = self.turn_time_limit
+        state["turn_time_remaining"] = self.turn_time_remaining()
+        state["game_clock"] = self.clock_snapshot()
+        state["approval"] = self._approval_for(i)
+        await self.players[i]["ws"].send_json(state)
+
+    def _approval_for(self, i: int) -> Optional[Dict[str, Any]]:
+        """The forced word that waits for approval, as player *i* sees it.
+
+        The last move is that word: nobody can move until it is settled.
+        """
+        if not self.force_pending or self.last_move is None:
+            return None
+        return {
+            "player_name": self.last_move["player_name"],
+            "words": [w["word"].upper() for w in self.last_move["words"]],
+            "yours": i in self._force_required_acks - self._force_acks,
+            "challenged": self._challenge_pending is not None,
+        }
 
     async def broadcast_game_over(self):
-        """Send the game-over payload to all players."""
+        """Send all players the final board, then the game-over payload."""
         if self.game is None:
             return
         self.cancel_turn_timer()
+        await self.broadcast_game_state()
         payload = serialize_game_over(self.game, time_penalties=self.time_penalties())
         await self.broadcast(payload)
 

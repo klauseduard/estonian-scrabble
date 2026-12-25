@@ -63,7 +63,7 @@
 /* Labels */
 
 .cell__label {
-  font-size: 10px;
+  font-size: calc(var(--cell-size) * 0.26);
   font-weight: 600;
   text-transform: uppercase;
   pointer-events: none;
@@ -135,8 +135,16 @@
   100% { box-shadow: none; }
 }
 
+.board-tile--blank {
+  background: var(--blank-face);
+}
+
+.board-tile--blank .board-tile__letter {
+  color: var(--blank-letter);
+}
+
 .board-tile__letter {
-  font-size: 20px;
+  font-size: calc(var(--cell-size) * 0.52);
   font-weight: 700;
   color: var(--tile-letter);
   line-height: 1;
@@ -146,7 +154,7 @@
   position: absolute;
   bottom: 1px;
   right: 2px;
-  font-size: 11px;
+  font-size: calc(var(--cell-size) * 0.28);
   font-weight: 400;
   color: var(--tile-points);
   line-height: 1;
