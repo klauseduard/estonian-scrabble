@@ -2,7 +2,9 @@
 
 import asyncio
 import unittest
-from unittest.mock import AsyncMock, MagicMock, patch
+from unittest.mock import ANY, AsyncMock, MagicMock, patch
+
+from fastapi import WebSocketDisconnect
 
 from game.state import GameState
 from server.room import Room, RoomManager, _generate_room_code
@@ -11,6 +13,17 @@ from server.serialization import serialize_game_over, serialize_game_state
 # ---------------------------------------------------------------------------
 # Helpers
 # ---------------------------------------------------------------------------
+
+
+def setUpModule():
+    """The server shares one word list; the tests must not load the real one."""
+    from server.app import _shared_wordlist
+
+    _shared_wordlist.cache_clear()
+    patcher = patch("server.app.make_wordlist", side_effect=MockWordList)
+    patcher.start()
+    unittest.addModuleCleanup(patcher.stop)
+    unittest.addModuleCleanup(_shared_wordlist.cache_clear)
 
 
 class MockWordList:
@@ -256,7 +269,7 @@ class TestWebSocketFlow(unittest.TestCase):
         self._run(self.start_game(ws1, room))
 
         self.assertTrue(room.started)
-        MockGS.assert_called_once_with(num_players=2)
+        MockGS.assert_called_once_with(num_players=2, wordlist=ANY)
 
     def test_start_game_requires_two_players(self):
         ws = _make_ws()
@@ -1591,7 +1604,7 @@ class TestRematch(_RoomScenario):
         from server.app import _dispatch
 
         with patch(
-            "server.app.GameState", side_effect=lambda num_players: _create_game(num_players)
+            "server.app.GameState", side_effect=lambda num_players, **_: _create_game(num_players)
         ):
             self._run(_dispatch(ws, room, {"action": "play_again"}))
 
@@ -1633,7 +1646,7 @@ class TestRematch(_RoomScenario):
 
         ws = _make_ws()
         with patch(
-            "server.app.GameState", side_effect=lambda num_players: _create_game(num_players)
+            "server.app.GameState", side_effect=lambda num_players, **_: _create_game(num_players)
         ):
             self._run(_handle_join_room(ws, {"room_code": room.code, "player_name": name}))
         return ws
@@ -1689,7 +1702,7 @@ class TestRematch(_RoomScenario):
         self._again(room, ws["Alice"])
         self._again(room, ws["Bob"])
         with patch(
-            "server.app.GameState", side_effect=lambda num_players: _create_game(num_players)
+            "server.app.GameState", side_effect=lambda num_players, **_: _create_game(num_players)
         ):
             self._leave(room, ws["Cid"])
         self.assertTrue(room.started)
@@ -1700,7 +1713,7 @@ class TestRematch(_RoomScenario):
         room, ws = self._finish("Alice", "Bob", "AI")
         self._again(room, ws["Alice"])
         with patch(
-            "server.app.GameState", side_effect=lambda num_players: _create_game(num_players)
+            "server.app.GameState", side_effect=lambda num_players, **_: _create_game(num_players)
         ):
             self._run(_handle_start_game(ws["Alice"], room))
         self.assertEqual(self._status(ws["Bob"])["players"], [])
@@ -1720,7 +1733,7 @@ class TestRematch(_RoomScenario):
         room, ws = self._finish("Alice", "Bob", "AI")
         self._again(room, ws["Alice"])
         with patch(
-            "server.app.GameState", side_effect=lambda num_players: _create_game(num_players)
+            "server.app.GameState", side_effect=lambda num_players, **_: _create_game(num_players)
         ):
             self._run(_handle_start_game(ws["Alice"], room))
         self.assertEqual(self._names(room), ["AI", "Alice"])
@@ -1776,6 +1789,79 @@ class TestRematch(_RoomScenario):
         room, ws = self._finish("Alice", "Bob")
         self._leave(room, ws["Alice"])
         self.assertIs(room_manager.get_room(room.code), room)
+
+
+class TestOneRoomPerConnection(_RoomScenario):
+    """A second tap while the first game still starts must not seat a player twice.
+
+    The player then saw the game of one room, but the server looked for it in
+    the other one and answered every move with "Game not active".
+    """
+
+    def _dispatch(self, ws, room, **data):
+        from server.app import _dispatch
+
+        return self._run(_dispatch(ws, room, data))
+
+    def test_new_room_replaces_the_seat_in_the_old_one(self):
+        old, ws = self._start("Alice", "AI")
+        new = self._dispatch(ws["Alice"], old, action="create_room", player_name="Alice")
+        self.assertIsNot(new, old)
+        self.assertIsNone(old.get_player_index(ws["Alice"]))
+
+        ws["Alice"].send_json.reset_mock()
+        self._run(old.broadcast_game_state())  # as after the computer's move
+        ws["Alice"].send_json.assert_not_called()
+
+    def test_joining_another_room_replaces_the_seat_too(self):
+        old, ws = self._start("Alice", "AI")
+        other = self._dispatch(_make_ws(), None, action="create_room", player_name="Bob")
+        new = self._dispatch(
+            ws["Alice"], old, action="join_room", room_code=other.code, player_name="Alice"
+        )
+        self.assertIs(new, other)
+        self.assertIsNone(old.get_player_index(ws["Alice"]))
+
+    def test_failed_attempt_keeps_the_seat(self):
+        old, ws = self._start("Alice", "AI")
+        same = self._dispatch(
+            ws["Alice"], old, action="join_room", room_code="ZZZZ", player_name="Alice"
+        )
+        self.assertIs(same, old)
+        self.assertEqual(old.get_player_index(ws["Alice"]), 0)
+
+
+class TestDeadSocket(_RoomScenario):
+    """A connection can die before the server hears about it."""
+
+    def test_others_still_get_the_message(self):
+        room, ws = self._start("Alice", "Bob")
+        for error in (WebSocketDisconnect(1006), RuntimeError("websocket is closed")):
+            with self.subTest(error=error):
+                ws["Alice"].send_json.side_effect = error
+                ws["Bob"].send_json.reset_mock()
+                self._run(room.broadcast({"type": "chat"}))
+                self._run(room.broadcast_game_state())
+                self.assertEqual(ws["Bob"].send_json.call_count, 2)
+
+
+class TestSharedWordList(unittest.TestCase):
+    def test_games_share_one_word_list(self):
+        """Loading it takes seconds on a small server and stops everybody's game."""
+        from server.app import _shared_wordlist
+
+        _shared_wordlist.cache_clear()
+        self.addCleanup(_shared_wordlist.cache_clear)
+        with patch("server.app.make_wordlist", side_effect=MockWordList) as load:
+            self.assertIs(_shared_wordlist(), _shared_wordlist())
+        load.assert_called_once()
+
+    def test_game_uses_the_word_list_it_is_given(self):
+        words = MockWordList()
+        with patch("game.state.make_wordlist") as load:
+            game = GameState(num_players=2, wordlist=words)
+        load.assert_not_called()
+        self.assertIs(game.wordlist, words)
 
 
 if __name__ == "__main__":

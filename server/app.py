@@ -1,9 +1,11 @@
 """FastAPI application with WebSocket endpoint for multiplayer Estonian Scrabble."""
 
 import asyncio
+import functools
 import logging
 import os
 import random
+from contextlib import asynccontextmanager
 from pathlib import Path
 from typing import Any, Dict, List, Optional
 
@@ -15,6 +17,7 @@ from game.ai_player import select_move
 from game.constants import LETTER_DISTRIBUTION
 from game.state import GameState
 from game.word_validator import Refusal
+from wordlist import make_wordlist
 
 from .room import Room, RoomManager
 from .serialization import serialize_game_over
@@ -22,7 +25,21 @@ from .word_log import PATH_ENV, WordLog
 
 logger = logging.getLogger(__name__)
 
-app = FastAPI(title="Estonian Scrabble Server")
+
+@functools.cache
+def _shared_wordlist():
+    """The word list of all games. Loading it takes seconds, and no game changes it."""
+    return make_wordlist()
+
+
+@asynccontextmanager
+async def _lifespan(_app: FastAPI):
+    """Load the word list before the first player comes, or fail to start at all."""
+    _shared_wordlist()
+    yield
+
+
+app = FastAPI(title="Estonian Scrabble Server", lifespan=_lifespan)
 room_manager = RoomManager()
 word_log = WordLog(os.environ.get(PATH_ENV))
 
@@ -670,7 +687,7 @@ async def _start_game(room: Room):
 
     room.index_ai_players()
 
-    room.game = GameState(num_players=room.player_count)
+    room.game = GameState(num_players=room.player_count, wordlist=_shared_wordlist())
     # Overwrite default player names with the ones chosen in the lobby
     for i, player_info in enumerate(room.players):
         room.game.players[i].name = player_info["name"]
@@ -1355,11 +1372,16 @@ async def _dispatch(ws: WebSocket, room: Room | None, data: Dict[str, Any]) -> R
     """Dispatch one client message to its handler. Returns the (possibly new) room."""
     action = data.get("action")
 
-    if action == "create_room":
-        return await _handle_create_room(ws, data) or room
-
-    elif action == "join_room":
-        return (await _handle_join_room(ws, data)) or room
+    if action in ("create_room", "join_room"):
+        handler = _handle_create_room if action == "create_room" else _handle_join_room
+        entered = await handler(ws, data)
+        if entered is None:
+            return room
+        if room is not None and room is not entered:
+            # One connection sits in one room. Otherwise the old room's game
+            # goes on to appear on the player's screen, but cannot be played.
+            await _cleanup_connection(room, ws, on_purpose=True)
+        return entered
 
     elif room is None:
         await _send_error(ws, "Join or create a room first")

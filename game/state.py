@@ -35,7 +35,8 @@ class Player:
 
 
 class GameState:
-    def __init__(self, board_size: int = 15, num_players: int = 2):
+    def __init__(self, board_size: int = 15, num_players: int = 2, wordlist=None):
+        """Deal a new game. Without a *wordlist* the game loads its own, which takes seconds."""
         if not 2 <= num_players <= 4:
             raise ValueError("num_players must be between 2 and 4")
         self.board_size = board_size
@@ -49,7 +50,7 @@ class GameState:
         self.consecutive_passes = 0
         self.game_over = False
         self.first_move = True
-        self.wordlist = make_wordlist()
+        self.wordlist = wordlist if wordlist is not None else make_wordlist()
         self.word_validator = WordValidator(self.wordlist)
         self.tile_bag = self._create_tile_bag()
         self._initialize_game()
