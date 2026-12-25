@@ -6,6 +6,7 @@ from unittest.mock import ANY, AsyncMock, MagicMock, patch
 
 from fastapi import WebSocketDisconnect
 
+from game.ai_player import Move
 from game.state import GameState
 from server.room import Room, RoomManager, _generate_room_code
 from server.serialization import serialize_game_over, serialize_game_state
@@ -1836,6 +1837,135 @@ class TestChallengeWindow(_RoomScenario):
         room.clear_challenge()  # as when Bob places a tile
         self.assertFalse(challengeable("Cia"))
         self.assertFalse(challengeable("Bob"))
+
+
+class TestHint(_RoomScenario):
+    """The button "Vihje" lays an allowed word on the board as a trial."""
+
+    WORD = [(7, 7, "s"), (7, 8, "õ"), (7, 9, "i"), (7, 10, "m")]
+
+    def _table(self, *names, **create_payload):
+        room, ws = self._start(*names, **create_payload)
+        room.game.wordlist.words = {"sõim", "ma"}
+        room.game.wordlist.strict = room.game.wordlist
+        room.game.current_player.rack = list("sõimaaa")
+        return room, ws
+
+    def _hint(self, ws, room, tiles=WORD, blanks=frozenset(), meanwhile=None):
+        """Press the button; the search finds *tiles*, or nothing for None."""
+        from server.app import _handle_hint
+
+        def search(_board, rack, *_args):
+            if meanwhile is not None:
+                meanwhile()
+            if tiles is None or rack.count("_") < len(blanks):
+                return None
+            return Move(list(tiles), words_formed=[], blanks=set(blanks))
+
+        with patch("server.app.select_move", side_effect=search) as select:
+            self._run(_handle_hint(ws, room))
+        return select
+
+    def test_lays_the_word_and_leaves_the_turn(self):
+        room, ws = self._table("Alice", "Bob")
+        select = self._hint(ws["Alice"], room)
+        self.assertEqual(select.call_args.args[-1], "easy")
+        state = self._last_state(ws["Alice"])
+        self.assertEqual(len(state["current_turn_tiles"]), 4)
+        self.assertEqual([w["word"] for w in state["score_preview"]], ["SÕIM"])
+        self.assertEqual(state["current_player_index"], 0)
+        self.assertEqual(sorted(state["rack"]), ["a", "a", "a"])
+        self.assertEqual(room.move_history, [])
+
+    def test_takes_back_the_tiles_that_the_player_tried(self):
+        room, ws = self._table("Alice", "Bob")
+        room.game.place_tile(0, 0, 0)
+        select = self._hint(ws["Alice"], room)
+        board, rack = select.call_args.args[:2]
+        self.assertIsNone(board[0][0])
+        self.assertEqual(sorted(rack), sorted("sõimaaa"))
+        self.assertIsNone(room.game.board[0][0])
+        self.assertEqual(len(room.game.current_turn_tiles), 4)
+
+    def test_blanks_only_when_no_word_goes_without_them(self):
+        """A blank is worth keeping, and each one makes the search ten times longer."""
+        room, ws = self._table("Alice", "Bob")
+        room.game.current_player.rack = list("s_im_")
+        select = self._hint(ws["Alice"], room, blanks={(7, 8)})
+        racks = ["".join(call.args[1]) for call in select.call_args_list]
+        self.assertEqual(racks, ["sim", "sim_"])
+        self.assertEqual(room.game.blank_designations, {(7, 8): "õ"})
+        self.assertEqual(room.game.current_player.rack, ["_"])
+
+    def test_second_press_gives_the_same_word(self):
+        """Otherwise the player could look through all the moves."""
+        room, ws = self._table("Alice", "Bob")
+        self._hint(ws["Alice"], room)
+        select = self._hint(ws["Alice"], room, tiles=[(7, 7, "m"), (7, 8, "a")])
+        select.assert_not_called()
+        self.assertEqual(room.game.board[7][8], "õ")
+
+    def test_no_word_found(self):
+        room, ws = self._table("Alice", "Bob")
+        room.game.place_tile(0, 0, 0)
+        self._hint(ws["Alice"], room, tiles=None)
+        self.assertEqual(len(self._frames(ws["Alice"], "no_hint")), 1)
+        self.assertEqual(self._last_state(ws["Alice"])["current_turn_tiles"], [])
+        self.assertEqual(self._frames(ws["Bob"], "no_hint"), [])
+
+    def test_move_with_a_hint_is_marked(self):
+        from server.app import _handle_commit_turn, _handle_pass_turn
+
+        room, ws = self._table("Alice", "Bob")
+        self._hint(ws["Alice"], room)
+        self._run(_handle_commit_turn(ws["Alice"], room))
+        self.assertTrue(room.move_history[-1]["hint"])
+        self._run(_handle_pass_turn(ws["Bob"], room))
+        self.assertNotIn("hint", room.move_history[-1])
+
+    def test_mark_stays_when_the_player_takes_the_word_back(self):
+        from server.app import _handle_pass_turn, _handle_recall_tiles
+
+        room, ws = self._table("Alice", "Bob")
+        self._hint(ws["Alice"], room)
+        self._run(_handle_recall_tiles(ws["Alice"], room))
+        self._run(_handle_pass_turn(ws["Alice"], room))
+        self.assertTrue(room.move_history[-1]["hint"])
+
+    def test_refused(self):
+        room, ws = self._table("Alice", "Bob", hints=False)
+        self._hint(ws["Alice"], room).assert_not_called()
+        self.assertFalse(room.game.current_turn_tiles)
+        self.assertEqual(len(self._frames(ws["Alice"], "error")), 1)
+
+        room, ws = self._table("Alice", "Bob")
+        self._hint(ws["Bob"], room).assert_not_called()
+        self.assertEqual(len(self._frames(ws["Bob"], "error")), 1)
+
+    def test_not_while_a_word_waits_for_approval(self):
+        room, ws = self._table("Alice", "Bob")
+        self._force(room, ws["Alice"])
+        self._hint(ws["Bob"], room).assert_not_called()
+        self.assertEqual(len(self._frames(ws["Bob"], "error")), 1)
+
+    def test_time_runs_out_during_the_search(self):
+        room, ws = self._table("Alice", "Bob")
+
+        def timeout():
+            room.game.next_player()
+            room.record_move({"action": "pass", "player_name": "Alice", "timeout": True})
+
+        self._hint(ws["Alice"], room, meanwhile=timeout)
+        self.assertFalse(room.game.current_turn_tiles)
+        self.assertEqual(room.game.current_player_idx, 1)
+        self._hint(ws["Bob"], room, tiles=None)  # Bob gets a search of his own
+        self.assertEqual(len(self._frames(ws["Bob"], "no_hint")), 1)
+
+    def test_state_tells_whether_hints_are_on(self):
+        for wanted, payload in ((True, {}), (True, {"hints": True}), (False, {"hints": False})):
+            room, ws = self._table("Alice", "Bob", **payload)
+            self._run(room.broadcast_game_state())
+            self.assertIs(self._last_state(ws["Bob"])["hints"], wanted)
 
 
 class TestOneRoomPerConnection(_RoomScenario):

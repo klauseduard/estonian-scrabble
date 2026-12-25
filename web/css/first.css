@@ -50,6 +50,7 @@
 
 .first__pair { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; align-items: center; }
 .first__create .first__pair { margin-top: 8px; }
+.first__make .key { grid-column: 1 / -1; }
 .first__pair .key { min-height: 48px; }
 
 /* One of several: the chosen one looks like a tile */
@@ -108,6 +109,9 @@
   .first section + section { margin-top: 1em; padding-top: 0.9em; }
   .first__note { margin-top: 0.8em; font-size: 0.9em; }
   .first .key, .first .field, .first .check { min-height: 44px; height: 44px; }
+
+  .first__make { grid-template-columns: 1fr 1fr 2fr; }
+  .first__make .key { grid-column: auto; }
 
   /* What a field is stands on the left, the field on the right */
   .first__row { display: grid; grid-template-columns: 8em 1fr; align-items: center; }

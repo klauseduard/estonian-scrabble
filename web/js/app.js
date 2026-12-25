@@ -3,8 +3,8 @@
  * Handles view routing (lobby <-> game) and orchestrates all modules.
  */
 
-import ScrabbleWebSocket from "./websocket.js?v=20261225d";
-import { drawPicture, initBoard, updateBoard, showBlankPicker } from "./board.js?v=20261225d";
+import ScrabbleWebSocket from "./websocket.js?v=20261226a";
+import { drawPicture, initBoard, updateBoard, showBlankPicker } from "./board.js?v=20261226a";
 import {
   initRack,
   updateRack,
@@ -17,7 +17,7 @@ import {
   resetRackOrder,
   shuffleRack,
   localToServerIdx,
-} from "./rack.js?v=20261225d";
+} from "./rack.js?v=20261226a";
 
 /* ------------------------------------------------------------------ */
 /*  State                                                              */
@@ -43,6 +43,12 @@ let gameState = null;
  * @type {{reason: string, words: string[]}|null}
  */
 let refusal = null;
+
+/** @type {boolean} Whether the server searches a word for this player now. */
+let hintPending = false;
+
+/** @type {boolean} Whether the search found no word for this turn. */
+let noHint = false;
 
 /** @type {string[]} Who still looks at the last result while others want a rematch. */
 let rematchMissing = [];
@@ -112,6 +118,11 @@ const TEXT = {
   exchangeSome: (n) => `Vaheta ${n} täh${n === 1 ? "t" : "te"}`,
   passed: "jättis vahele",
   exchanged: (n) => `vahetas ${n === 1 ? "ühe tähe" : `${n} tähte`}`,
+  hintPending: "Mäng otsib sõna...",
+  noHint: "Sobivat sõna ei leidunud. Vaheta tähti või jäta käik vahele.",
+  noHintNoExchange:
+    "Sobivat sõna ei leidunud ja tähti enam vahetada ei saa. Jäta käik vahele.",
+  askedHint: "küsis vihjet",
   askPass: "Kas jätad käigu vahele?",
   askPassYes: "Jäta vahele",
   askPassNo: "Tühista",
@@ -167,6 +178,7 @@ const rackContainer = document.getElementById("rack-container");
 const submitBtn = document.getElementById("submit-btn");
 const arrangeBtn = document.getElementById("arrange-btn");
 const passBtn = document.getElementById("pass-btn");
+const hintBtn = document.getElementById("hint-btn");
 const exchangeBtn = document.getElementById("exchange-btn");
 const forceSubmitBtn = document.getElementById("force-submit-btn");
 const challengeBtn = document.getElementById("challenge-btn");
@@ -407,6 +419,10 @@ function handleServerMessage(msg) {
     case "move_refused":
       _onMoveRefused(msg);
       break;
+    case "no_hint":
+      noHint = true;
+      _renderActions();
+      break;
     case "game_over":
       _onGameOver(msg);
       break;
@@ -441,6 +457,7 @@ function handleServerMessage(msg) {
 
 function _onError(msg) {
   soloDifficulty = null;
+  hintPending = false;
   _setBusy(false);
   playAgainBtn.disabled = false;
   if (!rejoin) {
@@ -459,6 +476,7 @@ function _onError(msg) {
 
 function _onConnectionLost() {
   soloDifficulty = null;
+  hintPending = false;
   _setBusy(false);
   if (rejoin) {
     _scheduleRejoin();
@@ -541,6 +559,8 @@ function _onRematchStatus(msg) {
 function _clearLastGame() {
   gameState = null;
   refusal = null;
+  hintPending = false;
+  noHint = false;
   prevCurrentPlayerIdx = null;
   gameHasStarted = false;
   resetRackOrder();
@@ -559,6 +579,7 @@ function _onGameStarted() {
 function _onGameState(msg) {
   gameState = msg;
   refusal = null;
+  hintPending = false;
   soloDifficulty = null;
   /* Update player index — may change after shuffle at game start */
   if (msg.your_player_index !== undefined) {
@@ -864,6 +885,7 @@ function _renderGame() {
   const isMyTurn =
     gameState.current_player_index === myPlayerIndex && !gameState.game_over;
 
+  if (!isMyTurn) noHint = false;
   /* The time can run out while the player chooses tiles to exchange */
   if (!isMyTurn && isExchangeMode()) setExchangeMode(false);
 
@@ -1015,6 +1037,7 @@ function _renderClocks() {
 function _lineContent(isMyTurn) {
   const { approval, last_move: lastMove, recent_moves: recent } = gameState;
   if (isExchangeMode()) return { text: TEXT.chooseTiles };
+  if (hintPending) return { text: TEXT.hintPending };
 
   if (approval) {
     return approval.yours && !approval.challenged
@@ -1041,6 +1064,7 @@ function _lineContent(isMyTurn) {
 
   if (gameState.score_preview?.length > 0) return { kind: "good", text: _previewText() };
   if (_hasTilesPlaced()) return { text: "" };
+  if (noHint) return { text: _canExchange() ? TEXT.noHint : TEXT.noHintNoExchange };
 
   /* Placing a tile accepts the last move, so the button goes with it */
   const canChallenge = lastMove?.challengeable && lastMove.player_name !== _getMyName();
@@ -1079,6 +1103,11 @@ function _previewText() {
 
 /* ---- Buttons ---- */
 
+/** The bag must hold a full rack for an exchange, as in the rules. */
+function _canExchange() {
+  return gameState.tiles_remaining >= 7;
+}
+
 /** Whether tiles of this turn lie on the board; the server tells only their owner. */
 function _hasTilesPlaced() {
   return (gameState.current_turn_tiles || []).length > 0;
@@ -1092,7 +1121,9 @@ function _renderControls(canAct) {
   submitBtn.disabled = !canAct || !hasTilesPlaced || refusal !== null;
   arrangeBtn.textContent = hasTilesPlaced ? TEXT.recall : TEXT.shuffle;
   passBtn.disabled = !canAct;
-  exchangeBtn.disabled = !canAct || gameState.tiles_remaining < 7 || hasTilesPlaced;
+  exchangeBtn.disabled = !canAct || !_canExchange() || hasTilesPlaced;
+  hintBtn.classList.toggle("hidden", !gameState.hints);
+  hintBtn.disabled = !canAct || hintPending || noHint;
 
   controls.classList.toggle("controls--exchange", isExchangeMode());
   const chosen = getExchangeSelection().length;
@@ -1378,6 +1409,7 @@ function _requiredName() {
 /* ------------------------------------------------------------------ */
 
 const publicToggle = document.getElementById("public-toggle");
+const hintsToggle = document.getElementById("hints-toggle");
 
 /* --- Time control: the mode, then the value --- */
 
@@ -1460,7 +1492,7 @@ createBtn.addEventListener("click", async () => {
   if (!name) return;
   lobbyError.textContent = "";
   if (!(await _connectFromLobby())) return;
-  ws.createRoom(name, publicToggle.checked, ..._timeLimits());
+  ws.createRoom(name, publicToggle.checked, ..._timeLimits(), hintsToggle.checked);
 });
 
 /* A friend who opened an invitation has only the name to enter */
@@ -1553,6 +1585,12 @@ passBtn.addEventListener("click", async () => {
     if (!(await _ask(TEXT.askPass, TEXT.askPassYes, TEXT.askPassNo, false))) return;
   }
   ws.passTurn();
+});
+
+hintBtn.addEventListener("click", () => {
+  hintPending = true;  /* until the next state */
+  _renderActions();
+  ws.hint();
 });
 
 exchangeBtn.addEventListener("click", () => _toggleExchange(true));
@@ -1783,6 +1821,7 @@ function _moveItem(move) {
     what.textContent = _shortMoveText(move);
     if (move.timeout) what.textContent += " (aeg sai otsa)";
   }
+  if (move.hint) what.textContent += ` (${TEXT.askedHint})`;
   return item;
 }
 
@@ -1796,6 +1835,8 @@ function _resetClientState() {
   boardInitialized = false;
   rackInitialized = false;
   resetRackOrder();
+  hintPending = false;
+  noHint = false;
   prevCurrentPlayerIdx = null;
   gameHasStarted = false;
   document.title = DEFAULT_TITLE;

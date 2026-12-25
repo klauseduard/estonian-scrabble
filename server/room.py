@@ -8,6 +8,7 @@ from typing import Any, Callable, Dict, List, Optional, Set, Tuple
 
 from fastapi import WebSocket, WebSocketDisconnect
 
+from game.ai_player import Move
 from game.state import GameState
 
 from .serialization import serialize_game_over, serialize_game_state
@@ -55,6 +56,10 @@ class Room:
         self.viewers: List[Dict[str, Any]] = []
         self.absent: List[str] = []
         self.public: bool = False  # visible in lobby for strangers to join
+        self.hints: bool = True  # whether the button "Vihje" helps the players
+        # The hint of this turn, once somebody asked: None before that, and a
+        # list with the move, or an empty one when no word can be laid
+        self.turn_hint: Optional[List[Move]] = None
         # Optional per-turn time limit in seconds (issue #38); None = untimed
         self.turn_time_limit: Optional[float] = None
         self._turn_timer_task: Optional[Any] = None  # asyncio.Task
@@ -149,6 +154,7 @@ class Room:
         self.started = False
         self.last_move = None
         self.move_history = []
+        self.turn_hint = None
         self.clock_remaining = []
         self.logged_words.clear()
         self.forced_unknown_words = []
@@ -216,7 +222,14 @@ class Room:
         return not self._force_required_acks <= self._force_acks
 
     def record_move(self, move: Dict[str, Any]):
-        """Set the last move and append it to the game's move history."""
+        """Set the last move and append it to the game's move history.
+
+        This ends the turn, and with it the hint. The mark stays also when the
+        player took the word back and played something else.
+        """
+        if self.turn_hint:
+            move["hint"] = True
+        self.turn_hint = None
         self.last_move = move
         self.move_history.append(move)
 
@@ -417,6 +430,7 @@ class Room:
         state["turn_time_remaining"] = self.turn_time_remaining()
         state["game_clock"] = self.clock_snapshot()
         state["approval"] = self._approval_for(i)
+        state["hints"] = self.hints
         state["recent_moves"] = self._moves_since_own(self.players[i]["name"])
         await _send(self.players[i]["ws"], state)
 
