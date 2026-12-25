@@ -209,8 +209,8 @@ def _checked_guess(entry: Entry, guess: Synthesize) -> Set[str]:
     return _inflect(entry, guess)
 
 
-def read_model_words(path: str = MODEL_WORDS_FILE) -> List[Tuple[str, str]]:
-    """The (word, model) pairs of data/model_words.txt."""
+def read_model_words(path: str = MODEL_WORDS_FILE) -> List[Tuple[str, Optional[str]]]:
+    """The (word, model) pairs of data/model_words.txt; no model for a word without forms."""
     pairs = []
     with open(path, encoding="utf-8") as f:
         for line in f:
@@ -219,14 +219,21 @@ def read_model_words(path: str = MODEL_WORDS_FILE) -> List[Tuple[str, str]]:
                 continue
             if len(fields) != 2:
                 raise BuildError(f"{path}: expected 'word model', got {line.strip()!r}")
-            pairs.append((fields[0], fields[1]))
+            word, model = fields
+            pairs.append((word, None if model == "-" else model))
     return pairs
 
 
-def check_models(model_words: Iterable[Tuple[str, str]], entries: Iterable[Entry]) -> None:
+def check_models(
+    model_words: Iterable[Tuple[str, Optional[str]]], entries: Iterable[Entry]
+) -> None:
     """Fail before the slow synthesis when a model word is no inflecting lemma of fs_lex."""
     inflecting = {e.lemma for e in entries if e.kind is not Kind.FIXED}
-    unknown = [f"{model} (for {word})" for word, model in model_words if model not in inflecting]
+    unknown = [
+        f"{model} (for {word})"
+        for word, model in model_words
+        if model is not None and model not in inflecting
+    ]
     if unknown:
         raise BuildError(f"model words that fs_lex does not inflect: {', '.join(unknown)}")
 
@@ -289,7 +296,7 @@ def build_wordlist() -> str:
     check_models(model_words, entries)
     paradigms = generate_forms(entries, synthesize, guess)
     for word, model in model_words:
-        paradigms[word] |= clone_paradigm(word, model, paradigms[model])
+        paradigms[word] |= clone_paradigm(word, model, paradigms[model]) if model else {word}
 
     blocked = _load_blocked()
     forms = {form for group in paradigms.values() for form in group if is_playable(form, blocked)}

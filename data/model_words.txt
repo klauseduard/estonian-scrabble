@@ -3,6 +3,7 @@
 # tools/build_wordlist.py inflects the model with Vabamorf and exchanges what
 # differs before the ending that both words share: laup takes kauba, kaubal,
 # ... from kaup and becomes lauba, laubal. The model must be a lemma of fs_lex.
+# A "-" instead of a model means that the word does not inflect.
 #
 # Add a pair only when a dictionary or a corpus shows the paradigm.
 
@@ -81,3 +82,56 @@ uurea trahhea
 valgevoolus voolus
 väävliringe ringe
 õnneloos loos
+
+# Common words that fs_lex lacks and Wikipedia seldom uses in lowercase. A
+# learners' word list pointed them out; each is in Sõnaveeb (December 2026).
+ahjukartul kartul
+arvestuslik riiklik
+asjaajamiskeel keel
+blender kalender
+breket magnet
+dušigeel geel
+eelmainitud -
+eeterlik riiklik
+emapalk kuupalk
+funktsionaalsus reaalsus
+füüsikaline muusikaline
+garantiiaeg aeg
+hanepoeg poeg
+hinnanguline muusikaline
+hinnanguliselt -
+isapuhkus puhkus
+järeltöö töö
+klammerdaja kasutaja
+kontonumber number
+kontrollimatu tundmatu
+lauvärv värv
+liivavorm vorm
+munadepüha püha
+olemuslik riiklik
+orienteeruvalt -
+padjapüür püür
+pakihoid hoid
+palganumber number
+pardakaart kaart
+pipratoos toos
+popitama kasutama
+programmeerija reisija
+proovikabiin kabiin
+protestantlik riiklik
+protseduuriline triibuline
+pudeliavaja avaja
+põhjanaba naba
+riidepuu puu
+ronimispuu puu
+ruumiline triibuline
+soolatoos toos
+soolatops tops
+soovituslik riiklik
+taarapunkt punkt
+triikimislaud laud
+uuskasutus kasutus
+veekeetja söögikeetja
+veemõõtja sõitja
+väljaspoole -
+üldlevinud -
