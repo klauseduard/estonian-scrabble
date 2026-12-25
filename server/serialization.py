@@ -59,9 +59,11 @@ def serialize_game_state(
     if player_index == game.current_player_idx:
         data["current_turn_tiles"] = serialize_current_turn_tiles(game)
         data["score_preview"] = serialize_score_preview(game)
+        data["turn_bonus"] = game.turn_bonus
     else:
         data["current_turn_tiles"] = []
         data["score_preview"] = []
+        data["turn_bonus"] = 0
 
     return data
 

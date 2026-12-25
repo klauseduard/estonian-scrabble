@@ -1,13 +1,28 @@
 import logging
+from enum import Enum
 from typing import Dict, List, Optional, Set, Tuple
 
 from wordlist import WordList
+
+
+class Refusal(Enum):
+    """Why a placement is not allowed. The values are part of the server's protocol."""
+
+    NOT_IN_LINE = "line"
+    GAP = "gap"
+    OFF_CENTRE = "centre"
+    APART = "apart"
+    SINGLE_TILE = "single"
+    UNKNOWN_WORDS = "words"
 
 
 class WordValidator:
     def __init__(self, wordlist: WordList):
         self.wordlist = wordlist
         self.word_validity: Dict[Tuple[int, int], bool] = {}
+        # What the last validate_placement() found wrong, for the player to read
+        self.refusal: Optional[Refusal] = None
+        self.unknown_words: List[str] = []
         self.logger = logging.getLogger(__name__)
 
     def get_word_at_position(
@@ -114,55 +129,69 @@ class WordValidator:
         # Tiles neither in same row nor column
         return False
 
+    def structure_refusal(
+        self,
+        board: List[List[Optional[str]]],
+        current_turn_tiles: Set[Tuple[int, int]],
+        first_move: bool = False,
+    ) -> Optional[Refusal]:
+        """What is wrong with where the tiles lie, whatever the words are."""
+        rows = {row for row, _ in current_turn_tiles}
+        cols = {col for _, col in current_turn_tiles}
+        if len(rows) > 1 and len(cols) > 1:
+            return Refusal.NOT_IN_LINE
+        if not self._are_turn_tiles_connected(board, current_turn_tiles):
+            return Refusal.GAP
+        if not self._is_connected_to_existing(board, current_turn_tiles, first_move):
+            return Refusal.OFF_CENTRE if first_move else Refusal.APART
+        if not self.words_of_turn(board, current_turn_tiles):
+            return Refusal.SINGLE_TILE
+        return None
+
+    def words_of_turn(
+        self, board: List[List[Optional[str]]], current_turn_tiles: Set[Tuple[int, int]]
+    ) -> List[Tuple[str, List[Tuple[int, int]]]]:
+        """Every word that this turn's tiles form, once each, with its positions."""
+        words = {}
+        for row, col in sorted(current_turn_tiles):
+            for word, positions in self.get_word_at_position(board, row, col):
+                words.setdefault(tuple(positions), (word, positions))
+        return list(words.values())
+
     def validate_placement(
         self,
         board: List[List[Optional[str]]],
         current_turn_tiles: Set[Tuple[int, int]],
         first_move: bool = False,
     ) -> Dict[Tuple[int, int], bool]:
-        """Validate all words formed by the current turn's tiles."""
+        """Validate all words formed by the current turn's tiles.
+
+        Returns whether each position is part of valid words only. ``refusal``
+        and ``unknown_words`` then say what is wrong, if anything is.
+        """
         self.word_validity.clear()
-
-        # First check if tiles are connected to existing tiles
-        if not self._is_connected_to_existing(board, current_turn_tiles, first_move):
-            self.logger.warning("Tiles are not connected to existing tiles")
-            # Mark all tiles as invalid
-            for pos in current_turn_tiles:
-                self.word_validity[pos] = False
+        self.unknown_words = []
+        self.refusal = None
+        if not current_turn_tiles:
             return self.word_validity
 
-        # Check if current turn tiles form a continuous line
-        if not self._are_turn_tiles_connected(board, current_turn_tiles):
-            self.logger.warning("Tiles placed this turn do not form a continuous line")
-            # Mark all tiles as invalid
-            for pos in current_turn_tiles:
-                self.word_validity[pos] = False
+        self.refusal = self.structure_refusal(board, current_turn_tiles, first_move)
+        if self.refusal is not None:
+            self.word_validity.update((pos, False) for pos in current_turn_tiles)
             return self.word_validity
 
-        # Check each placed tile
-        all_words = set()  # Keep track of all words to avoid duplicates
-        for row, col in current_turn_tiles:
-            words = self.get_word_at_position(board, row, col)
-
-            for word, positions in words:
-                if word not in all_words:
-                    all_words.add(word)
-                    is_valid = self.wordlist.is_valid_word(word)
-                    self.logger.debug(
-                        f"Validating word '{word}': {'valid' if is_valid else 'invalid'}"
-                    )
-                    # Update validity for all positions in the word
-                    for pos in positions:
-                        self.word_validity[pos] = is_valid
-
-        # If no words were formed (single letter), mark as invalid
-        if not all_words:
-            self.logger.warning("No valid words formed")
-            for pos in current_turn_tiles:
-                self.word_validity[pos] = False
-
+        for word, positions in self.words_of_turn(board, current_turn_tiles):
+            is_valid = self.wordlist.is_valid_word(word)
+            if not is_valid and word not in self.unknown_words:
+                self.unknown_words.append(word)
+            for pos in positions:
+                # A tile in a valid word may cross an invalid one, and then it
+                # stays invalid whichever of the two is looked up last.
+                self.word_validity[pos] = is_valid and self.word_validity.get(pos, True)
+        if self.unknown_words:
+            self.refusal = Refusal.UNKNOWN_WORDS
         return self.word_validity
 
     def is_placement_valid(self) -> bool:
         """Check if all words in current placement are valid."""
-        return all(self.word_validity.values())
+        return self.refusal is None

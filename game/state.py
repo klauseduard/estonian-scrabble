@@ -5,9 +5,11 @@ from typing import Dict, List, Optional, Set, Tuple
 from wordlist import make_wordlist
 
 from .constants import (
+    ALL_TILES_BONUS,
     DOUBLE_LETTER_SCORE,
     DOUBLE_WORD_SCORE,
     LETTER_DISTRIBUTION,
+    RACK_SIZE,
     TRIPLE_LETTER_SCORE,
     TRIPLE_WORD_SCORE,
 )
@@ -67,7 +69,7 @@ class GameState:
     def _initialize_game(self):
         """Set up the initial game state."""
         for player in self.players:
-            self._draw_tiles(player, 7)
+            self._draw_tiles(player, RACK_SIZE)
 
     def _draw_tiles(self, player: Player, count: int) -> List[str]:
         """Draw tiles from the bag for a player."""
@@ -176,78 +178,37 @@ class GameState:
             self.board, self.current_turn_tiles, self.first_move
         )
 
-    def calculate_turn_score(self) -> List[Tuple[str, int]]:
-        """Calculate score breakdown for current placement without committing.
+    @property
+    def turn_bonus(self) -> int:
+        """The bonus for placing a whole rack of tiles in one turn."""
+        return ALL_TILES_BONUS if len(self.current_turn_tiles) == RACK_SIZE else 0
 
-        Returns a list of (word, score) pairs, plus a bingo bonus entry if
-        applicable. Returns an empty list if placement is invalid.
+    def calculate_turn_score(self) -> List[Tuple[str, int]]:
+        """Score each word of the current placement without committing.
+
+        Returns (word, score) pairs, or an empty list if the placement is
+        invalid. The bonus for using all tiles is not a word: see turn_bonus.
         """
         if not self.word_validator.is_placement_valid():
             return []
-
-        unique_words = {}
-        for row, col in self.current_turn_tiles:
-            words = self.word_validator.get_word_at_position(self.board, row, col)
-            for word_info in words:
-                _, positions = word_info
-                key = tuple(positions)
-                if key not in unique_words:
-                    unique_words[key] = word_info
-
-        breakdown = []
-        for word_info in unique_words.values():
-            word, _ = word_info
-            score = self._calculate_word_score(word_info)
-            breakdown.append((word.upper(), score))
-
-        if len(self.current_turn_tiles) == 7:
-            breakdown.append(("BINGO", 50))
-
-        return breakdown
+        return self._score_words()
 
     def force_calculate_turn_score(self) -> List[Tuple[str, int]]:
-        """Calculate score breakdown ignoring word validity.
+        """Score each word of the placement, whether or not the dictionary knows it.
 
-        Same as ``calculate_turn_score`` but skips the dictionary check.
         Used for forced commits when players agree to override the dictionary.
         Structural rules (center square, connectivity, continuous line) are
         still strictly enforced — disconnected tiles are never allowed.
         """
-        if not self.current_turn_tiles:
-            return []
-
-        # Enforce structural placement rules directly
-        wv = self.word_validator
-        if self.first_move and not wv._is_connected_to_existing(
-            self.board, self.current_turn_tiles, first_move=True
+        if not self.current_turn_tiles or self.word_validator.structure_refusal(
+            self.board, self.current_turn_tiles, self.first_move
         ):
             return []
-        if not self.first_move and not wv._is_connected_to_existing(
-            self.board, self.current_turn_tiles, first_move=False
-        ):
-            return []
-        if not wv._are_turn_tiles_connected(self.board, self.current_turn_tiles):
-            return []
+        return self._score_words()
 
-        unique_words = {}
-        for row, col in self.current_turn_tiles:
-            words = wv.get_word_at_position(self.board, row, col)
-            for word_info in words:
-                _, positions = word_info
-                key = tuple(positions)
-                if key not in unique_words:
-                    unique_words[key] = word_info
-
-        breakdown = []
-        for word_info in unique_words.values():
-            word, _ = word_info
-            score = self._calculate_word_score(word_info)
-            breakdown.append((word.upper(), score))
-
-        if len(self.current_turn_tiles) == 7:
-            breakdown.append(("BINGO", 50))
-
-        return breakdown
+    def _score_words(self) -> List[Tuple[str, int]]:
+        words = self.word_validator.words_of_turn(self.board, self.current_turn_tiles)
+        return [(word.upper(), self._calculate_word_score((word, pos))) for word, pos in words]
 
     def commit_turn(self, force: bool = False, defer_draw: bool = False) -> bool:
         """Commit the current turn.
@@ -269,7 +230,7 @@ class GameState:
         if not self.current_turn_tiles:
             return False
 
-        turn_score = sum(score for _, score in breakdown)
+        turn_score = sum(score for _, score in breakdown) + self.turn_bonus
 
         # Update player's score
         self.current_player.score += turn_score

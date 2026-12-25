@@ -3,7 +3,7 @@
 import asyncio
 import random
 import string
-from typing import Any, Callable, Dict, List, Optional, Set
+from typing import Any, Callable, Dict, List, Optional, Set, Tuple
 
 from fastapi import WebSocket
 
@@ -54,6 +54,10 @@ class Room:
         # Track which players have acknowledged a forced word
         self._force_acks: set = set()  # player indices who clicked OK
         self._force_required_acks: set = set()  # player indices who must acknowledge
+        # Words of this game that the word log already holds, and those of the
+        # forced move that are not in the dictionary
+        self.logged_words: Set[Tuple[str, str]] = set()
+        self.forced_unknown_words: List[str] = []
         self._removal_task: Optional[Any] = None  # asyncio.Task, set while nobody is connected
 
     @property
@@ -353,7 +357,7 @@ class Room:
             return None
         return {
             "player_name": self.last_move["player_name"],
-            "words": [w["word"].upper() for w in self.last_move["words"]],
+            "words": [word.upper() for word in self.forced_unknown_words],
             "yours": i in self._force_required_acks - self._force_acks,
             "challenged": self._challenge_pending is not None,
         }

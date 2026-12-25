@@ -608,7 +608,9 @@ class ScrabbleUI:
             breakdown = self._cached_breakdown
             if breakdown:
                 parts = [f"{word}: {score}" for word, score in breakdown]
-                total = sum(s for _, s in breakdown)
+                if self.game.turn_bonus:
+                    parts.append(str(self.game.turn_bonus))
+                total = sum(s for _, s in breakdown) + self.game.turn_bonus
                 if len(parts) == 1:
                     preview = parts[0]
                 else:
