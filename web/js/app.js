@@ -3,8 +3,8 @@
  * Handles view routing (lobby <-> game) and orchestrates all modules.
  */
 
-import ScrabbleWebSocket from "./websocket.js?v=20260705";
-import { initBoard, updateBoard, showBlankPicker } from "./board.js?v=20260705";
+import ScrabbleWebSocket from "./websocket.js?v=20261225";
+import { initBoard, updateBoard, showBlankPicker } from "./board.js?v=20261225";
 import {
   initRack,
   updateRack,
@@ -15,7 +15,7 @@ import {
   isExchangeMode,
   resetRackOrder,
   localToServerIdx,
-} from "./rack.js?v=20260705";
+} from "./rack.js?v=20261225";
 
 /* ------------------------------------------------------------------ */
 /*  State                                                              */
@@ -49,6 +49,35 @@ let prevCurrentPlayerIdx = null;
 let gameHasStarted = false;
 
 const DEFAULT_TITLE = "Eesti Scrabble";
+
+/** Texts that code inserts in more than one place or chooses between. */
+const TEXT = {
+  reconnecting: "Ühendus on katkenud. Oota veidi, püüame seda taastada.",
+  roomGone: "Pooleli jäänud mängu ei saa enam jätkata: mängutuba on kustutatud.",
+  rejoinGaveUp: (code) =>
+    "Ühendust ei õnnestunud taastada. Proovi veidi hiljem uuesti liituda: " +
+    `sisesta sama nimi ja toa kood ${code}.`,
+  passEndsGame:
+    "Kui sinagi käigu vahele jätad, saab mäng läbi ja punktid loetakse kokku. " +
+    "Kas lõpetad mängu?",
+  passEndsGameYes: "Lõpeta mäng",
+  passEndsGameNo: "Mängi edasi",
+  leaveGame: (code) =>
+    `Kas lahkud mängust? Koodiga ${code} ja sama nimega saad tagasi tulla, kuni tuba on alles.`,
+  leaveGameYes: "Lahku",
+  leaveGameNo: "Mängi edasi",
+  serverUnreachable: "Serveriga ei saanud ühendust. Proovi veidi hiljem uuesti.",
+  exchanged: (name, n) => `${name} vahetas ${n === 1 ? "ühe tähe" : `${n} tähte`}`,
+};
+
+/** Where this tab sits: {code, name}. Survives a reload, not a closed tab. */
+const SEAT_KEY = "scrabble-seat";
+const REJOIN_EVERY_MS = 2000;
+/** The server needs up to 40 s to notice that a dropped connection is dead. */
+const REJOIN_GIVE_UP_MS = 75000;
+
+/** @type {{seat: {code: string, name: string}, deadline: number, timer: number|null}|null} */
+let rejoin = null;
 
 /* ------------------------------------------------------------------ */
 /*  DOM references                                                     */
@@ -105,6 +134,10 @@ const infoModal = document.getElementById("info-modal");
 const infoClose = document.getElementById("info-close");
 const playAgainBtn = document.getElementById("play-again-btn");
 const leaveBtn = document.getElementById("leave-btn");
+const leaveWaitingBtn = document.getElementById("leave-waiting-btn");
+const leaveGameBtn = document.getElementById("leave-game-btn");
+const askDialog = document.getElementById("ask-dialog");
+const connectionBanner = document.getElementById("connection-banner");
 
 /* Chat elements */
 const chatMessages = document.getElementById("chat-messages");
@@ -145,14 +178,122 @@ function showView(view) {
 /*  WebSocket setup                                                    */
 /* ------------------------------------------------------------------ */
 
+/** Open a new connection. Returns whether it succeeded. */
 async function connectWebSocket() {
-  ws = new ScrabbleWebSocket();
-  ws.onMessage(handleServerMessage);
+  const socket = new ScrabbleWebSocket();
+  /* A connection that this one replaced may still report its own end */
+  socket.onMessage((msg) => {
+    if (socket === ws) handleServerMessage(msg);
+  });
+  ws = socket;
   try {
-    await ws.connect();
+    await socket.connect();
+    return true;
   } catch {
-    showError("Could not connect to server. Please try again.");
+    return false;
   }
+}
+
+/** Connect from the lobby, where a failure needs a message and a fresh start. */
+async function _connectFromLobby() {
+  if (ws && ws.isOpen) return true;
+  if (await connectWebSocket()) return true;
+  ws = null;
+  showError(TEXT.serverUnreachable);
+  return false;
+}
+
+/* ------------------------------------------------------------------ */
+/*  Returning to a game after a reload or a lost connection            */
+/* ------------------------------------------------------------------ */
+
+/* sessionStorage and not localStorage: two tabs are two players. Access can
+   throw when the browser blocks site data; the game then works as before. */
+
+function _rememberSeat(name) {
+  try {
+    sessionStorage.setItem(SEAT_KEY, JSON.stringify({ code: roomCode, name }));
+  } catch { /* no storage: a reload loses the seat */ }
+}
+
+function _forgetSeat() {
+  try {
+    sessionStorage.removeItem(SEAT_KEY);
+  } catch { /* nothing was stored either */ }
+}
+
+function _savedSeat() {
+  try {
+    return JSON.parse(sessionStorage.getItem(SEAT_KEY));
+  } catch {
+    return null;
+  }
+}
+
+function _startRejoin(seat) {
+  rejoin = { seat, deadline: Date.now() + REJOIN_GIVE_UP_MS, timer: null };
+  connectionBanner.textContent = TEXT.reconnecting;
+  connectionBanner.classList.remove("hidden");
+  _tryRejoin();
+}
+
+async function _tryRejoin() {
+  if (!rejoin) return;
+  rejoin.timer = null;
+  const { seat } = rejoin;
+  if (ws && ws.isOpen) {
+    ws.joinRoom(seat.code, seat.name);
+  } else if (await connectWebSocket()) {
+    ws.joinRoom(seat.code, seat.name);
+  }
+  /* A failed connection reports "connection_lost", which schedules the next try */
+}
+
+/** The last try failed: wait for the next one, or give up. */
+function _scheduleRejoin() {
+  if (rejoin.timer !== null) return;
+  if (Date.now() > rejoin.deadline) {
+    _endRejoin(TEXT.rejoinGaveUp(rejoin.seat.code));
+    return;
+  }
+  rejoin.timer = setTimeout(_tryRejoin, REJOIN_EVERY_MS);
+}
+
+/**
+ * Stop trying. With a message the player goes back to the lobby, where the
+ * room code and the name are filled in for a try by hand.
+ */
+function _endRejoin(message = null) {
+  const { seat, timer } = rejoin;
+  if (timer !== null) clearTimeout(timer);
+  rejoin = null;
+  connectionBanner.classList.add("hidden");
+  if (message === null) return;
+  _backToLobby();
+  nameInput.value = seat.name;
+  roomCodeInput.value = seat.code;
+  lobbyError.textContent = message;
+}
+
+/* A phone suspends the page while the player is in another app, so the time
+   to give up starts again when the player returns. */
+document.addEventListener("visibilitychange", () => {
+  if (document.visibilityState !== "visible" || !rejoin) return;
+  rejoin.deadline = Date.now() + REJOIN_GIVE_UP_MS;
+  if (rejoin.timer !== null) {
+    clearTimeout(rejoin.timer);
+    _tryRejoin();
+  }
+});
+
+/** Leave the room for good and show the lobby. */
+function _backToLobby() {
+  _forgetSeat();
+  if (ws) ws.close();
+  gameOverOverlay.classList.add("hidden");
+  infoModal.classList.add("hidden");
+  showView(lobbyView);
+  _resetClientState();
 }
 
 /**
@@ -205,10 +346,10 @@ function handleServerMessage(msg) {
       forcedWordAlert.classList.add("hidden");
       break;
     case "error":
-      showError(msg.message);
+      _onError(msg);
       break;
     case "connection_lost":
-      showError("Ühendus katkes. Liitu uuesti sama toa koodiga.");
+      _onConnectionLost();
       break;
     default:
       console.warn("Unknown message type:", msg.type);
@@ -219,19 +360,45 @@ function handleServerMessage(msg) {
 /*  Message handlers                                                   */
 /* ------------------------------------------------------------------ */
 
+function _onError(msg) {
+  if (!rejoin) {
+    showError(msg.message);
+  } else if (msg.code === "room_not_found") {
+    _endRejoin(TEXT.roomGone);
+  } else {
+    /* The server may still hold the old connection as alive: try again */
+    _scheduleRejoin();
+  }
+}
+
+function _onConnectionLost() {
+  if (rejoin) {
+    _scheduleRejoin();
+    return;
+  }
+  const seat = _savedSeat();
+  if (seat) {
+    _startRejoin(seat);
+  }
+}
+
 function _onRoomCreated(msg) {
   roomCode = msg.room_code;
   myPlayerIndex = msg.player_index;
   isHost = true;
-  waitingPlayers = msg.players || [nameInput.value.trim() || "Mängija 1"];
+  waitingPlayers = msg.players;
+  _rememberSeat(waitingPlayers[myPlayerIndex]);
   _showWaitingRoom();
 }
 
 function _onRoomJoined(msg) {
   roomCode = msg.room_code;
   myPlayerIndex = msg.player_index;
-  isHost = false;
-  waitingPlayers = msg.players || [nameInput.value.trim() || "Mängija"];
+  isHost = msg.is_host;
+  waitingPlayers = msg.players;
+  aiPlayerNames = new Set(msg.ai_players);
+  if (rejoin) _endRejoin();
+  _rememberSeat(waitingPlayers[myPlayerIndex]);
   _showWaitingRoom();
 }
 
@@ -249,18 +416,18 @@ function _onPlayerJoined(msg) {
 }
 
 function _onPlayerLeft(msg) {
-  /* We don't know which player left; update count */
-  while (waitingPlayers.length > msg.player_count) {
-    waitingPlayers.pop();
-  }
+  waitingPlayers = msg.players;
   _renderWaitingPlayers();
 }
 
 function _onReconnected(msg) {
   roomCode = msg.room_code;
   myPlayerIndex = msg.player_index;
-  waitingPlayers = msg.players || [];
+  waitingPlayers = msg.players;
   gameHasStarted = true;
+  challengePrompt.classList.add("hidden");  /* the server dropped the challenge */
+  if (rejoin) _endRejoin();
+  _rememberSeat(waitingPlayers[myPlayerIndex]);
   /* The server will send a game_state right after, which switches to game view */
 }
 
@@ -286,11 +453,16 @@ function _onGameState(msg) {
 }
 
 function _onGameOver(msg) {
+  /* The result is on the screen, and there is no game to return to */
+  _forgetSeat();
+  toast.hide();
   _renderGameOver(msg.scores);
 }
 
 function _onChallenge(msg) {
   const myName = _getMyName();
+  /* The question to approve waits until the challenge is settled */
+  forcedWordAlert.classList.add("hidden");
   if (myName === msg.challenged) {
     /* I'm being challenged — show accept/refuse prompt */
     challengeText.textContent = `${msg.challenger} vaidlustab sinu käigu. Kas võtad tagasi?`;
@@ -307,7 +479,6 @@ function _onChallenge(msg) {
 
 function _onChallengeResolved(msg) {
   challengePrompt.classList.add("hidden");
-  forcedWordAlert.classList.add("hidden");
   if (msg.result === "accepted") {
     _showLastMoveBanner({
       action: "challenge_accepted",
@@ -475,8 +646,7 @@ function _showLastMoveBanner(lastMove) {
       ? `Aeg sai otsa — ${lastMove.player_name} jättis käigu vahele`
       : `${lastMove.player_name} jättis käigu vahele`;
   } else if (lastMove.action === "exchange") {
-    const n = lastMove.tile_count || 0;
-    text = `${lastMove.player_name} vahetas ${n} tähe${n !== 1 ? "d" : ""}`;
+    text = TEXT.exchanged(lastMove.player_name, lastMove.tile_count);
   } else if (lastMove.action === "started") {
     text = `Mäng algas! ${lastMove.player_name} alustab.`;
   } else if (lastMove.action === "joined") {
@@ -495,15 +665,7 @@ function _showLastMoveBanner(lastMove) {
 
   if (!text) return;
 
-  /* Reuse the error-toast element for general notifications */
-  const toast = document.getElementById("error-toast");
-  toast.textContent = text;
-  toast.className = "error-toast last-move-toast";
-  toast.classList.remove("hidden");
-
-  setTimeout(() => {
-    toast.classList.add("hidden");
-  }, 4000);
+  toast.show(text, "error-toast last-move-toast");
 }
 
 /**
@@ -530,16 +692,6 @@ function _handleTurnChange(isMyTurn) {
       _showLastMoveBanner(gameState.last_move);
     }
 
-    /* Show prominent alert for forced words (to players other than the one who forced) */
-    const lm = gameState.last_move;
-    if (lm && lm.forced && lm.player_name !== _getMyName()) {
-      const words = (lm.words || []).map((w) => w.word.toUpperCase()).join(", ");
-      forcedWordText.textContent = `${lm.player_name}: ${words} ei ole sõnastikus!`;
-      forcedWordAlert.classList.remove("hidden");
-    } else {
-      forcedWordAlert.classList.add("hidden");
-    }
-
     /* Notify if it's now our turn */
     if (isMyTurn) {
       _playTurnSound();
@@ -547,6 +699,21 @@ function _handleTurnChange(isMyTurn) {
   }
 
   _updateTabTitle(isMyTurn);
+}
+
+/**
+ * Ask for approval of a word that is not in the dictionary, for as long as
+ * the server waits for this player's answer. Drawn from the state and not
+ * from the move itself, so that a reload or a refused challenge cannot make
+ * the question disappear while the game still waits for the answer.
+ */
+function _renderApproval(approval) {
+  const askMe = Boolean(approval && approval.yours && !approval.challenged);
+  forcedWordAlert.classList.toggle("hidden", !askMe);
+  if (askMe) {
+    forcedWordText.textContent =
+      `${approval.player_name}: ${approval.words.join(", ")} ei ole sõnastikus!`;
+  }
 }
 
 /* ------------------------------------------------------------------ */
@@ -574,7 +741,8 @@ function _renderGame() {
     rackInitialized = true;
   }
 
-  const isMyTurn = gameState.current_player_index === myPlayerIndex;
+  const isMyTurn =
+    gameState.current_player_index === myPlayerIndex && !gameState.game_over;
 
   /* Detect turn changes and fire notifications */
   _handleTurnChange(isMyTurn);
@@ -589,6 +757,7 @@ function _renderGame() {
     board: gameState.board,
     currentTurnTiles: gameState.current_turn_tiles || [],
     lastMoveTiles,
+    blanks: gameState.blanks,
     isMyTurn,
   });
 
@@ -599,7 +768,9 @@ function _renderGame() {
 
   _renderScorePanel();
   _renderGameInfo(isMyTurn);
-  _renderControls(isMyTurn);
+  /* Nobody can move while a word waits for approval */
+  _renderControls(isMyTurn && !gameState.approval);
+  _renderApproval(gameState.approval);
   _renderScorePreview();
 }
 
@@ -978,8 +1149,37 @@ function _handleExchangeConfirm(tileIndices) {
 /*  Error display                                                      */
 /* ------------------------------------------------------------------ */
 
-/** @type {number|null} */
-let errorTimeout = null;
+/** The message box over the game. A new message replaces the old one and its timer. */
+const toast = {
+  timer: null,
+  show(text, className = "error-toast") {
+    errorToast.textContent = text;
+    errorToast.className = className;
+    clearTimeout(this.timer);
+    this.timer = setTimeout(() => this.hide(), 4000);
+  },
+  hide() {
+    clearTimeout(this.timer);
+    errorToast.classList.add("hidden");
+  },
+};
+
+/**
+ * Ask a question that the player must answer before anything happens.
+ * @returns {Promise<boolean>} true for the first button; Esc counts as the second
+ */
+function _ask(question, yes, no) {
+  document.getElementById("ask-text").textContent = question;
+  document.getElementById("ask-yes").textContent = yes;
+  document.getElementById("ask-no").textContent = no;
+  askDialog.returnValue = "";
+  askDialog.showModal();
+  return new Promise((resolve) => {
+    askDialog.addEventListener("close", () => resolve(askDialog.returnValue === "yes"), {
+      once: true,
+    });
+  });
+}
 
 /**
  * Show a transient error toast.
@@ -992,12 +1192,7 @@ function showError(message) {
     return;
   }
 
-  errorToast.textContent = message;
-  errorToast.classList.remove("hidden");
-  if (errorTimeout) clearTimeout(errorTimeout);
-  errorTimeout = setTimeout(() => {
-    errorToast.classList.add("hidden");
-  }, 4000);
+  toast.show(message);
 }
 
 /* ------------------------------------------------------------------ */
@@ -1064,7 +1259,7 @@ createBtn.addEventListener("click", async () => {
     return;
   }
   lobbyError.textContent = "";
-  if (!ws) await connectWebSocket();
+  if (!(await _connectFromLobby())) return;
   const turnLimit = timerMode === "turn" ? timerSeconds : null;
   const gameLimit = timerMode === "game" ? timerSeconds : null;
   ws.createRoom(name, publicToggle.checked, turnLimit, gameLimit);
@@ -1082,7 +1277,7 @@ joinBtn.addEventListener("click", async () => {
     return;
   }
   lobbyError.textContent = "";
-  if (!ws) await connectWebSocket();
+  if (!(await _connectFromLobby())) return;
   ws.joinRoom(code, name);
 });
 
@@ -1131,7 +1326,13 @@ forceSubmitBtn.addEventListener("click", () => {
   ws.forceCommit();
 });
 
-passBtn.addEventListener("click", () => {
+passBtn.addEventListener("click", async () => {
+  if (
+    gameState.pass_ends_game &&
+    !(await _ask(TEXT.passEndsGame, TEXT.passEndsGameYes, TEXT.passEndsGameNo))
+  ) {
+    return;
+  }
   ws.passTurn();
 });
 
@@ -1168,18 +1369,13 @@ challengeRefuseBtn.addEventListener("click", () => {
   challengePrompt.classList.add("hidden");
 });
 
-playAgainBtn.addEventListener("click", () => {
-  /* Return to lobby to create a new game */
-  gameOverOverlay.classList.add("hidden");
-  showView(lobbyView);
-  _resetClientState();
-});
+/* Both return to the lobby; a new game starts from there */
+playAgainBtn.addEventListener("click", _backToLobby);
+leaveBtn.addEventListener("click", _backToLobby);
 
-leaveBtn.addEventListener("click", () => {
-  gameOverOverlay.classList.add("hidden");
-  showView(lobbyView);
-  if (ws) ws.close();
-  _resetClientState();
+leaveWaitingBtn.addEventListener("click", _backToLobby);
+leaveGameBtn.addEventListener("click", async () => {
+  if (await _ask(TEXT.leaveGame(roomCode), TEXT.leaveGameYes, TEXT.leaveGameNo)) _backToLobby();
 });
 
 /* Test tab — opens second window with room code pre-filled */
@@ -1329,7 +1525,7 @@ function _renderMoveHistory(history) {
           ? `${move.player_name} jättis vahele (aeg sai otsa)`
           : `${move.player_name} jättis vahele`;
       } else if (move.action === "exchange") {
-        li.textContent = `${move.player_name} vahetas ${move.tile_count || 0} tähte`;
+        li.textContent = TEXT.exchanged(move.player_name, move.tile_count);
       } else if (move.action === "challenge_accepted") {
         li.textContent = `${move.challenged} võttis käigu tagasi`;
       } else {
@@ -1380,9 +1576,12 @@ showView(lobbyView);
 
 /* Auto-fill room code from URL parameter (e.g. ?join=ABCD) */
 const urlParams = new URLSearchParams(location.search);
-const joinCode = urlParams.get("join");
-if (joinCode) {
-  roomCodeInput.value = joinCode.toUpperCase();
+const joinCode = urlParams.get("join")?.toUpperCase();
+const savedSeat = _savedSeat();
+if (savedSeat && (!joinCode || joinCode === savedSeat.code)) {
+  _startRejoin(savedSeat);
+} else if (joinCode) {
+  roomCodeInput.value = joinCode;
   nameInput.value = "Mängija " + (Math.floor(Math.random() * 99) + 2);
   nameInput.focus();
 }
@@ -1432,7 +1631,7 @@ async function _refreshPublicRooms() {
             return;
           }
           lobbyError.textContent = "";
-          if (!ws) await connectWebSocket();
+          if (!(await _connectFromLobby())) return;
           ws.joinRoom(rm.code, name);
         });
 

@@ -34,6 +34,11 @@ class ScrabbleWebSocket {
     }
   }
 
+  /** Whether messages can be sent now. */
+  get isOpen() {
+    return this.#ws !== null && this.#ws.readyState === WebSocket.OPEN;
+  }
+
   /**
    * Register a handler for incoming messages.
    * @param {MessageHandler} handler

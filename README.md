@@ -116,7 +116,7 @@ Share the ngrok URL with friends to play remotely.
 - **In-game chat** with system messages for moves and challenges
 - **Word challenge** — dispute any move, ask the player to take it back
 - **Force submit** ("Palu heakskiitu") — play words not in the dictionary if all players approve
-- **Reconnection** — rejoin a game if your browser crashes
+- **Reconnection** — a reload or a lost connection brings you back to your game by itself; an empty game is kept for 30 minutes
 - **Rack reordering** — drag tiles to rearrange your rack
 - **Tile exchange** — swap tiles with the bag
 - **Public lobby** — find open games or create your own

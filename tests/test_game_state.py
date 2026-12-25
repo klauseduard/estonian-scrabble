@@ -254,6 +254,15 @@ class TestTileExchange(unittest.TestCase):
 
         self.assertEqual(game.current_player_idx, 1)
 
+    def test_exchange_breaks_a_series_of_passes(self):
+        """Pass, exchange, pass is not one full round of passes (docs/game_rules.md)."""
+        game = create_game_with_mock_wordlist()
+        game.next_player()
+        game.current_player.rack = ["a"]
+        self.assertTrue(game.exchange_tiles([0]))
+        game.next_player()
+        self.assertFalse(game.game_over)
+
     def test_exchange_fails_with_tiles_on_board(self):
         """Exchange is not allowed if tiles have been placed this turn."""
         game = create_game_with_mock_wordlist()

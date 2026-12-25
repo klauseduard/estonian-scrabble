@@ -1070,5 +1070,324 @@ class TestInputValidation(unittest.TestCase):
         self.assertIs(result, self.room)
 
 
+class _RoomScenario(unittest.TestCase):
+    """A started game with real handlers, mock sockets and optional computer players."""
+
+    def _run(self, coro):
+        return asyncio.get_event_loop().run_until_complete(coro)
+
+    def _frames(self, ws, frame_type):
+        return [
+            call.args[0]
+            for call in ws.send_json.call_args_list
+            if call.args[0].get("type") == frame_type
+        ]
+
+    def _last_state(self, ws):
+        return self._frames(ws, "game_state")[-1]
+
+    def _start(self, *names, **create_payload):
+        """Seat the names in this order; a name that starts with "AI" is a computer player."""
+        from server.app import _handle_create_room, _handle_join_room, room_manager
+
+        room_manager.rooms.clear()
+        humans = [n for n in names if not n.startswith("AI")]
+        sockets = {n: _make_ws() for n in humans}
+        room = self._run(
+            _handle_create_room(sockets[humans[0]], {"player_name": humans[0], **create_payload})
+        )
+        for name in humans[1:]:
+            self._run(
+                _handle_join_room(sockets[name], {"room_code": room.code, "player_name": name})
+            )
+        by_name = {p["name"]: p for p in room.players}
+        room.players = [
+            by_name.get(n, {"name": n, "ws": None, "difficulty": "easy"}) for n in names
+        ]
+        room.ai_players = {i for i, n in enumerate(names) if n.startswith("AI")}
+        self.addCleanup(room.cancel_turn_timer)
+        if len(names) > 1:
+            room.game = _create_game(len(names))
+            for i, name in enumerate(names):
+                room.game.players[i].name = name
+            room.init_game_clock(len(names))
+            room.started = True
+        return room, sockets
+
+    def _leave(self, room, ws):
+        from server.app import _cleanup_connection
+
+        self._run(_cleanup_connection(room, ws))
+
+    def _join(self, room, name):
+        from server.app import _handle_join_room
+
+        ws = _make_ws()
+        joined = self._run(_handle_join_room(ws, {"room_code": room.code, "player_name": name}))
+        return ws, joined
+
+    def _force(self, room, ws):
+        """The current player asks for approval of a word that is not in the list."""
+        from server.app import _handle_force_commit
+
+        room.game.current_player.rack = ["k", "s"]
+        room.game.place_tile(7, 7, 0)
+        room.game.place_tile(7, 8, 0)
+        self._run(_handle_force_commit(ws, room))
+
+
+class TestApprovalNeverLocks(_RoomScenario):
+    """Whoever must approve a word can always see that, and the game goes on after."""
+
+    def test_state_tells_the_approver_what_waits(self):
+        room, ws = self._start("Alice", "Bob")
+        self._force(room, ws["Alice"])
+        self.assertEqual(
+            self._last_state(ws["Bob"])["approval"],
+            {"player_name": "Alice", "words": ["KS"], "yours": True, "challenged": False},
+        )
+        self.assertFalse(self._last_state(ws["Alice"])["approval"]["yours"])
+
+    def test_state_holds_no_approval_otherwise(self):
+        room, ws = self._start("Alice", "Bob")
+        self._run(room.broadcast_game_state())
+        self.assertIsNone(self._last_state(ws["Bob"])["approval"])
+
+    @patch("server.app._execute_ai_turn", new_callable=MagicMock)
+    @patch("server.app.asyncio.ensure_future")
+    def test_computer_waits_for_the_approval(self, ensure_future, _execute):
+        from server.app import _handle_force_ack
+
+        room, ws = self._start("Alice", "AI", "Bob")
+        self._force(room, ws["Alice"])
+        ensure_future.assert_not_called()
+
+        self._run(_handle_force_ack(ws["Bob"], room))
+        ensure_future.assert_called_once()
+
+    def test_approval_still_waits_after_a_refused_challenge(self):
+        from server.app import _handle_challenge, _handle_challenge_refuse
+
+        room, ws = self._start("Alice", "Bob")
+        self._force(room, ws["Alice"])
+        self._run(_handle_challenge(ws["Bob"], room))
+        self._run(_handle_challenge_refuse(ws["Alice"], room))
+        approval = self._last_state(ws["Bob"])["approval"]
+        self.assertTrue(approval["yours"])
+        self.assertFalse(approval["challenged"])
+
+    def _approve_then_leave_a_challenge_open(self):
+        """Bob challenges, then both approvers approve: only the challenge is open."""
+        from server.app import _handle_challenge, _handle_force_ack
+
+        room, ws = self._start("Alice", "AI", "Bob", "Cid")
+        self._force(room, ws["Alice"])
+        self._run(_handle_challenge(ws["Bob"], room))
+        self._run(_handle_force_ack(ws["Bob"], room))
+        self._run(_handle_force_ack(ws["Cid"], room))
+        return room, ws
+
+    @patch("server.app._execute_ai_turn", new_callable=MagicMock)
+    @patch("server.app.asyncio.ensure_future")
+    def test_refusal_after_full_approval_resumes_the_game(self, ensure_future, _execute):
+        from server.app import _handle_challenge_refuse
+
+        room, ws = self._approve_then_leave_a_challenge_open()
+        ensure_future.assert_not_called()
+        self._run(_handle_challenge_refuse(ws["Alice"], room))
+        ensure_future.assert_called_once()
+        self.assertIsNone(self._last_state(ws["Bob"])["approval"])
+
+    @patch("server.app._execute_ai_turn", new_callable=MagicMock)
+    @patch("server.app.asyncio.ensure_future")
+    def test_challenged_player_leaving_after_full_approval_resumes_the_game(
+        self, ensure_future, _execute
+    ):
+        room, ws = self._approve_then_leave_a_challenge_open()
+        self._leave(room, ws["Alice"])
+        ensure_future.assert_called_once()
+
+    def test_returning_approver_sees_the_question_again(self):
+        room, ws = self._start("Alice", "Bob")
+        self._force(room, ws["Alice"])
+        self._leave(room, ws["Bob"])
+        back, _ = self._join(room, "Bob")
+        self.assertTrue(self._last_state(back)["approval"]["yours"])
+
+
+class TestRoomSurvivesDisconnect(_RoomScenario):
+    """A reload or a lost connection must not cost the player the game."""
+
+    def test_only_human_returns_to_a_game_against_the_computer(self):
+        room, ws = self._start("Alice", "AI")
+        room.game.players[0].score = 42
+        self._leave(room, ws["Alice"])
+        back, joined = self._join(room, "Alice")
+        self.assertIs(joined, room)
+        self.assertEqual(self._last_state(back)["players"][0]["score"], 42)
+
+    def test_empty_room_is_removed_after_the_grace_period(self):
+        from server.app import room_manager
+
+        room, ws = self._start("Alice", "AI")
+        with patch("server.app._EMPTY_GAME_SECONDS", 0.02):
+            self._leave(room, ws["Alice"])
+            self.assertIs(room_manager.get_room(room.code), room)
+            self._run(asyncio.sleep(0.05))
+        self.assertIsNone(room_manager.get_room(room.code))
+
+    def test_return_cancels_the_removal(self):
+        from server.app import room_manager
+
+        room, ws = self._start("Alice", "AI")
+        with patch("server.app._EMPTY_GAME_SECONDS", 0.02):
+            self._leave(room, ws["Alice"])
+            self._join(room, "Alice")
+            self._run(asyncio.sleep(0.05))
+        self.assertIs(room_manager.get_room(room.code), room)
+
+    def test_finished_game_is_removed_at_once(self):
+        from server.app import room_manager
+
+        room, ws = self._start("Alice", "AI")
+        room.game.game_over = True
+        self._leave(room, ws["Alice"])
+        self.assertIsNone(room_manager.get_room(room.code))
+
+    def test_time_stands_still_while_nobody_is_connected(self):
+        for limits in ({"turn_time_limit": 60}, {"game_time_limit": 300}):
+            with self.subTest(**limits):
+                room, ws = self._start("Alice", "AI", **limits)
+                self._run(self._arm(room))
+                self.assertIsNotNone(room._turn_timer_task)
+                self._leave(room, ws["Alice"])
+                self._run(self._arm(room))  # as after the computer's move
+                self.assertIsNone(room._turn_timer_task)
+                self.assertIsNone(room._clock_running_for)
+                self._join(room, "Alice")
+                self.assertIsNotNone(room._turn_timer_task)
+
+    @staticmethod
+    async def _arm(room):
+        from server.app import _arm_turn_timer
+
+        _arm_turn_timer(room)
+
+    def test_return_to_a_finished_game_shows_the_result(self):
+        room, ws = self._start("Alice", "Bob")
+        self._leave(room, ws["Bob"])
+        room.game.game_over = True
+        back, _ = self._join(room, "Bob")
+        self.assertEqual(len(self._frames(back, "game_over")), 1)
+
+    def test_error_codes_tell_a_lost_room_from_a_seat_still_taken(self):
+        room, _ws = self._start("Alice", "AI")
+        ws, _ = self._join(room, "Alice")  # the server has not noticed the drop yet
+        self.assertEqual(self._frames(ws, "error")[0]["code"], "game_started")
+        room.code = "ZZZZ"
+        ws, _ = self._join(room, "Alice")
+        self.assertEqual(self._frames(ws, "error")[0]["code"], "room_not_found")
+
+
+class TestWaitingRoomSurvivesDisconnect(_RoomScenario):
+    """The host often leaves the page to send the code to a friend."""
+
+    def _waiting(self, *names):
+        room, ws = self._start(*names)
+        room.started = False
+        room.game = None
+        return room, ws
+
+    def test_host_returns_as_the_host(self):
+        room, ws = self._waiting("Alice", "AI")
+        self._leave(room, ws["Alice"])
+        back, joined = self._join(room, "Alice")
+        self.assertIs(joined, room)
+        frame = self._frames(back, "room_joined")[0]
+        self.assertEqual((frame["player_index"], frame["is_host"]), (0, True))
+        self.assertEqual(frame["players"], ["Alice", "AI"])
+        self.assertEqual(frame["ai_players"], ["AI"])
+
+    def test_friend_can_join_while_the_host_is_away(self):
+        room, ws = self._waiting("Alice")
+        self._leave(room, ws["Alice"])
+        friend, joined = self._join(room, "Bob")
+        self.assertIs(joined, room)
+        frame = self._frames(friend, "room_joined")[0]
+        self.assertEqual((frame["player_index"], frame["is_host"]), (1, False))
+
+    def test_friend_who_leaves_gives_up_the_seat(self):
+        room, ws = self._waiting("Alice", "Bob", "AI")
+        self._leave(room, ws["Bob"])
+        frame = self._frames(ws["Alice"], "player_left")[0]
+        self.assertEqual(frame["players"], ["Alice", "AI"])
+        self.assertEqual(room.ai_players, {1})
+
+    def test_abandoned_waiting_room_is_removed(self):
+        from server.app import room_manager
+
+        room, ws = self._waiting("Alice", "AI")
+        with patch("server.app._EMPTY_WAITING_SECONDS", 0.02):
+            self._leave(room, ws["Alice"])
+            self._run(asyncio.sleep(0.05))
+        self.assertIsNone(room_manager.get_room(room.code))
+
+    def test_public_list_hides_a_room_whose_host_is_away(self):
+        from server.app import public_lobby
+
+        room, ws = self._waiting("Alice")
+        room.public = True
+        self.assertEqual(len(self._run(public_lobby())["rooms"]), 1)
+        self._leave(room, ws["Alice"])
+        self.assertEqual(self._run(public_lobby())["rooms"], [])
+
+
+class TestStats(_RoomScenario):
+    def test_counts_connected_humans_only(self):
+        from server.app import server_stats
+
+        room, ws = self._start("Alice", "AI", "Bob")
+        self.assertEqual(self._run(server_stats())["players_connected"], 2)
+        room.disconnect_player(ws["Bob"])
+        self.assertEqual(self._run(server_stats())["players_connected"], 1)
+
+
+class TestEndOfGame(_RoomScenario):
+    def test_players_see_the_last_move_before_the_result(self):
+        room, ws = self._start("Alice", "Bob")
+        room.game.board[7][7] = "a"
+        room.game.game_over = True
+        self._run(room.broadcast_game_over())
+        types = [call.args[0]["type"] for call in ws["Bob"].send_json.call_args_list][-2:]
+        self.assertEqual(types, ["game_state", "game_over"])
+        self.assertEqual(self._last_state(ws["Bob"])["board"][7][7], "a")
+
+    def test_state_warns_when_a_pass_would_end_the_game(self):
+        room, ws = self._start("Alice", "Bob")
+        self._run(room.broadcast_game_state())
+        self.assertFalse(self._last_state(ws["Alice"])["pass_ends_game"])
+        room.game.next_player()
+        self._run(room.broadcast_game_state())
+        self.assertTrue(self._last_state(ws["Bob"])["pass_ends_game"])
+
+    def test_chat_names_the_exchanged_tiles_in_the_right_case(self):
+        from server.app import _handle_exchange_tiles
+
+        for indices, text in (([0], "ühe tähe."), ([0, 1, 2], "3 tähte.")):
+            with self.subTest(n=len(indices)):
+                room, ws = self._start("Alice", "Bob")
+                room.game.players[0].rack = ["a", "e", "s"]
+                self._run(_handle_exchange_tiles(ws["Alice"], room, {"tile_indices": indices}))
+                chat = self._frames(ws["Bob"], "chat")[-1]["text"]
+                self.assertEqual(chat, f"Alice vahetas {text}")
+
+    def test_state_marks_blank_tiles(self):
+        room, ws = self._start("Alice", "Bob")
+        room.game.players[0].rack = ["_"]
+        room.game.place_tile(7, 7, 0, designated_letter="s")
+        self._run(room.broadcast_game_state())
+        self.assertEqual(self._last_state(ws["Bob"])["blanks"], [{"row": 7, "col": 7}])
+
+
 if __name__ == "__main__":
     unittest.main()

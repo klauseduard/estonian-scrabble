@@ -42,6 +42,8 @@ def serialize_game_state(
         "current_player_index": game.current_player_idx,
         "tiles_remaining": len(game.tile_bag),
         "game_over": game.game_over,
+        "pass_ends_game": game.pass_ends_game,
+        "blanks": [{"row": row, "col": col} for row, col in sorted(game.blank_designations)],
     }
 
     if last_move is not None:

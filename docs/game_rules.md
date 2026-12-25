@@ -103,7 +103,8 @@ Players can:
 ### Game End
 The game ends when:
 1. The bag is empty and one player uses all their tiles
-2. All players pass consecutively (one full round of passes)
+2. All players pass consecutively (one full round of passes); a word or a tile
+   exchange in between starts the count again
 
 Final score adjustments:
 - Subtract the point value of remaining tiles from each player's score

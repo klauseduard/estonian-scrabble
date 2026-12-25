@@ -14,11 +14,13 @@
   <link rel="preconnect" href="https://fonts.googleapis.com">
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
   <link href="https://fonts.googleapis.com/css2?family=JetBrains+Mono:wght@700&family=Noto+Sans:wght@400;600;700&display=swap" rel="stylesheet">
-  <link rel="stylesheet" href="css/style.css?v=20260705">
-  <link rel="stylesheet" href="css/board.css?v=20260705">
-  <link rel="stylesheet" href="css/responsive.css?v=20260705">
+  <link rel="stylesheet" href="css/style.css?v=20261225">
+  <link rel="stylesheet" href="css/board.css?v=20261225">
+  <link rel="stylesheet" href="css/responsive.css?v=20261225">
 </head>
 <body>
+
+  <div id="connection-banner" class="connection-banner hidden" role="status"></div>
 
   <!-- ===== LOBBY VIEW ===== -->
   <div id="lobby-view" class="view lobby">
@@ -86,6 +88,7 @@
       <button id="start-game-btn" class="btn btn--primary btn--full hidden" disabled>Alusta mängu</button>
       <p id="waiting-status" class="waiting__status" aria-live="polite"></p>
       <p class="waiting__hint">Testimiseks <a href="#" id="open-test-tab">ava teine aken</a> teise mängijana</p>
+      <button id="leave-waiting-btn" class="btn btn--secondary btn--full">Lahku mängust</button>
     </div>
   </div>
 
@@ -105,6 +108,8 @@
         <div class="turn-row">
           <div id="turn-indicator" class="turn-indicator"></div>
           <div id="turn-timer" class="turn-timer hidden" aria-live="off"></div>
+          <!-- In this row on a phone, in the window's corner otherwise -->
+          <button id="info-btn" class="info-btn" title="Abi / Info">?</button>
         </div>
         <div id="board-container" class="board-container"></div>
         <div id="score-preview" class="score-preview"></div>
@@ -154,8 +159,16 @@
       </div>
     </div>
 
-    <!-- Info button -->
-    <button id="info-btn" class="info-btn" title="Abi / Info">?</button>
+    <!-- A question with two answers (app.js, _ask) -->
+    <dialog id="ask-dialog" class="ask-dialog" aria-labelledby="ask-text">
+      <form method="dialog">
+        <p id="ask-text"></p>
+        <div class="challenge-prompt__actions">
+          <button id="ask-no" class="btn btn--primary" value="no"></button>
+          <button id="ask-yes" class="btn btn--danger" value="yes"></button>
+        </div>
+      </form>
+    </dialog>
 
     <!-- Info modal -->
     <div id="info-modal" class="info-modal hidden">
@@ -169,17 +182,18 @@
           <li>Riiulis saad tähti ümber järjestada lohistades</li>
           <li>Värvilised ruudud: <strong>3×S / 2×S</strong> — kolme-/kahekordne sõnaboonus, <strong>3×T / 2×T</strong> — kolme-/kahekordne täheboonus</li>
           <li><strong>Kinnita käik</strong> — esita sõna</li>
-          <li><strong>Palu heakskiitu</strong> — esita sõna mis ei ole sõnastikus</li>
-          <li><strong>Vaheta</strong> — vaheta tähti kotist (kui kotis on 7+ tähte)</li>
+          <li><strong>Palu heakskiitu</strong> — esita sõna, mida sõnastikus ei ole</li>
+          <li><strong>Vaheta</strong> — pane tähti kotti tagasi ja võta sama palju uusi (kotis peab olema vähemalt 7 tähte); sellega on käik tehtud</li>
           <li><strong>Vaidlusta</strong> — vaidlusta vastase viimane käik</li>
         </ul>
         <h3>Sõnastik</h3>
-        <p>Kasutame LibreOffice eesti keele Hunspelli sõnastikku. See ei sisalda kõiki sõnu — seetõttu saab kasutada "Palu heakskiitu" nuppu ja vastased saavad sõna vaidlustada.</p>
+        <p>Mängu sõnastik põhineb Vabamorfil, Filosofti vabal tarkvaral, mis tunneb eesti keele sõnu ja nende vorme. Sõnastikus on nende sõnade kõik vormid, ka gi- ja ki-liitega, ning lisaks liitsõnad ja mine-lõpulised nimisõnad, mis esinevad eestikeelses Vikipeedias vähemalt kolmes artiklis. Arvutivastane mängib sama sõnastikuga. Mõni eesti keele sõna on sõnastikust siiski puudu: kui mängus on peale sinu veel mõni inimene, saad sellise sõna esitada nupuga <strong>Palu heakskiitu</strong> ja vastased kas kiidavad selle heaks või vaidlustavad.</p>
         <h3>Projektist</h3>
         <p>AI-kodeerimise katsetusprojekt. Pygame versioon loodi 2025. aastal Cursoriga, veebiversioon ja võrgumäng lisati 2026. aastal Claude Code'iga. Kui eestikeelsed tekstid tunduvad kohati kohmakad, siis selgituseks olgu öeldud, et need kirjutas Claude, mille emakeel ei ole eesti keel. Lähtekood: <a href="https://github.com/klauseduard/estonian-scrabble" target="_blank">GitHub</a></p>
         <h3>Vead ja ettepanekud</h3>
         <p>Kirjuta: <a href="mailto:klaus.eduard@gmail.com">klaus.eduard@gmail.com</a></p>
         <button id="info-close" class="btn btn--primary btn--full">Sulge</button>
+        <button id="leave-game-btn" class="btn btn--secondary btn--full">Lahku mängust</button>
       </div>
     </div>
 
@@ -198,6 +212,6 @@
     </div>
   </div>
 
-  <script type="module" src="js/app.js?v=20260705"></script>
+  <script type="module" src="js/app.js?v=20261225"></script>
 </body>
 </html>
