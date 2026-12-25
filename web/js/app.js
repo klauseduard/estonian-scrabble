@@ -1382,7 +1382,9 @@ leaveGameBtn.addEventListener("click", async () => {
 document.getElementById("open-test-tab").addEventListener("click", (e) => {
   e.preventDefault();
   if (roomCode) {
-    window.open(`${location.pathname}?join=${roomCode}`, "_blank");
+    /* noopener also keeps the new tab from getting a copy of this tab's
+       sessionStorage, and with it this player's seat */
+    window.open(`${location.pathname}?join=${roomCode}`, "_blank", "noopener");
   }
 });
 
