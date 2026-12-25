@@ -129,11 +129,16 @@ class TestStrictDictionaryForAI(unittest.TestCase):
                 self.assertTrue(self.wordlist.is_valid_word(word))
                 self.assertFalse(self.strict.is_valid_word(word))
 
-    def test_both_reject_garbage_and_blocklist(self):
-        for word in ["tköis", "kköiserbl", "öis", "tk", "xyzzy"]:
+    def test_both_reject_garbage(self):
+        for word in ["tköis", "kköiserbl", "tk", "xyzzy"]:
             with self.subTest(word=word):
                 self.assertFalse(self.wordlist.is_valid_word(word))
                 self.assertFalse(self.strict.is_valid_word(word))
+
+    def test_both_accept_the_short_plural_of_night(self):
+        """öis (öö) was on the blocklist by mistake until December 2026."""
+        self.assertTrue(self.wordlist.is_valid_word("öis"))
+        self.assertTrue(self.strict.is_valid_word("öis"))
 
     def test_both_accept_simple_words_and_inflections(self):
         for word in ["maja", "majadest", "kassi", "matš", "tee"]:

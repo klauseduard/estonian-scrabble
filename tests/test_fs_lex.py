@@ -6,7 +6,7 @@ commit, so a test failure means the parser no longer reads the real format.
 
 import unittest
 
-from tools.fs_lex import Entry, FsLexParseError, Kind, parse_line
+from tools.fs_lex import Entry, FsLexParseError, Kind, parse_line, proper_noun
 from tools.word_forms import is_playable, with_clitic
 
 
@@ -38,6 +38,20 @@ class TestParseLine(unittest.TestCase):
         (entry,) = parse_line(r"vvs:0093|(anne) #<andme[D#!\S\.5.PL+9!")
         self.assertEqual(entry.lemma, "andmed")
         self.assertEqual(entry.kind, Kind.NOMINAL)
+
+    def test_plural_only_noun_marked_on_the_lemma_keeps_its_ending(self):
+        (entry,) = parse_line(r"vvs:0093|r<õuge[D!\S\.1.PL+9!")
+        self.assertEqual(entry.lemma, "rõuged")
+        self.assertEqual(entry.kind, Kind.NOMINAL)
+
+    def test_plural_ending_inside_a_later_part_does_not_change_the_lemma(self):
+        (entry,) = parse_line(r"vvs:0093|r<õugeline r<õugelise r<õugelis[T!\A\.12^I^+7!")
+        self.assertEqual(entry.lemma, "rõugeline")
+
+    def test_principal_parts_are_kept_without_markup(self):
+        (entry,) = parse_line(r"nosp:1019|b<urks b<urksi burksi!\S\.22^E^+7!")
+        self.assertEqual(entry.parts, ("burks", "burksi", "burksi"))
+        self.assertEqual(entry.inflection, 22)
 
     def test_proper_noun_is_excluded(self):
         self.assertEqual(parse_line(r"lisa:0094|<Aabel <Aabeli!\H\.2.SG+9!%i>e[I%"), [])
@@ -92,6 +106,47 @@ class TestParseLine(unittest.TestCase):
 
     def test_apostrophe_is_excluded(self):
         self.assertEqual(parse_line(r"lisam:1019|see’p!\D\!"), [])
+
+
+class TestProperNoun(unittest.TestCase):
+    def test_proper_noun_is_named_in_lowercase(self):
+        self.assertEqual(proper_noun(r"lisa:0094|Saksa_m<aa!\H\.26.SG!"), "saksamaa")
+
+    def test_other_entries_are_none(self):
+        self.assertIsNone(proper_noun(r"lisa:0094|saksa_m<aa!\Gn\!"))
+        self.assertIsNone(proper_noun(""))
+
+
+class TestExpectedForms(unittest.TestCase):
+    """What the lexicon line itself says, to check a guessed paradigm against."""
+
+    def _expected(self, line):
+        (entry,) = parse_line(line)
+        return entry.expected_forms()
+
+    def test_strong_and_weak_stem(self):
+        line = r"nosp:0919|d<iil d<iili diili!\Sn\.22^E^!"
+        self.assertEqual(self._expected(line), {"sg g": "diili", "sg p": "diili"})
+
+    def test_genitive_on_the_line(self):
+        line = r"nosp:0919|läpakas läpaka!\S\.2+9!"
+        self.assertEqual(self._expected(line), {"sg g": "läpaka", "sg p": "läpakat"})
+
+    def test_genitive_equal_to_the_lemma(self):
+        line = r"nosp:1019|resto!\S\.16!"
+        self.assertEqual(self._expected(line), {"sg g": "resto", "sg p": "restot"})
+
+    def test_partitive_on_the_line(self):
+        line = r"nosp:1019|niisuke niisukese niisukes[T!\P\.12^I^+7!"
+        self.assertEqual(self._expected(line), {"sg g": "niisukese", "sg p": "niisukest"})
+
+    def test_verb(self):
+        line = r"nospv:1019|br<on]ni[MA bron]ni[B!\V\.28!"
+        self.assertEqual(self._expected(line), {"b": "bronnib"})
+        self.assertEqual(self._expected(r"nospv:0919|n<aase[MA!\V\.27!"), {"b": "naaseb"})
+
+    def test_inflection_type_without_a_rule_expects_nothing(self):
+        self.assertIsNone(self._expected(r"nosp:1019|iba!\Sn\.17!"))
 
 
 class TestWordForms(unittest.TestCase):
