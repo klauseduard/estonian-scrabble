@@ -87,6 +87,12 @@ class ScrabbleWebSocket {
     }
   }
 
+  /** Tell the room that the player leaves for good, and close the connection. */
+  leave() {
+    this.send({ action: "leave_room" });
+    this.close();
+  }
+
   /** Close the connection intentionally. */
   close() {
     this.#intentionalClose = true;

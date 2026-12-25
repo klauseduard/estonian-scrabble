@@ -1609,20 +1609,101 @@ class TestRematch(_RoomScenario):
         self.assertEqual(self._frames(ws["Alice"], "room_joined")[0]["room_code"], room.code)
         self.assertFalse(self._last_state(ws["Alice"])["game_over"])
 
+    def _status(self, ws):
+        return self._frames(ws, "rematch")[-1]
+
     def test_first_of_two_waits_and_both_know_it(self):
         room, ws = self._finish("Alice", "Bob")
         self._again(room, ws["Bob"])
         self.assertFalse(room.started)
         self.assertTrue(self._frames(ws["Bob"], "room_joined")[0]["is_host"])
-        status = {"type": "rematch", "players": ["Bob"], "waiting_for": ["Alice"]}
-        self.assertEqual(self._frames(ws["Alice"], "rematch"), [status])
-        self.assertEqual(self._frames(ws["Bob"], "rematch"), [status])
+        for name in ("Alice", "Bob"):
+            status = self._status(ws[name])
+            self.assertEqual((status["players"], status["waiting_for"]), (["Bob"], ["Alice"]))
 
     def test_waiting_player_learns_that_nobody_is_left_to_wait_for(self):
         room, ws = self._finish("Alice", "Bob")
         self._again(room, ws["Bob"])
         self._leave(room, ws["Alice"])
-        self.assertEqual(self._frames(ws["Bob"], "rematch")[-1]["waiting_for"], [])
+        self.assertEqual(self._status(ws["Bob"])["waiting_for"], [])
+
+    def _rejoin(self, room, name):
+        """The client of a dropped player returns by itself."""
+        from server.app import _handle_join_room
+
+        ws = _make_ws()
+        with patch(
+            "server.app.GameState", side_effect=lambda num_players: _create_game(num_players)
+        ):
+            self._run(_handle_join_room(ws, {"room_code": room.code, "player_name": name}))
+        return ws
+
+    def test_player_whose_connection_dropped_is_waited_for(self):
+        """Alice asks for another game and opens another app to write to Bob."""
+        room, ws = self._finish("Alice", "Bob", "AI")
+        self._again(room, ws["Alice"])
+        self._leave(room, ws["Alice"])
+        self._again(room, ws["Bob"])
+        self.assertFalse(room.started)
+        self.assertEqual(self._status(ws["Bob"])["waiting_for"], ["Alice"])
+
+        back = self._rejoin(room, "Alice")
+        self.assertTrue(room.started)
+        self.assertEqual(self._names(room), ["AI", "Alice", "Bob"])
+        self.assertEqual({room.players[i]["name"] for i in room.ai_players}, {"AI"})
+        self.assertFalse(self._last_state(back)["game_over"])
+
+    def test_return_to_the_computers_alone_does_not_start_the_game(self):
+        """Bob has left, and Alice opened another app to invite somebody else."""
+        room, ws = self._finish("Alice", "Bob", "AI")
+        self._again(room, ws["Alice"])
+        self._leave(room, ws["Bob"])
+        self._leave(room, ws["Alice"])
+        back = self._rejoin(room, "Alice")
+        self.assertFalse(room.started)
+        self.assertTrue(self._frames(back, "room_joined")[0]["is_host"])
+        self.assertEqual(self._status(back)["waiting_for"], [])
+
+    def test_player_who_leaves_on_purpose_is_not_waited_for(self):
+        from server.app import _dispatch
+
+        room, ws = self._finish("Alice", "Bob", "AI")
+        self._again(room, ws["Alice"])
+        self._run(_dispatch(ws["Alice"], room, {"action": "leave_room"}))
+        self._again(room, ws["Bob"])
+        self.assertTrue(room.started)
+        self.assertEqual(self._names(room), ["AI", "Bob"])
+
+    def test_next_player_learns_to_be_the_host(self):
+        room, ws = self._finish("Alice", "Bob", "Cid")
+        self._again(room, ws["Alice"])
+        self._again(room, ws["Bob"])
+        self.assertFalse(self._status(ws["Bob"])["is_host"])
+        self._leave(room, ws["Alice"])
+        status = self._status(ws["Bob"])
+        self.assertEqual((status["is_host"], status["player_index"]), (True, 0))
+        self.assertEqual(status["seats"], ["Bob"])
+
+    def test_two_who_want_to_play_need_not_wait_for_one_who_leaves(self):
+        room, ws = self._finish("Alice", "Bob", "Cid")
+        self._again(room, ws["Alice"])
+        self._again(room, ws["Bob"])
+        with patch(
+            "server.app.GameState", side_effect=lambda num_players: _create_game(num_players)
+        ):
+            self._leave(room, ws["Cid"])
+        self.assertTrue(room.started)
+
+    def test_viewer_whom_nobody_waited_for_is_told(self):
+        from server.app import _handle_start_game
+
+        room, ws = self._finish("Alice", "Bob", "AI")
+        self._again(room, ws["Alice"])
+        with patch(
+            "server.app.GameState", side_effect=lambda num_players: _create_game(num_players)
+        ):
+            self._run(_handle_start_game(ws["Alice"], room))
+        self.assertEqual(self._status(ws["Bob"])["players"], [])
 
     def test_game_starts_when_the_last_one_agrees(self):
         room, ws = self._finish("Alice", "Bob", "AI")
@@ -1653,7 +1734,7 @@ class TestRematch(_RoomScenario):
         self.assertFalse(room.started)
         self.assertEqual(self._names(room), ["AI", "Alice"])
 
-    def test_last_one_becomes_the_host_when_the_first_has_left(self):
+    def test_last_one_becomes_the_host_when_the_first_has_gone(self):
         room, ws = self._finish("Alice", "Bob")
         self._again(room, ws["Alice"])
         self._leave(room, ws["Alice"])

@@ -32,9 +32,12 @@ class Room:
         self.started: bool = False
         self.last_move: Optional[Dict[str, Any]] = None
         self.move_history: List[Dict[str, Any]] = []
-        # After a rematch was opened: the people who still look at the result
-        # of the last game. They hold no seat until they press "Mängi uuesti".
+        # Between a finished game and the next one in this room, the people who
+        # have pressed "Mängi uuesti" hold the seats. The viewers still look at
+        # the result, and the absent pressed it and then lost the connection.
+        self.rematch_open: bool = False
         self.viewers: List[Dict[str, Any]] = []
+        self.absent: List[str] = []
         self.public: bool = False  # visible in lobby for strangers to join
         # Optional per-turn time limit in seconds (issue #38); None = untimed
         self.turn_time_limit: Optional[float] = None
@@ -78,9 +81,10 @@ class Room:
         )
 
     def add_player(self, name: str, ws: WebSocket) -> int:
-        """Add a player and return their index."""
-        index = len(self.players)
-        self.players.append({"name": name, "ws": ws})
+        """Seat a player after the people and before the computers. Return the index."""
+        index = len(self.players) - len(self.ai_players)
+        self.players.insert(index, {"name": name, "ws": ws})
+        self.index_ai_players()
         return index
 
     def add_ai_player(self, name: str, difficulty: str = "medium") -> int:
@@ -118,7 +122,9 @@ class Room:
         was not connected at the end is not waited for.
         """
         people = [p for i, p in enumerate(self.players) if i not in self.ai_players]
+        self.rematch_open = True
         self.viewers = [p for p in people if p["ws"] is not None]
+        self.absent = []
         self.players = [p for i, p in enumerate(self.players) if i in self.ai_players]
         self.index_ai_players()
         self.cancel_turn_timer()
@@ -132,18 +138,15 @@ class Room:
         self.forced_unknown_words = []
 
     def seat_viewer(self, ws: WebSocket) -> int:
-        """Give a viewer a seat after the people and before the computers.
-
-        A person whose connection is gone gives up the seat here, so that
-        somebody who is present holds the first one, which starts the game.
-        """
+        """Give a viewer a seat in the next game. Return the index."""
         viewer = next(v for v in self.viewers if v["ws"] is ws)
         self.viewers.remove(viewer)
-        people = [p for p in self.players if p["ws"] is not None]
-        computers = [p for i, p in enumerate(self.players) if i in self.ai_players]
-        self.players = [*people, viewer, *computers]
-        self.index_ai_players()
-        return len(people)
+        return self.add_player(viewer["name"], ws)
+
+    @property
+    def missing_for_rematch(self) -> List[str]:
+        """Whom the people in the seats still wait for."""
+        return [v["name"] for v in self.viewers] + self.absent
 
     def is_viewer(self, ws: WebSocket) -> bool:
         """Whether this connection still looks at the result of the last game."""

@@ -330,7 +330,7 @@ document.addEventListener("visibilitychange", () => {
 /** Leave the room for good and show the lobby. */
 function _backToLobby() {
   _forgetSeat();
-  if (ws) ws.close();
+  if (ws) ws.leave();
   lobbyView.classList.remove("lobby--invited");
   gameOverOverlay.classList.add("hidden");
   infoModal.classList.add("hidden");
@@ -388,9 +388,7 @@ function handleServerMessage(msg) {
       _onChallengeResolved(msg);
       break;
     case "rematch":
-      rematchLine.textContent = msg.players.length > 0 ? TEXT.rematch(msg.players) : "";
-      rematchMissing = msg.waiting_for;
-      _renderWaitingPlayers();
+      _onRematchStatus(msg);
       break;
     case "force_approved":
       forcedWordAlert.classList.add("hidden");
@@ -412,6 +410,7 @@ function handleServerMessage(msg) {
 
 function _onError(msg) {
   soloDifficulty = null;
+  playAgainBtn.disabled = false;
   if (!rejoin) {
     /* An invitation that no longer works: offer everything else again */
     if (["room_not_found", "game_started", "room_full"].includes(msg.code)) {
@@ -495,6 +494,20 @@ function _onReconnected(msg) {
   /* The server will send a game_state right after, which switches to game view */
 }
 
+/** Who wants another game after this one, and who is still missing. */
+function _onRematchStatus(msg) {
+  rematchLine.textContent = msg.players.length > 0 ? TEXT.rematch(msg.players) : "";
+  if (waitingView.classList.contains("hidden")) return;
+  /* The seats move when somebody loses the connection, and with the first
+     seat comes the right to start the game */
+  rematchMissing = msg.waiting_for;
+  waitingPlayers = msg.seats;
+  myPlayerIndex = msg.player_index;
+  isHost = msg.is_host;
+  startGameBtn.classList.toggle("hidden", !isHost);
+  _renderWaitingPlayers();
+}
+
 /** Forget the game that ended here before; the chat stays, as do the people. */
 function _clearLastGame() {
   gameState = null;
@@ -505,6 +518,7 @@ function _clearLastGame() {
   setExchangeMode(false);
   rematchLine.textContent = "";
   rematchMissing = [];
+  playAgainBtn.disabled = false;
   gameOverOverlay.classList.add("hidden");
 }
 
@@ -1532,6 +1546,7 @@ challengeRefuseBtn.addEventListener("click", () => {
 
 playAgainBtn.addEventListener("click", () => {
   if (ws && ws.isOpen) {
+    playAgainBtn.disabled = true;  /* until the server answers */
     ws.playAgain();
   } else {
     _backToLobby();  /* the connection dropped while the result was open */
