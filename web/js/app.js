@@ -1271,7 +1271,8 @@ function _handleBoardCellRightClick(row, col) {
 }
 
 function _handleExchangeConfirm(tileIndices) {
-  ws.exchangeTiles(tileIndices);
+  /* The player may have shuffled the rack, and the server knows its own order */
+  ws.exchangeTiles(tileIndices.map((idx) => localToServerIdx(idx, gameState.rack)));
   setExchangeMode(false);
 }
 
