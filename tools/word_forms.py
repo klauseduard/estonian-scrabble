@@ -8,8 +8,9 @@ measurement in tools/measure_lexicons.py compares filters instead of lexicons.
 import re
 from typing import Set
 
+from game.constants import VOWELS
+
 PLAYABLE = "abdefghijklmnoprstuvzõäöüšž"
-VOWELS = frozenset("aeiouõäöü")
 MAX_LENGTH = 15
 WORD_RE = re.compile(f"[{PLAYABLE}]{{2,{MAX_LENGTH}}}$")
 

@@ -30,6 +30,7 @@ from .constants import (
     LETTER_DISTRIBUTION,
     TRIPLE_LETTER_SCORE,
     TRIPLE_WORD_SCORE,
+    VOWELS,
 )
 from .dawg import Dawg
 
@@ -692,8 +693,7 @@ def _rack_balance_bonus(remaining_rack: List[str]) -> float:
     if not remaining_rack:
         return 10.0  # Used all tiles — great
 
-    vowels = set("aeioõäöü")
-    v_count = sum(1 for t in remaining_rack if t.lower() in vowels)
+    v_count = sum(1 for t in remaining_rack if t.lower() in VOWELS)
 
     # Ideal ratio ~40% vowels
     if len(remaining_rack) >= 2:
