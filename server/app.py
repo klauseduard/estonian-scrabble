@@ -601,7 +601,8 @@ async def _handle_create_room(ws: WebSocket, data: Dict[str, Any]) -> Optional[R
     if player_name is None:
         await _send_bad_request(ws, "Invalid player name")
         return None
-    kind = data.get("kind", "classic")
+    # A page that stayed open since the version before Doomino sends "form_game"
+    kind = data.get("kind", "forms" if data.get("form_game") else "classic")
     if kind not in _KINDS:
         await _send_bad_request(ws, "Unknown kind of game")
         return None
@@ -942,13 +943,12 @@ async def _handle_place_tile(ws: WebSocket, room: Room, data: Dict[str, Any]):
         await _send_error(ws, _ERR_AWAITING_FORCE_ACKS)
         return
 
-    room.clear_challenge()  # Next player is acting, challenge window closed
-
     success = game.place_tile(row, col, tile_idx, designated_letter=designated_letter)
     if not success:
         is_taken = game.board[row][col] is not None
         await _send_error(ws, _ERR_SQUARE_TAKEN if is_taken else _ERR_PAIR_ROOM)
         return
+    room.clear_challenge()  # Next player is acting, challenge window closed
 
     game.validate_current_placement()
     await room.broadcast_game_state()
@@ -1245,15 +1245,15 @@ async def _handle_exchange_tiles(ws: WebSocket, room: Room, data: Dict[str, Any]
         await _send_error(ws, _ERR_AWAITING_FORCE_ACKS)
         return
 
-    player_name = game.players[player_index].name
-    count = len(tile_indices)
-    room.clear_challenge()
-
-    success = game.exchange_tiles(tile_indices)
-    if not success:
+    if not game.can_exchange(tile_indices):
         is_domino = game.kind == "domino"
         await _send_error(ws, _ERR_BAG_LACKS_SORT if is_domino else _ERR_BAG_TOO_EMPTY)
         return
+
+    player_name = game.players[player_index].name
+    count = len(tile_indices)
+    room.clear_challenge()
+    game.exchange_tiles(tile_indices)
 
     room.record_move(
         {

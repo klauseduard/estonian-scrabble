@@ -209,6 +209,16 @@ class TestComputer(unittest.TestCase):
         words = OnlyWords("masinat")
         self.assertLess(select_move(_empty(), rack, words, True, "strong").raw_score, 50)
 
+    def test_without_the_word_graph_it_plays_with_the_single_tiles(self):
+        """The slow search knows no pairs, and took "-ma" for a letter."""
+
+        class NoGraph:
+            def is_valid_word(self, word):
+                return word in ("ma", "-ma", "-maja", "maja")
+
+        moves = find_all_moves(_empty(), ["-ma", "|ja", "m", "a"], NoGraph(), True)
+        self.assertEqual({word for move in moves for word in move.words_formed}, {"ma"})
+
     def test_it_can_play_without_pairs(self):
         move = select_move(_empty(), ["m", "a"], OnlyWords("ma"), True, "strong")
         self.assertEqual((move.words_formed, move.pairs), (["ma"], ()))

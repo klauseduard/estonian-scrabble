@@ -2,9 +2,9 @@
  * Tile rack rendering, drag-and-drop, and tap-to-select interaction.
  */
 
-import { getLetterPoints } from "./constants.js?v=20261227g";
-import { lettersOf, sortOf, stands } from "./pairs.js?v=20261227g";
-import { playRackTiles } from "./sound.js?v=20261227g";
+import { getLetterPoints } from "./constants.js?v=20261227h";
+import { lettersOf, sortOf, stands } from "./pairs.js?v=20261227h";
+import { playRackTiles } from "./sound.js?v=20261227h";
 
 /** How long a tile slides to its new place on the rack, in milliseconds. */
 const SLIDE = 200;
@@ -51,9 +51,9 @@ let localRackOrder = [];
  * pairs above and the single tiles below.
  */
 const PLACES = {
-  "|": { row: "1 / span 2", col: 1, step: 1, span: 1, room: 2 },
-  "-": { row: "1", col: 3, step: 2, span: 2, room: 2 },
-  "": { row: "2", col: 3, step: 1, span: 1, room: 5 },
+  "|": { row: "1 / span 2", col: 1, step: 1, span: 1 },
+  "-": { row: "1", col: 3, step: 2, span: 2 },
+  "": { row: "2", col: 3, step: 1, span: 1 },
 };
 
 /** @type {boolean} Whether this is the rack of Doomino. */
@@ -173,11 +173,9 @@ function _drawRack() {
   const add = (el, sort) => {
     if (sort) el.classList.add(sort === "|" ? "rack-pair--stands" : "rack-pair--lies");
     if (hasPairs) {
-      const { row, col, step, span, room } = PLACES[sort];
-      const i = laidOut[sort]++;
+      const { row, col, step, span } = PLACES[sort];
       el.style.gridRow = row;
-      el.style.gridColumn = `${col + i * step} / span ${span}`;
-      el.classList.toggle("hidden", i >= room);  /* gaps of unknown sorts after a reload */
+      el.style.gridColumn = `${col + laidOut[sort]++ * step} / span ${span}`;
     }
     rackEl.appendChild(el);
   };
@@ -186,7 +184,13 @@ function _drawRack() {
     if (typeof letter !== "string") {
       const gap = document.createElement("div");
       gap.className = "rack-gap";
-      add(gap, sortOf(letter.gapOf));
+      if (hasPairs && letter.gapOf === "") {
+        /* After a reload nobody knows its sort. It takes no place, but the places keep their numbers */
+        gap.classList.add("hidden");
+        rackEl.appendChild(gap);
+      } else {
+        add(gap, sortOf(letter.gapOf));
+      }
       return;
     }
     const sort = sortOf(letter);

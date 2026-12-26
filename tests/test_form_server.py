@@ -111,6 +111,20 @@ class TestSwitch(_FormScenario):
             self.assertEqual(len(self._frames(ws, "error")), 1)
         self.assertEqual(app_module.room_manager.rooms, {})
 
+    def test_a_page_from_before_doomino_still_gets_its_game(self):
+        """A tab that stayed open over the update sends and reads the older field."""
+        with (
+            patch("server.app._shared_form_index", return_value=INDEX),
+            patch("server.app._shared_wordlist", return_value=MockWordList()),
+            patch("server.app._maybe_run_ai_turn", AsyncMock()),
+        ):
+            for wanted, kind in ((True, "forms"), (False, "classic")):
+                room, ws = self._create(form_game=wanted)
+                self.assertEqual(room.kind, kind)
+                self._join(room, "Bob")
+                self._run(app_module._handle_start_game(ws, room))
+                self.assertIs(self._last_state(ws)["form_game"], wanted)
+
     def test_the_first_page_learns_which_games_this_server_has(self):
         """Without the file of the forms it must not offer a game that cannot start."""
         with patch("server.app._shared_form_index", return_value=INDEX):

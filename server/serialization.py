@@ -64,6 +64,7 @@ def serialize_game_state(
         "game_over": game.game_over,
         "pass_ends_game": game.pass_ends_game,
         "kind": game.kind,
+        "form_game": game.kind == "forms",  # for pages from before Doomino
         "supply": list(game.supply),
         "form_card": serialize_form_card(game),
         "laid_pairs": [pair._asdict() for pair in game.laid_pairs],

@@ -590,6 +590,9 @@ def find_all_moves(
         moves = _find_all_moves_dawg(board, [*rack, *supply], dawg, first_move)
         return _with_one_supply_tile(moves, supply) if supply else moves
 
+    # This search lays single tiles only, so the pairs of Doomino stay on the rack
+    rack = [tile for tile in rack if not sort_of(tile)]
+
     anchors = _get_anchors(board, first_move)
     validation_cache: Dict[str, bool] = {}
     all_moves: List[Move] = []

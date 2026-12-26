@@ -116,6 +116,37 @@ class TestMove(_DominoScenario):
         self._send(ws["Bob"], room, action="pass_turn")
         self.assertEqual(sorts(room.game.players[0].rack), Counter(RACK))
 
+    def test_a_refused_action_leaves_the_right_to_challenge(self):
+        """It is still Bob's turn, and he has not accepted Alice's move by it."""
+        for action in ("place_tile", "exchange_tiles"):
+            room, ws = self._domino_game("Alice", "Bob")
+            game = room.game
+            self._lay_majas(ws["Alice"], room)
+            self._send(ws["Alice"], room, action="commit_turn")
+            game.players[1].rack = ["-ma", "a"]
+            if action == "place_tile":  # the second letter would leave the board
+                message = {"row": 7, "col": 14, "tile_idx": 0}
+            else:
+                game.tile_bag = [t for t in game.tile_bag if sort_of(t) != LYING]
+                message = {"tile_indices": [0]}
+            self._send(ws["Bob"], room, action=action, **message)
+            self.assertEqual(len(self._frames(ws["Bob"], "error")), 1)
+            self.assertEqual(len(game.players[0].rack), 6)  # Alice still waits for her tiles
+            self._send(ws["Bob"], room, action="challenge")
+            self.assertEqual(len(self._frames(ws["Bob"], "error")), 1, action)
+
+    def test_an_exchange_leaves_the_opponent_the_tiles_of_the_last_move(self):
+        """Alice draws first, so the only lying pairs in the bag are hers."""
+        room, ws = self._domino_game("Alice", "Bob")
+        game = room.game
+        self._lay_majas(ws["Alice"], room)
+        self._send(ws["Alice"], room, action="commit_turn")
+        game.players[1].rack = ["-ma", "a"]
+        game.tile_bag = [t for t in game.tile_bag if sort_of(t) != LYING] + ["-st", "-is"]
+        self._send(ws["Bob"], room, action="exchange_tiles", tile_indices=[0])
+        self.assertEqual(len(self._frames(ws["Bob"], "error")), 1)
+        self.assertEqual(game.players[1].rack, ["-ma", "a"])
+
     def test_time_that_runs_out_returns_the_pairs(self):
         room, ws = self._domino_game("Alice", "Bob")
         self._lay_majas(ws["Alice"], room)

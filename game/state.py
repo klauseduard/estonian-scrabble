@@ -106,26 +106,20 @@ class GameState:
         for player in self.players:
             self._draw_tiles(player, RACK_SIZE)
 
-    def _draw_tiles(self, player: Player, count: int) -> List[str]:
-        """Draw tiles from the bag for a player; in Doomino, what each sort lacks."""
-        if self.kind == "domino":
-            return self._fill_rack(player)
-        tiles_to_draw = min(count, len(self.tile_bag))
-        if tiles_to_draw == 0:
-            return []
-
-        new_tiles = self.tile_bag[:tiles_to_draw]
-        self.tile_bag = self.tile_bag[tiles_to_draw:]
-        player.add_tiles(new_tiles)
-        return new_tiles
-
-    def _fill_rack(self, player: Player) -> List[str]:
-        """Fill up each sort of tiles on a rack, as long as the bag holds that sort."""
-        drawn = []
-        for sort, count in RACK.items():
-            missing = count - sum(sort_of(tile) == sort for tile in player.rack)
+    def _next_tiles(self, player: Player, count: int) -> List[str]:
+        """The tiles that a player draws next; in Doomino, what each sort on the rack lacks."""
+        if self.kind != "domino":
+            return self.tile_bag[:count]
+        tiles = []
+        for sort, full in RACK.items():
+            missing = full - sum(sort_of(tile) == sort for tile in player.rack)
             in_bag = [tile for tile in self.tile_bag if sort_of(tile) == sort]
-            drawn += in_bag[: max(0, missing)]
+            tiles += in_bag[: max(0, missing)]
+        return tiles
+
+    def _draw_tiles(self, player: Player, count: int) -> List[str]:
+        """Draw tiles from the bag for a player."""
+        drawn = self._next_tiles(player, count)
         for tile in drawn:
             self.tile_bag.remove(tile)
         player.add_tiles(drawn)
@@ -490,11 +484,38 @@ class GameState:
             detail["final_score"] = player.score
             self.end_game_details.append(detail)
 
+    def can_exchange(self, tile_indices: List[int]) -> bool:
+        """Whether the current player may exchange these tiles of the rack.
+
+        The bag must hold at least 7 letters, and no tile of this turn may lie
+        on the board. In Doomino a tile comes back as one of its sort, so the
+        bag must hold enough of each. The tiles that another player still draws
+        for the last move do not count.
+        """
+        rack = self.current_player.rack
+        if self.current_turn_tiles or not tile_indices:
+            return False
+        if len(set(tile_indices)) != len(tile_indices):
+            return False
+        if not all(0 <= idx < len(rack) for idx in tile_indices):
+            return False
+
+        bag = self.tile_bag[:]
+        if self.has_deferred_draw:
+            waiting = self.players[self._deferred_draw_player_idx]
+            for tile in self._next_tiles(waiting, self._deferred_draw_count):
+                bag.remove(tile)
+        if sum(len(letters_of(tile)) for tile in bag) < 7:
+            return False
+        if self.kind == "domino":
+            wanted = Counter(sort_of(rack[idx]) for idx in tile_indices)
+            return wanted <= Counter(sort_of(tile) for tile in bag)
+        return True
+
     def exchange_tiles(self, tile_indices: List[int]) -> bool:
         """Exchange tiles from the current player's rack with the tile bag.
 
-        The player forfeits their turn. Exchange is only allowed when the bag
-        has at least 7 tiles and no tiles have been placed on the board this turn.
+        The player forfeits their turn. ``can_exchange`` tells when that is allowed.
 
         Args:
             tile_indices: Indices into the current player's rack to exchange.
@@ -502,31 +523,10 @@ class GameState:
         Returns:
             True if the exchange succeeded, False otherwise.
         """
-        if self.letters_in_bag < 7:
-            return False
-
-        if self.current_turn_tiles:
-            return False
-
-        if not tile_indices:
+        if not self.can_exchange(tile_indices):
             return False
 
         rack = self.current_player.rack
-        # Validate all indices
-        for idx in tile_indices:
-            if not (0 <= idx < len(rack)):
-                return False
-
-        # Check for duplicate indices
-        if len(set(tile_indices)) != len(tile_indices):
-            return False
-
-        # In Doomino a tile comes back as one of its sort, so the bag must hold enough of each
-        if self.kind == "domino":
-            in_bag = Counter(sort_of(tile) for tile in self.tile_bag)
-            if not Counter(sort_of(rack[idx]) for idx in tile_indices) <= in_bag:
-                return False
-
         # Remove tiles from rack in reverse order to preserve indices
         old_tiles = []
         for idx in sorted(tile_indices, reverse=True):
