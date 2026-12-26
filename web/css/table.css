@@ -137,7 +137,6 @@
   text-align: center;
 }
 .key .unread { position: absolute; top: -5px; right: -5px; }
-.talk__tab .unread { display: inline-block; margin-left: 4px; }
 
 .shade { position: absolute; inset: 0; z-index: 20; background: rgba(0, 0, 0, 0.45); display: none; }
 .table--open .shade { display: block; }
@@ -146,24 +145,12 @@
 
 .talk { display: flex; flex-direction: column; min-height: 0; }
 .talk__head { flex: none; display: flex; border-bottom: 1px solid var(--panel-border); }
-.talk__tab {
-  flex: 1;
-  min-height: 44px;
-  border: none;
-  border-bottom: 3px solid transparent;
-  background: none;
-  font: inherit;
-  font-weight: 600;
-  color: var(--text-muted);
-  cursor: pointer;
-}
-.talk__tab[aria-selected="true"] { color: var(--text-light); border-bottom-color: var(--text-gold); }
+.talk__title { flex: 1; padding: 0 10px; font-size: 15px; font-weight: 600; line-height: 44px; }
+.talk__title .for-solo, .table--solo .talk__title .for-others { display: none; }
+.table--solo .talk__title .for-solo { display: inline; }
 .talk__close { flex: none; width: 48px; border: none; background: none; font: inherit; color: var(--text-light); cursor: pointer; }
-.talk__tab:focus-visible, .talk__close:focus-visible { outline: 2px solid var(--text-gold); outline-offset: -2px; }
+.talk__close:focus-visible { outline: 2px solid var(--text-gold); outline-offset: -2px; }
 .talk__part { flex: 1; display: flex; flex-direction: column; gap: 8px; min-height: 0; padding-top: 8px; }
-.talk__title { display: none; }
-.talk:not(.talk--moves) #history-section,
-.talk--moves #chat-section { display: none; }
 
 .talk__list { flex: 1; min-height: 0; list-style: none; overflow-y: auto; overscroll-behavior: contain; font-size: 14px; }
 .talk__list li { padding: 0.35em 0.6em; border-radius: 4px; overflow-wrap: anywhere; line-height: 1.35; }
@@ -171,11 +158,9 @@
 .talk__list b { font-weight: 700; color: var(--text-gold); margin-right: 0.35em; }
 .talk__list .by-game { color: var(--text-muted); font-style: italic; }
 .talk__list .is-new { background: rgba(255, 255, 255, 0.1); box-shadow: inset 3px 0 0 var(--btn-danger); }
-.move { display: flex; gap: 0.5em; background: rgba(255, 255, 255, 0.05); }
-.move span { flex: 1; min-width: 0; }
-.move em { font-style: normal; font-weight: 700; white-space: nowrap; }
 .talk__write { flex: none; display: flex; gap: 6px; }
 .talk__write .field { height: 44px; }
+.table--solo .talk__write { display: none; }  /* against computers alone there is nobody to write to */
 
 /* ---- The message box ---- */
 
@@ -309,12 +294,8 @@
   .toast { position: relative; grid-area: talk; align-self: start; justify-self: stretch; width: auto; max-width: 100%; }
 }
 
-/* Alone against computers there is nobody to write to: only the moves */
 @media (min-aspect-ratio: 5/4) and (min-width: 560px) and (min-height: 520px) {
-  .table--solo .talk__head,
-  .table--solo #chat-section { display: none !important; }
-  .table--solo .talk #history-section { display: flex; }
-  .table--solo .talk__title { display: block; }
+  .talk__head { display: none; }
 
   /* One column for all: the scores take one row, so that the lists get the height */
   .scores { display: flex; flex-wrap: wrap; }
@@ -325,51 +306,35 @@
   .player__last { display: none; }
 }
 
-.talk__title { flex: none; font-size: 1em; font-weight: 600; color: var(--text-muted); border-bottom: 1px solid var(--panel-border); padding-bottom: 0.3em; }
-
-/* The messages beyond the edge of the table */
+/* The table ends beside the column, and the column shows the moves and the messages */
 @media (min-aspect-ratio: 5/4) and (min-width: 1240px) and (min-height: 520px) {
   .table {
     --col: clamp(330px, calc(23.5 * var(--text)), 440px);
-    --chat: clamp(236px, 18.6vw, 400px);
     --seam: clamp(14px, 1.3vw, 26px);       /* between the board and the column */
     --pad: clamp(16px, calc((100vw - 1240px) * 0.14 + 16px), 64px);  /* from there to the table's edge */
-    --beyond: clamp(20px, 2vw, 40px);       /* from the edge to the messages */
     --cell-size: min(
       calc((var(--screen) - 32px) / 15),
-      calc((100vw - var(--col) - var(--chat) - 2 * var(--pad) - var(--seam) - var(--beyond) - 30px) / 15),
+      calc((100vw - var(--col) - 2 * var(--pad) - var(--seam) - 30px) / 15),
       48px
     );
     --board: calc(15 * var(--cell-size) + 16px);
     --table-width: calc(var(--board) + var(--seam) + var(--col) + 2 * var(--pad));
-    --table-left: calc((100vw - var(--table-width) - var(--beyond) - var(--chat)) / 2);
+    --table-left: calc((100vw - var(--table-width)) / 2);
 
     padding: 8px 0 8px var(--pad);
     column-gap: 0;
     grid-template:
-      "board . scores . talk" auto
-      "board . moves . talk" minmax(0, 1fr)
-      "board . line . talk" minmax(44px, auto)
-      "board . rack . talk" auto
-      "board . controls . talk" auto /
-      var(--board) var(--seam) var(--col) calc(var(--pad) + var(--beyond)) var(--chat);
-  }
-  .table--solo {
-    --chat: 0px;
-    --beyond: 0px;
-  }
+      "board . scores ." auto
+      "board . talk ." minmax(0, 1fr)
+      "board . line ." minmax(44px, auto)
+      "board . rack ." auto
+      "board . controls ." auto /
+      var(--board) var(--seam) var(--col) var(--pad);
+  }}
+/* High enough for two rows of scores */
+@media (min-aspect-ratio: 5/4) and (min-width: 1240px) and (min-height: 760px) {
   .scores { display: grid; }
   .player { padding: 0.35em 0.8em; }
-  .player__last { display: block; }
-
-  .talk { display: contents; }
-  .talk__head { display: none; }
-  .talk__title { display: block; }
-  .talk .talk__part { display: flex !important; }  /* the tabs hide one of them otherwise */
-  .talk #history-section { grid-area: moves; }
-  .talk #chat-section { grid-area: talk; }
-  .table--solo .talk #chat-section { display: none !important; }
-  .table--solo .toast { grid-area: moves; }
 }
 
 /* A phone on its side: no room for the messages in the column */

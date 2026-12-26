@@ -14,17 +14,17 @@
   <link rel="preconnect" href="https://fonts.googleapis.com">
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
   <link href="https://fonts.googleapis.com/css2?family=JetBrains+Mono:wght@700&family=Noto+Sans:wght@400;600;700&display=swap" rel="stylesheet">
-  <link rel="stylesheet" href="css/style.css?v=20261226p">
-  <link rel="stylesheet" href="css/board.css?v=20261226p">
-  <link rel="stylesheet" href="css/table.css?v=20261226p">
-  <link rel="stylesheet" href="css/surface.css?v=20261226p">
-  <link rel="stylesheet" href="css/talk.css?v=20261226p">
-  <link rel="stylesheet" href="css/candle.css?v=20261226p">
-  <link rel="stylesheet" href="css/view3d.css?v=20261226p">
-  <link rel="stylesheet" href="css/first.css?v=20261226p">
-  <link rel="stylesheet" href="css/responsive.css?v=20261226p">
-  <link rel="stylesheet" href="css/help.css?v=20261226p">
-  <link rel="stylesheet" href="css/looks.css?v=20261226p">
+  <link rel="stylesheet" href="css/style.css?v=20261226q">
+  <link rel="stylesheet" href="css/board.css?v=20261226q">
+  <link rel="stylesheet" href="css/table.css?v=20261226q">
+  <link rel="stylesheet" href="css/surface.css?v=20261226q">
+  <link rel="stylesheet" href="css/talk.css?v=20261226q">
+  <link rel="stylesheet" href="css/candle.css?v=20261226q">
+  <link rel="stylesheet" href="css/view3d.css?v=20261226q">
+  <link rel="stylesheet" href="css/first.css?v=20261226q">
+  <link rel="stylesheet" href="css/responsive.css?v=20261226q">
+  <link rel="stylesheet" href="css/help.css?v=20261226q">
+  <link rel="stylesheet" href="css/looks.css?v=20261226q">
 </head>
 <body>
 
@@ -145,20 +145,14 @@
       <main id="board-container"></main>
     </div>
 
-    <!-- Messages and moves: a sheet over the board on a phone; otherwise in the
-         column beside the board, and in a wide window the messages on their own -->
+    <!-- Messages and moves in one list, in the order of time: a sheet over the
+         board on a phone; otherwise in the column beside the board -->
     <section id="talk" class="talk" aria-label="Vestlus ja käigud">
-      <div class="talk__head" role="tablist">
-        <button id="tab-chat" class="talk__tab" role="tab" aria-selected="true" aria-controls="chat-section"><span class="for-chat">Vestlus</span><span class="for-story">Vestlus ja käigud</span><span class="for-solo">Käigud</span> <span class="unread hidden" aria-hidden="true"></span></button>
-        <button id="tab-history" class="talk__tab" role="tab" aria-selected="false" aria-controls="history-section">Käigud</button>
+      <div class="talk__head">
+        <h2 class="talk__title"><span class="for-others">Vestlus ja käigud</span><span class="for-solo">Käigud</span></h2>
         <button id="talk-close" class="talk__close" aria-label="Sulge">✕</button>
       </div>
-      <div id="history-section" class="talk__part" role="tabpanel">
-        <h3 class="talk__title">Käigud</h3>
-        <ol id="move-history" class="talk__list" aria-label="Käikude ajalugu"></ol>
-      </div>
-      <div id="chat-section" class="talk__part" role="tabpanel">
-        <h3 class="talk__title">Vestlus</h3>
+      <div id="chat-section" class="talk__part">
         <ul id="chat-messages" class="talk__list"></ul>
         <div class="talk__write">
           <input type="text" id="chat-input" class="field" maxlength="200" placeholder="Kirjuta sõnum..." aria-label="Kirjuta sõnum..." autocomplete="off" enterkeyhint="send">
@@ -356,6 +350,6 @@
     </div>
   </div>
 
-  <script type="module" src="js/app.js?v=20261226p"></script>
+  <script type="module" src="js/app.js?v=20261226q"></script>
 </body>
 </html>
