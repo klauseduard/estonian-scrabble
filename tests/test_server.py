@@ -2,7 +2,10 @@
 
 import ast
 import asyncio
+import datetime
+import os
 import re
+import tempfile
 import unittest
 from pathlib import Path
 from unittest.mock import ANY, AsyncMock, MagicMock, patch
@@ -15,6 +18,7 @@ from game.state import GameState
 from server import app as app_module
 from server.room import Room, RoomManager, _generate_room_code
 from server.serialization import serialize_game_over, serialize_game_state
+from server.word_log import WordLog
 
 # ---------------------------------------------------------------------------
 # Helpers
@@ -1606,10 +1610,31 @@ class TestAdmin(_RoomScenario):
     def test_every_admin_route_asks_for_the_password(self):
         from server.admin import check_password, create_router
 
-        router = create_router(RoomManager())
-        self.assertEqual({r.path for r in router.routes}, {"/admin", "/admin/games"})
+        router = create_router(RoomManager(), WordLog(None), known=lambda word: False)
+        self.assertEqual(
+            {r.path for r in router.routes}, {"/admin", "/admin/games", "/admin/words"}
+        )
         for route in router.routes:
             self.assertIn(check_password, [d.dependency for d in route.dependencies])
+
+    def test_page_tells_the_words_that_players_missed(self):
+        from server.admin import MAX_WORDS, describe_words
+
+        with tempfile.TemporaryDirectory() as tmp:
+            log = WordLog(os.path.join(tmp, "words.tsv"))
+            log.add("refused", ["raoke", *(f"sõna{i}" for i in range(MAX_WORDS + 5))])
+            log.add("approved", ["sõna7"])
+            log.add("challenged", ["graan"])
+            told = describe_words(log, known=lambda word: word in ("raoke", "graan"))
+        self.assertTrue(told["collecting"])
+        self.assertEqual(told["total"], MAX_WORDS + 5)
+        self.assertEqual(len(told["wanted"]), MAX_WORDS)
+        today = datetime.date.today().isoformat()
+        first = {"word": "sõna7", "refused": 1, "approved": 1, "challenged": 0, "last": today}
+        self.assertEqual(told["wanted"][0], first)
+        self.assertEqual(told["settled"], ["raoke"])
+        self.assertEqual([word["word"] for word in told["disputed"]], ["graan"])
+        self.assertFalse(describe_words(WordLog(None), known=bool)["collecting"])
 
 
 class TestEndOfGame(_RoomScenario):

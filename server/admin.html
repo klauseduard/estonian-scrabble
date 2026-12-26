@@ -32,7 +32,18 @@
   dl dd { margin: 0; font-variant-numeric: tabular-nums; }
   .none, #updated { color: #a99a86; }
   #updated { margin-top: 18px; font-size: 13px; }
-  @media (max-width: 700px) { li { grid-template-columns: repeat(3, minmax(0, 1fr)); } li > div:first-child { grid-column: 1 / -1; } }
+  h2 { margin: 40px 0 12px; font-size: 19px; }
+  h3 { margin: 24px 0 8px; font-size: 15px; font-weight: 600; color: #f0ce8b; }
+  table { width: 100%; border-collapse: collapse; table-layout: fixed; }   /* the columns of both tables stand below one another */
+  th { padding: 0 18px 4px 0; color: #a99a86; font-size: 12.5px; font-weight: 400; text-align: left; vertical-align: bottom; }
+  td { padding: 7px 18px 7px 0; border-top: 1px solid rgba(255, 220, 170, 0.14); font-variant-numeric: tabular-nums; }
+  th:not(:first-child) { width: 150px; }
+  td:first-child { font-size: 17px; font-weight: 600; letter-spacing: 0.02em; }
+  td a { color: inherit; text-decoration-color: rgba(240, 206, 139, 0.45); text-underline-offset: 3px; }
+  td a:hover { text-decoration-color: currentColor; }
+  tr.approved td:first-child { color: #f0ce8b; }
+  .settled { margin-top: 14px; color: #cdbfa9; }
+  @media (max-width: 700px) { th:not(:first-child) { width: 20%; } th, td { padding-right: 10px; } td:first-child { overflow-wrap: anywhere; } li { grid-template-columns: repeat(3, minmax(0, 1fr)); } li > div:first-child { grid-column: 1 / -1; } }
 </style>
 </head>
 <body>
@@ -41,6 +52,7 @@
   <p class="sums" id="sums"></p>
   <ul id="games"></ul>
   <p id="updated" role="status"></p>
+  <section id="words" hidden></section>
 </main>
 <script>
 const TEXT = {
@@ -59,6 +71,17 @@ const TEXT = {
   nobody: "Praegu ei ole ühtegi mängu.",
   updated: (time) => `Uuendatud kell ${time}`,
   failed: (time) => `Server ei vasta. Andmed on kella ${time} seisuga.`,
+  words: "Sõnastik",
+  wanted: "Tundmatud sõnad",
+  games: "Mänge",
+  approved: "Heaks kiidetud",
+  last: "Viimati",
+  settled: (words) => `Vahepeal lisatud: ${words}`,
+  disputed: "Arvuti laotud sõnad, mille mängija vaidlustas",
+  nothingWanted: "Praegu ei ole ühtegi tundmatut sõna.",
+  notCollecting: "Server sõnu ei kogu. Muutuja SCRABBLE_WORD_LOG on määramata.",
+  more: (shown, total) => `Siin on esimesed ${shown} sõna, kokku on neid ${total}.`,
+  openDictionary: "Otsi Sõnaveebist",
 };
 const ORDER = ["playing", "waiting", "over", "left"];
 
@@ -131,6 +154,65 @@ async function refresh() {
   }
 }
 
+/** A row for each word: the word, a link to the dictionary, and the facts behind it. */
+function wordTable(words, columns) {
+  const table = element("table");
+  const head = element("tr");
+  head.append(...["", ...columns.map(([label]) => label)].map((label) => element("th", "", label)));
+  table.append(head, ...words.map((word) => {
+    const row = element("tr", word.approved ? "approved" : "");
+    const link = element("a", "", word.word.toUpperCase());
+    link.href = `https://sonaveeb.ee/search/unif/dlall/dsall/${encodeURIComponent(word.word)}`;
+    link.target = "_blank";
+    link.rel = "noopener noreferrer";
+    link.title = TEXT.openDictionary;
+    const cell = element("td");
+    cell.append(link);
+    row.append(cell, ...columns.map(([, value]) => element("td", "", value(word))));
+    return row;
+  }));
+  return table;
+}
+
+/** 27. dets; the year only when it is another one */
+function day(iso) {
+  const date = new Date(`${iso}T12:00`);
+  const isThisYear = date.getFullYear() === new Date().getFullYear();
+  return date.toLocaleDateString("et-EE", { day: "numeric", month: "short", ...(isThisYear ? {} : { year: "numeric" }) });
+}
+
+function showWords({ collecting, total, wanted, settled, disputed }) {
+  const count = (name) => (word) => (word[name] ? String(word[name]) : "–");
+  const parts = [element("h2", "", TEXT.words)];
+  if (!collecting) {
+    parts.push(element("p", "none", TEXT.notCollecting));
+  } else if (wanted.length === 0) {
+    parts.push(element("p", "none", TEXT.nothingWanted));
+  } else {
+    parts.push(element("h3", "", TEXT.wanted), wordTable(wanted, [
+      [TEXT.games, count("refused")], [TEXT.approved, count("approved")], [TEXT.last, (word) => day(word.last)],
+    ]));
+  }
+  if (total > wanted.length) parts.push(element("p", "none", TEXT.more(wanted.length, total)));
+  if (settled.length > 0) parts.push(element("p", "settled", TEXT.settled(settled.join(", ").toUpperCase())));
+  if (disputed.length > 0) {
+    parts.push(element("h3", "", TEXT.disputed), wordTable(disputed, [
+      [TEXT.games, count("challenged")], [TEXT.last, (word) => day(word.last)],
+    ]));
+  }
+  const section = document.getElementById("words");
+  section.replaceChildren(...parts);
+  section.hidden = false;
+}
+
+/** The words change slowly; when the server is silent, the line below the games says so. */
+async function refreshWords() {
+  try {
+    const response = await fetch("admin/words");
+    if (response.ok) showWords(await response.json());
+  } catch { /* keep what is there */ }
+}
+
 document.querySelector("h1").append(...["EESTI", "SCRABBLE"].map((word) => {
   const tiles = element("span");
   tiles.append(...[...word].map((letter) => element("b", "", letter)));
@@ -138,6 +220,8 @@ document.querySelector("h1").append(...["EESTI", "SCRABBLE"].map((word) => {
 }));
 refresh();
 setInterval(refresh, 10000);
+refreshWords();
+setInterval(refreshWords, 60000);
 </script>
 </body>
 </html>

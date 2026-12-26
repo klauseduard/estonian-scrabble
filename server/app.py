@@ -80,7 +80,7 @@ async def _lifespan(_app: FastAPI):
 
 app = FastAPI(title="Estonian Scrabble Server", lifespan=_lifespan)
 room_manager = RoomManager()
-word_log = WordLog(os.environ.get(PATH_ENV))
+word_log = WordLog(os.environ.get(PATH_ENV) or None)
 
 # Letters a blank tile may be designated as (everything except the blank itself)
 _VALID_LETTERS = frozenset(k for k in LETTER_DISTRIBUTION if k != "_")
@@ -254,7 +254,9 @@ async def server_stats():
     }
 
 
-app.include_router(create_router(room_manager))
+app.include_router(
+    create_router(room_manager, word_log, lambda word: _shared_wordlist().is_valid_word(word))
+)
 
 # Where the public finds the game, such as https://example.org/scrabble/
 _PUBLIC_URL_ENV = "SCRABBLE_PUBLIC_URL"

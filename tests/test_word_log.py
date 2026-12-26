@@ -5,8 +5,7 @@ import os
 import tempfile
 import unittest
 
-from server.word_log import WordLog
-from tools.refused_words import challenged, summarise
+from server.word_log import Word, WordLog, report
 
 
 class TestWordLog(unittest.TestCase):
@@ -40,36 +39,61 @@ class TestWordLog(unittest.TestCase):
             WordLog(self.path).add("refused", ["riidepuu"])
 
 
-class TestSummary(unittest.TestCase):
+class TestReport(unittest.TestCase):
+    ENTRIES = [
+        ("2026-12-25", "refused", "ks"),
+        ("2026-12-25", "refused", "riidepuu"),
+        ("2026-12-27", "refused", "riidepuu"),
+        ("2026-12-26", "refused", "blorg"),
+        ("2026-12-26", "approved", "blorg"),
+    ]
+
     def test_approved_words_come_first_then_the_most_refused(self):
-        lines = [
-            "2026-12-25\trefused\tks",
-            "2026-12-25\trefused\triidepuu",
-            "2026-12-26\trefused\triidepuu",
-            "2026-12-26\trefused\tblorg",
-            "2026-12-26\tapproved\tblorg",
-        ]
         self.assertEqual(
-            summarise(lines, known=lambda w: False),
-            [("blorg", 1, 1), ("riidepuu", 2, 0), ("ks", 1, 0)],
+            report(self.ENTRIES, known=lambda w: False).wanted,
+            [
+                Word("blorg", refused=1, approved=1, last="2026-12-26"),
+                Word("riidepuu", refused=2, last="2026-12-27"),
+                Word("ks", refused=1, last="2026-12-25"),
+            ],
         )
 
-    def test_words_that_the_list_holds_by_now_are_left_out(self):
-        lines = ["2026-12-25\trefused\triidepuu", "2026-12-25\trefused\tks"]
-        self.assertEqual(summarise(lines, known=lambda w: w == "riidepuu"), [("ks", 1, 0)])
+    def test_words_that_the_list_holds_by_now_stand_apart(self):
+        found = report(self.ENTRIES, known=lambda w: w in ("riidepuu", "ks"))
+        self.assertEqual([word.word for word in found.wanted], ["blorg"])
+        self.assertEqual(found.settled, ["ks", "riidepuu"])
 
     def test_challenged_words_have_a_list_of_their_own(self):
-        lines = [
-            "2026-12-26\tchallenged\ttöökarule",
-            "2026-12-26\tchallenged\tuigi",
-            "2026-12-26\tchallenged\tuigi",
-            "2026-12-26\tchallenged\tblorg",
-            "2026-12-26\trefused\tks",
+        entries = [
+            ("2026-12-26", "challenged", "töökarule"),
+            ("2026-12-26", "challenged", "uigi"),
+            ("2026-12-27", "challenged", "uigi"),
+            ("2026-12-26", "challenged", "blorg"),
+            ("2026-12-26", "refused", "ks"),
         ]
-        self.assertEqual(summarise(lines, known=lambda w: False), [("ks", 1, 0)])
+        found = report(entries, known=lambda w: w not in ("blorg", "ks"))
         self.assertEqual(
-            challenged(lines, known=lambda w: w != "blorg"), [("uigi", 2), ("töökarule", 1)]
+            found.disputed,
+            [
+                Word("uigi", challenged=2, last="2026-12-27"),
+                Word("töökarule", challenged=1, last="2026-12-26"),
+            ],
         )
+        self.assertEqual([word.word for word in found.wanted], ["ks"])
+
+    def test_the_file_is_read_back_and_a_broken_line_does_not_matter(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            path = os.path.join(tmp, "words.tsv")
+            WordLog(path).add("refused", ["riidepuu"])
+            with open(path, "a", encoding="utf-8") as f:
+                f.write("2026-12-2")  # the disk was full
+            today = datetime.date.today().isoformat()
+            self.assertEqual(WordLog(path).read(), [(today, "refused", "riidepuu")])
+
+    def test_without_a_file_there_is_nothing_to_read(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            self.assertEqual(WordLog(os.path.join(tmp, "words.tsv")).read(), [])
+        self.assertEqual(WordLog(None).read(), [])
 
 
 if __name__ == "__main__":
