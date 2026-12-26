@@ -1,4 +1,4 @@
-"""Find the compounds and -mine nouns that Estonian texts use but Vabamorf's lexicon lacks.
+"""Find the compounds and regular nouns that Estonian texts use but Vabamorf's lexicon lacks.
 
 The generated lexicon (tools/build_wordlist.py) holds only the compounds that
 fs_lex lists, so it rejects real ones such as autokaupmees or betoonsein.
@@ -8,6 +8,7 @@ tool admits a compound only when a corpus attests it.
 
 The same measure admits the action nouns in -mine (tantsimine from tantsima).
 Every verb can form one, but fs_lex lists few of them, so use decides here too.
+The agent nouns in -ja (kudeja from kudema) need one article only.
 
 Four stages. The first two cache their results in corpus/etwiki/, so the
 later ones can be rerun alone:
@@ -23,8 +24,8 @@ later ones can be rerun alone:
    measurements/ already hold. Writes measurements/attested.md and a review
    sheet of attested lemmas.
 4. ``export``: write the forms of the compounds and -mine nouns attested in
-   at least 3 articles to dict/attested_forms.txt, which tools/build_dawg.py adds to
-   the generated list.
+   at least 3 articles, and of the -ja nouns attested at all, to
+   dict/attested_forms.txt, which tools/build_dawg.py adds to the generated list.
 
     uv run --python 3.12 --isolated python -m tools.attested_compounds count DUMP
     uv run --python 3.12 --isolated --no-dev --with estnltk==1.7.5 \\
@@ -442,16 +443,18 @@ def exported(
     names: AbstractSet[str] = frozenset(),
     reviewed: AbstractSet[str] = frozenset(),
 ) -> List[Lemma]:
-    """The lemmas that the served list admits: compounds, and -mine nouns of known verbs.
+    """The lemmas that the served list admits: compounds, and -mine and -ja nouns of known verbs.
 
-    A -mine noun is regular, so its only risk is a verb that does not exist.
-    Of the other derivations (-lik, -line, -ja, ...) only the *reviewed* ones come
-    in, whatever their count: a dictionary lists them. The *names* (Emajõgi,
-    Kalevipoeg) stay out, because the counts do not tell them apart.
+    These nouns are regular, so their only risk is a verb that does not exist.
+    One article is enough for a -ja noun: with three, two out of three were
+    missing, and players noticed (kudeja, lööja). Of the other derivations
+    (-lik, -line, ...) only the *reviewed* ones come in, whatever their count: a
+    dictionary lists them. The *names* (Emajõgi, Kalevipoeg) stay out, because
+    the counts do not tell them apart.
     """
 
     def fits(e: Lemma) -> bool:
-        if e.lemma in reviewed:
+        if e.lemma in reviewed or is_agent_noun(e, known_words):
             return True
         if e.max_articles < threshold:
             return False
@@ -464,6 +467,20 @@ def is_mine_noun(entry: Lemma, known_words: Set[str]) -> bool:
     """Whether the lemma is the action noun of a verb that the word list holds."""
     stem = entry.lemma.removesuffix("mine")
     return entry.pos == "S" and stem != entry.lemma and stem + "ma" in known_words
+
+
+def is_agent_noun(entry: Lemma, known_words: Set[str]) -> bool:
+    """Whether the lemma names who does what a verb of the word list says."""
+    stem = entry.lemma.removesuffix("ja")
+    is_plain_noun = entry.kind == "derivation" and entry.pos == "S"
+    return is_plain_noun and stem != entry.lemma and stem + "ma" in known_words
+
+
+def _sort_of(entry: Lemma) -> str:
+    """How the metadata of the export names a lemma."""
+    if entry.kind == "compound":
+        return "compound"
+    return next((s for s in ("-mine", "-ja") if entry.lemma.endswith(s[1:])), "reviewed derivation")
 
 
 def forms_with_clitics(lemmas: Iterable[Lemma]) -> Set[str]:
@@ -550,9 +567,10 @@ def measure(corpus_folders: Sequence[str], encoding: str, out_dir: str = OUT_DIR
         if kinds == {"compound"}:
             for threshold in THRESHOLDS:
                 chosen = exported(lemmas, generated, threshold, names, read_reviewed_derivations())
-                label_mine = "compounds and -mine nouns"
+                label_mine = "compounds, -mine and -ja nouns"
                 row(label_mine, forms_with_clitics(chosen), str(threshold), len(chosen))
-    lines += ["", f"The served list holds the compounds and -mine nouns at {EXPORT_THRESHOLD}.", ""]
+    served = f"compounds and -mine nouns at {EXPORT_THRESHOLD}, and all -ja nouns"
+    lines += ["", f"The served list holds the {served}.", ""]
 
     # Which real words stay out, so the reader sees why.
     chosen = admitted(lemmas, SHEET_THRESHOLD, {"compound", "derivation"})
@@ -625,10 +643,7 @@ def export(out_path: str = ATTESTED_FORMS_FILE) -> str:
     metadata = {
         "source": meta["source"],
         "threshold_articles": EXPORT_THRESHOLD,
-        "lemmas": {
-            "compound": sum(e.kind == "compound" for e in chosen),
-            "-mine": sum(e.kind != "compound" for e in chosen),
-        },
+        "lemmas": dict(collections.Counter(map(_sort_of, chosen))),
         "forms": len(forms),
         "clitics": False,
     }

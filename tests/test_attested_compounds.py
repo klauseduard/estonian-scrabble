@@ -200,13 +200,32 @@ class TestExported(unittest.TestCase):
             self._names(Lemma("blorgimine", "derivation", "S", {"blorgimine": 9}, set())), []
         )
 
-    def test_other_derivations_stay_out(self):
+    def test_agent_noun_in_ja_needs_one_article(self):
+        """A player missed "kudeja" (spawner), which Wikipedia uses twice, in two forms."""
         self.assertEqual(
             self._names(
-                Lemma("patuke", "derivation", "S", {"patukesed": 9}, set()),
-                Lemma("tantsija", "derivation", "S", {"tantsija": 9}, set()),
+                Lemma("tantsija", "derivation", "S", {"tantsijad": 1, "tantsijate": 1}, set())
+            ),
+            ["tantsija"],
+        )
+
+    def test_agent_noun_needs_its_verb_in_the_list(self):
+        self.assertEqual(
+            self._names(
+                Lemma("blorgija", "derivation", "S", {"blorgija": 9}, set()),
+                Lemma("ja", "derivation", "S", {"ja": 9}, set()),
             ),
             [],
+        )
+
+    def test_a_compound_in_ja_is_counted_as_a_compound(self):
+        """The rule for the plain nouns must not lower the threshold of the compounds."""
+        lemma = Lemma("tantsija", "compound", "S", {"tantsija": 2}, set())
+        self.assertEqual(self._names(lemma), [])
+
+    def test_other_derivations_stay_out(self):
+        self.assertEqual(
+            self._names(Lemma("patuke", "derivation", "S", {"patukesed": 9}, set())), []
         )
 
 
@@ -234,6 +253,8 @@ class TestExport(unittest.TestCase):
             Lemma("eendteder", "compound", "S", {"eendteder": 2}, {"eendteder"}),
             Lemma("patuke", "derivation", "S", {"patukesed": 9}, {"patukesed"}),
             Lemma("tantsimine", "derivation", "S", {"tantsimine": 9}, {"tantsimine"}),
+            Lemma("tantsija", "derivation", "S", {"tantsija": 1}, {"tantsija", "tantsijad"}),
+            Lemma("futurist", "derivation", "S", {"futurist": 1}, {"futurist"}),
         ]
         meta = {"source": "etwiki-test\t3 articles"}
         with tempfile.TemporaryDirectory() as tmp:
@@ -242,16 +263,24 @@ class TestExport(unittest.TestCase):
                 mock.patch("tools.attested_compounds.read_lemmas", return_value=(lemmas, meta)),
                 mock.patch("tools.attested_compounds._read_lines", return_value={"tantsima"}),
                 mock.patch("tools.attested_compounds.read_names", return_value=set()),
+                mock.patch(
+                    "tools.attested_compounds.read_reviewed_derivations", return_value={"futurist"}
+                ),
             ):
                 export(out)
             with open(out, encoding="utf-8") as f:
-                self.assertEqual(f.read().split(), ["autokaupmees", "tantsimine"])
+                self.assertEqual(
+                    f.read().split(),
+                    ["autokaupmees", "futurist", "tantsija", "tantsijad", "tantsimine"],
+                )
             with open(os.path.join(tmp, "attested_forms.json"), encoding="utf-8") as f:
                 written = json.load(f)
         self.assertEqual(written["source"], "etwiki-test\t3 articles")
         self.assertEqual(written["threshold_articles"], 3)
-        self.assertEqual(written["lemmas"], {"compound": 1, "-mine": 1})
-        self.assertEqual(written["forms"], 2)
+        self.assertEqual(
+            written["lemmas"], {"compound": 1, "-mine": 1, "-ja": 1, "reviewed derivation": 1}
+        )
+        self.assertEqual(written["forms"], 5)
 
 
 if __name__ == "__main__":
