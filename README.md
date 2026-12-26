@@ -298,4 +298,6 @@ When adding new features:
 
 ## License
 
-This project is open source and available under the MIT License. 
+This project is open source and available under the MIT License.
+
+The sounds of the tiles and the signal in `web/snd/` come from the packs [Casino Audio](https://kenney.nl/assets/casino-audio) and [Impact Sounds](https://kenney.nl/assets/impact-sounds) by Kenney, which are in the public domain (CC0).

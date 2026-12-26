@@ -50,6 +50,8 @@
 
 /* ---- The moves ---- */
 
+.story-move[hidden] { display: none !important; }  /* its tiles are still on their way to the board */
+
 .table[data-talk="story"] .story-move { display: flex; align-items: center; gap: 2px 8px; }
 .story-move b { flex: 0 1 auto; min-width: 2.2em; margin: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .table[data-talk="story"] .story-move b { font-size: 0.84em; }
