@@ -51,7 +51,7 @@
   --quiet-border: #64809A;
   --ask: #F0BE3C;                          /* Vaidlusta, Palu heakskiitu */
   --refused: #FFB4AE;
-  --turn-bg: rgba(255, 215, 0, 0.15);
+  --turn-bg: rgba(255, 215, 0, 0.1);
 
   /* Sizing. --cell-size is set where a board stands: table.css, first.css. */
   --cell-size: 24px;

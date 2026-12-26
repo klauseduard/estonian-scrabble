@@ -17,7 +17,7 @@
 
 .board--disabled {
   pointer-events: none;
-  opacity: 0.85;
+  filter: brightness(0.87) saturate(0.9);  /* not opacity: what lies under the board would show through */
 }
 
 /* ---- Cells ---- */
