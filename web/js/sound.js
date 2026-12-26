@@ -18,51 +18,46 @@ const SIGNAL = "signal";
 
 /** @type {AudioContext|null} */
 let context = null;
-/** @type {Map<string, AudioBuffer>} */
-const samples = new Map();
 let soundOn = true;
 
 export function setSound(on) {
   soundOn = on;
 }
 
-/** @type {Map<string, Promise<ArrayBuffer>>} */
-const files = new Map();
-
 async function _fetch(name) {
-  const response = await fetch(`snd/${name}.wav?v=20261226v`);
+  const response = await fetch(`snd/${name}.wav?v=20261226v`, { priority: "low" });
   if (!response.ok) throw new Error(`${response.status} ${name}`);
   return response.arrayBuffer();
 }
 
-/* The files come after the page itself, but before the first touch: a game
-   starts at once, and its first sound would come too late otherwise */
-window.addEventListener("load", () => {
-  for (const name of [...CLICKS, ...WOODS, ...KEYS, ...BAGS, SIGNAL]) {
-    const file = _fetch(name);
-    file.catch((error) => console.warn("No sound:", error));
-    files.set(name, file);
-  }
-});
+/* The files come at once and not with the first sound, which would be too late
+   then; those that a game needs first come first.
+   @type {Map<string, Promise<ArrayBuffer|null>>} */
+const files = new Map([...BAGS, ...CLICKS, ...WOODS, SIGNAL, ...KEYS].map((name) => [
+  name,
+  _fetch(name).catch((error) => {
+    console.warn("No sound:", error);
+    return null;
+  }),
+]));
 
-async function _decode(name, file) {
-  samples.set(name, await context.decodeAudioData(await file));
-}
-
-/** @type {Promise<unknown>} Settled when the context runs and the files are decoded. */
-let ready = Promise.resolve();
+/** @type {Map<string, Promise<AudioBuffer|null>>} */
+const samples = new Map();
+/** @type {Promise<void>} Settled when the browser has let the context run. */
+let running = Promise.resolve();
 
 /* A browser lets a page make sounds only after the player has done something
    there, and a phone silences it again when another program takes the sound */
 function _wake() {
   if (!context) {
     context = new (window.AudioContext || window.webkitAudioContext)();
-    const decoded = [...files].map(([name, file]) =>
-      _decode(name, file).catch((error) => console.warn("No sound:", error)));
-    ready = Promise.all([context.resume(), ...decoded]);
-  } else if (context.state !== "running") {
-    ready = context.resume();
+    for (const [name, file] of files) {
+      samples.set(name, file.then((bytes) => bytes && context.decodeAudioData(bytes)).catch(() => null));
+    }
+  } else if (context.state === "running") {
+    return;
   }
+  running = context.resume();
 }
 for (const event of ["pointerup", "click", "keydown"]) window.addEventListener(event, _wake);
 
@@ -70,19 +65,21 @@ for (const event of ["pointerup", "click", "keydown"]) window.addEventListener(e
 const TOO_LATE = 0.8;
 
 /**
- * Do *start* as soon as sounds are possible, and tell it how late it is.
- * @param {(late: number) => void} start
+ * Do *start* as soon as the context runs and *sample* is there, and tell how late it is.
+ * @param {(late: number, buffer: AudioBuffer|null) => void} start
+ * @param {Promise<AudioBuffer|null>} [sample] - a sound waits for no other file than its own
  */
-async function _whenReady(start) {
+async function _whenReady(start, sample = Promise.resolve(null)) {
   if (!soundOn || context === null) return;
   const asked = performance.now();
+  let buffer;
   try {
-    await ready;
+    [buffer] = await Promise.all([sample, running]);
   } catch {
     return;  /* the browser does not allow sounds yet */
   }
   const late = (performance.now() - asked) / 1000;
-  if (context.state === "running" && late < TOO_LATE) start(late);
+  if (context.state === "running" && late < TOO_LATE) start(late, buffer);
 }
 
 /**
@@ -94,16 +91,16 @@ async function _whenReady(start) {
  * @param {AudioNode} [options.output]
  */
 function _play(name, { delay = 0, volume = 1, rate = 1, output = context?.destination } = {}) {
-  _whenReady((late) => {
-    if (!samples.has(name)) return;
+  _whenReady((late, buffer) => {
+    if (!buffer) return;  /* the file did not come */
     const source = context.createBufferSource();
     const gain = context.createGain();
-    source.buffer = samples.get(name);
+    source.buffer = buffer;
     source.playbackRate.value = rate;
     gain.gain.value = volume;
     source.connect(gain).connect(output);
     source.start(context.currentTime + Math.max(0, delay - late));
-  });
+  }, samples.get(name));
 }
 
 function _between(low, high) {
