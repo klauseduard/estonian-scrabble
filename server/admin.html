@@ -1,0 +1,142 @@
+<!DOCTYPE html>
+<html lang="et">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="robots" content="noindex">
+<title>Eesti Scrabble: serveri seis</title>
+<link href="https://fonts.googleapis.com/css2?family=Noto+Sans:wght@400;600;700&display=swap" rel="stylesheet">
+<style>
+  * { box-sizing: border-box; margin: 0; }
+  body { min-height: 100vh; padding: 28px 20px 48px; background: radial-gradient(ellipse 90% 480px at 25% 0, rgba(224, 138, 28, 0.17), transparent 70%), #0f0c0a; color: #f0e8da; font: 15px/1.45 "Noto Sans", system-ui, sans-serif; }
+  main { max-width: 980px; margin: 0 auto; }
+  h1 { display: flex; flex-wrap: wrap; gap: 6px 14px; font-size: 19px; line-height: 1; }
+  h1 span { display: flex; gap: 3px; }
+  h1 b { display: grid; place-items: center; width: 32px; height: 34px; border-radius: 5px; background: linear-gradient(160deg, #fbefd2, #efd9ac); color: #1a1a1a; box-shadow: inset 0 -2px 0 #cdaf79, 1px 2px 0 #8c6e42, 2px 5px 7px rgba(0, 0, 0, 0.5); }
+  .sums { display: flex; flex-wrap: wrap; gap: 6px 26px; margin: 22px 0 16px; color: #cdbfa9; }
+  .sums strong { margin-right: 6px; color: #f0ce8b; font-size: 24px; }
+  ul { display: grid; gap: 10px; padding: 0; list-style: none; }
+  li { display: grid; grid-template-columns: minmax(0, 1fr) repeat(3, 132px); gap: 6px 18px; align-items: center; padding: 14px 18px; border: 1px solid rgba(255, 220, 170, 0.18); border-left: 4px solid var(--state); border-radius: 8px; background: rgba(50, 38, 29, 0.72); }
+  .playing { --state: #e8a030; }
+  .waiting { --state: #7fa6b8; }
+  .over { --state: #7d9a5f; }
+  .left { --state: #5d5145; background: rgba(34, 27, 22, 0.6); }
+  .names { display: flex; flex-wrap: wrap; gap: 2px 14px; font-size: 17px; font-weight: 600; }
+  .names .computer { font-weight: 400; color: #cdbfa9; }
+  .names .away { font-weight: 400; color: #a59580; }
+  .names small { margin-left: 5px; font-size: 12.5px; }
+  .state { margin-top: 2px; color: #cdbfa9; font-size: 14px; }
+  .playing .state { color: #f0ce8b; }
+  dl dt { color: #a99a86; font-size: 12.5px; }
+  dl dd { margin: 0; font-variant-numeric: tabular-nums; }
+  .none, #updated { color: #a99a86; }
+  #updated { margin-top: 18px; font-size: 13px; }
+  @media (max-width: 700px) { li { grid-template-columns: repeat(3, minmax(0, 1fr)); } li > div:first-child { grid-column: 1 / -1; } }
+</style>
+</head>
+<body>
+<main>
+  <h1 aria-label="Eesti Scrabble"></h1>
+  <p class="sums" id="sums"></p>
+  <ul id="games"></ul>
+  <p id="updated" role="status"></p>
+</main>
+<script>
+const TEXT = {
+  playing: "Mängitakse",
+  waiting: "Ootab mängijaid",
+  over: "Mäng on läbi",
+  left: (time) => `Kõik lahkusid ${time} tagasi`,
+  sums: { playing: "mängitakse", waiting: "ootab mängijaid", over: "läbi", left: "maha jäetud" },
+  away: "eemal",
+  since: "Algas",
+  opened: "Loodi",
+  lastMove: "Viimane käik",
+  moves: "Käike",
+  ago: (time) => `${time} tagasi`,
+  noMove: "ei ole veel",
+  nobody: "Praegu ei ole ühtegi mängu.",
+  updated: (time) => `Uuendatud kell ${time}`,
+  failed: (time) => `Server ei vasta. Andmed on kella ${time} seisuga.`,
+};
+const ORDER = ["playing", "waiting", "over", "left"];
+
+function element(tag, className, text) {
+  const node = document.createElement(tag);
+  if (className) node.className = className;
+  if (text !== undefined) node.textContent = text;
+  return node;
+}
+
+/** 45 s, 12 min, 1 h 05 min */
+function span(seconds) {
+  if (seconds < 60) return `${seconds} s`;
+  const minutes = Math.floor(seconds / 60);
+  if (minutes < 60) return `${minutes} min`;
+  return `${Math.floor(minutes / 60)} h ${String(minutes % 60).padStart(2, "0")} min`;
+}
+
+function fact(name, value) {
+  const list = element("dl");
+  list.append(element("dt", "", name), element("dd", "", value));
+  return list;
+}
+
+function gameItem(game) {
+  const item = element("li", game.state);
+  const names = element("div", "names");
+  names.append(...game.players.map((player) => {
+    const name = element("span", player.computer ? "computer" : player.here ? "" : "away", player.name);
+    /* When everybody has left, the line below says so */
+    if (!player.here && game.state !== "left") name.append(element("small", "", TEXT.away));
+    return name;
+  }));
+  const who = element("div");
+  who.append(names, element("div", "state", game.state === "left" ? TEXT.left(span(game.left)) : TEXT[game.state]));
+  item.append(
+    who,
+    fact(game.started ? TEXT.since : TEXT.opened, TEXT.ago(span(game.age))),
+    fact(TEXT.lastMove, game.last_move === null ? TEXT.noMove : TEXT.ago(span(game.last_move))),
+    fact(TEXT.moves, String(game.moves))
+  );
+  return item;
+}
+
+function show(games) {
+  /* The games that go on come first, and among them the one with the newest move */
+  games.sort((a, b) => ORDER.indexOf(a.state) - ORDER.indexOf(b.state) ||
+    (a.left ?? a.last_move ?? a.age) - (b.left ?? b.last_move ?? b.age));
+  document.getElementById("sums").replaceChildren(...ORDER.map((state) => {
+    const sum = element("span");
+    sum.append(element("strong", "", String(games.filter((game) => game.state === state).length)), TEXT.sums[state]);
+    return sum;
+  }));
+  document.getElementById("games").replaceChildren(
+    ...(games.length > 0 ? games.map(gameItem) : [element("p", "none", TEXT.nobody)])
+  );
+}
+
+let lastSeen = "–";
+async function refresh() {
+  const updated = document.getElementById("updated");
+  try {
+    const response = await fetch("admin/games");
+    if (!response.ok) throw new Error(String(response.status));
+    show((await response.json()).games);
+    lastSeen = new Date().toLocaleTimeString("et-EE");
+    updated.textContent = TEXT.updated(lastSeen);
+  } catch {
+    updated.textContent = TEXT.failed(lastSeen);
+  }
+}
+
+document.querySelector("h1").append(...["EESTI", "SCRABBLE"].map((word) => {
+  const tiles = element("span");
+  tiles.append(...[...word].map((letter) => element("b", "", letter)));
+  return tiles;
+}));
+refresh();
+setInterval(refresh, 10000);
+</script>
+</body>
+</html>

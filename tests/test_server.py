@@ -1497,6 +1497,113 @@ class TestStats(_RoomScenario):
         self.assertEqual(self._run(server_stats())["players_connected"], 1)
 
 
+class TestAdmin(_RoomScenario):
+    """The page for the person who runs the server."""
+
+    def _describe(self, room, now):
+        from server.admin import describe_room
+
+        return describe_room(room, now)
+
+    def test_game_tells_its_players_its_age_and_its_last_move(self):
+        room, _ws = self._start("Alice", "Bob", "AI")
+        room.started_at = 1000.0
+        with patch("server.room.time.time", return_value=1300.0):
+            room.record_move({"action": "pass", "player_name": "Alice"})
+        told = self._describe(room, 1360.0)
+        self.assertEqual(told["state"], "playing")
+        self.assertEqual((told["age"], told["moves"], told["last_move"]), (360, 1, 60))
+        self.assertEqual(
+            told["players"],
+            [
+                {"name": "Alice", "here": True, "computer": False},
+                {"name": "Bob", "here": True, "computer": False},
+                {"name": "AI", "here": True, "computer": True},
+            ],
+        )
+
+    def test_player_who_is_away_is_marked(self):
+        room, ws = self._start("Alice", "Bob")
+        self._leave(room, ws["Bob"])
+        told = self._describe(room, room.created_at)
+        self.assertEqual([p["here"] for p in told["players"]], [True, False])
+        self.assertEqual(told["state"], "playing")
+        self.assertIsNone(told["left"])
+
+    def test_game_that_everybody_left_is_not_called_playing(self):
+        room, ws = self._start("Alice", "AI")
+        with patch("server.room.time.time", return_value=2000.0):
+            self._leave(room, ws["Alice"])
+        told = self._describe(room, 2090.0)
+        self.assertEqual((told["state"], told["left"]), ("left", 90))
+        self._join(room, "Alice")
+        self.assertEqual(self._describe(room, 2100.0)["state"], "playing")
+
+    def test_finished_game_is_not_called_playing(self):
+        room, _ws = self._start("Alice", "Bob")
+        room.game.game_over = True
+        self.assertEqual(self._describe(room, room.created_at)["state"], "over")
+
+    def test_waiting_room_counts_from_its_creation(self):
+        room, _ws = self._start("Alice")
+        told = self._describe(room, room.created_at + 30)
+        self.assertEqual((told["state"], told["age"]), ("waiting", 30))
+        self.assertIsNone(told["last_move"])
+
+    def test_start_of_a_game_starts_its_time(self):
+        from server.app import _handle_start_game
+
+        room, ws = self._start("Alice", "Bob")
+        room.started, room.game = False, None
+        with patch("server.app._shared_wordlist", return_value=MockWordList()):
+            with patch("server.app.time.time", return_value=5000.0):
+                self._run(_handle_start_game(ws["Alice"], room))
+        self.assertEqual(room.started_at, 5000.0)
+
+    def test_next_game_in_the_room_begins_without_a_last_move(self):
+        room, _ws = self._start("Alice", "Bob")
+        room.record_move({"action": "pass", "player_name": "Alice"})
+        room.open_rematch()
+        self.assertIsNone(room.last_move_at)
+        self.assertEqual(self._describe(room, room.created_at)["state"], "waiting")
+
+    def test_no_address_and_no_key_leave_the_server(self):
+        room, ws = self._start("Alice", "Bob")
+        ws["Alice"].client = ("10.1.2.3", 5555)
+        told = str(self._describe(room, room.created_at))
+        self.assertNotIn("10.1.2.3", told)
+        self.assertNotIn(room.players[0]["token"], told)
+        self.assertNotIn(room.code, told)
+
+    def test_page_opens_only_with_the_password(self):
+        from fastapi import HTTPException
+        from fastapi.security import HTTPBasicCredentials
+
+        from server.admin import PASSWORD_ENV, check_password
+
+        def status(given, password="küünal"):
+            credentials = given and HTTPBasicCredentials(username="", password=given)
+            with patch.dict("os.environ", {PASSWORD_ENV: password}):
+                try:
+                    check_password(credentials)
+                except HTTPException as e:
+                    return e.status_code
+            return 200
+
+        self.assertEqual(status("küünal"), 200)
+        self.assertEqual(status("vale"), 401)
+        self.assertEqual(status(None), 401)
+        self.assertEqual(status(None, password=""), 404, "without a password there is no page")
+
+    def test_every_admin_route_asks_for_the_password(self):
+        from server.admin import check_password, create_router
+
+        router = create_router(RoomManager())
+        self.assertEqual({r.path for r in router.routes}, {"/admin", "/admin/games"})
+        for route in router.routes:
+            self.assertIn(check_password, [d.dependency for d in route.dependencies])
+
+
 class TestEndOfGame(_RoomScenario):
     def test_players_see_the_last_move_before_the_result(self):
         room, ws = self._start("Alice", "Bob")
