@@ -1,8 +1,9 @@
 /**
  * The sounds of the table.
  *
- * The tiles and the signal are recordings from the packs "Casino Audio" and
- * "Impact Sounds" by Kenney (kenney.nl, CC0). A tile sounds as in reality: the
+ * All are recordings in the public domain (CC0): the tiles and the signal from
+ * the packs "Casino Audio" and "Impact Sounds" by Kenney (kenney.nl), the keys
+ * from "Keyboard Soundpack 1" by unicaegames (opengameart.org). A tile sounds as in reality: the
  * click of the tile and the wood under it, each in several versions, so that
  * two tiles in a row never sound the same. To change the signal, replace
  * snd/signal.wav.
@@ -10,6 +11,7 @@
 
 const CLICKS = ["click1", "click2", "click3"];
 const WOODS = ["wood1", "wood2", "wood3", "wood4", "wood5"];
+const KEYS = ["key1", "key2", "key3", "key4", "key5", "key6"];
 const SIGNAL = "signal";
 
 /** @type {AudioContext|null} */
@@ -23,7 +25,7 @@ export function setSound(on) {
 }
 
 async function _load(name) {
-  const response = await fetch(`snd/${name}.wav?v=20261226r`);
+  const response = await fetch(`snd/${name}.wav?v=20261226s`);
   if (!response.ok) throw new Error(`${response.status} ${name}`);
   samples.set(name, await context.decodeAudioData(await response.arrayBuffer()));
 }
@@ -33,7 +35,7 @@ async function _load(name) {
 function _wake() {
   if (!context) {
     context = new (window.AudioContext || window.webkitAudioContext)();
-    for (const name of [...CLICKS, ...WOODS, SIGNAL]) {
+    for (const name of [...CLICKS, ...WOODS, ...KEYS, SIGNAL]) {
       _load(name).catch((error) => console.warn("No sound:", error));
     }
   }
@@ -86,6 +88,16 @@ export function playTile(delay = 0, force = 1) {
 /** Somebody knocks on the table: another player has moved, or it is the player's turn. */
 export function playSignal() {
   _play(SIGNAL, { volume: 0.64 });
+}
+
+/**
+ * Somebody types a message.
+ * @param {number} time - in milliseconds
+ */
+export function playTyping(time) {
+  for (let at = 0; at < time - 40; at += _between(62, 98)) {
+    _play(_another(KEYS), { delay: at / 1000, volume: _between(0.4, 0.62), rate: _between(0.93, 1.07) });
+  }
 }
 
 /** Two notes for an event outside the moves, such as a player who joins. */

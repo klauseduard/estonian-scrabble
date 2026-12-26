@@ -3,10 +3,10 @@
  * Handles view routing (lobby <-> game) and orchestrates all modules.
  */
 
-import ScrabbleWebSocket from "./websocket.js?v=20261226r";
-import { initBoard, updateBoard, dropTile, showBlankPicker } from "./board.js?v=20261226r";
-import { finishLaying, firstMoveOnTheWay, initLaying, layMove, squaresOnTheWay } from "./laying.js?v=20261226r";
-import { playChime, playSignal, playTile, setSound } from "./sound.js?v=20261226r";
+import ScrabbleWebSocket from "./websocket.js?v=20261226s";
+import { initBoard, updateBoard, dropTile, showBlankPicker } from "./board.js?v=20261226s";
+import { finishLaying, firstMoveOnTheWay, initLaying, layMove, squaresOnTheWay } from "./laying.js?v=20261226s";
+import { playChime, playSignal, playTile, playTyping, setSound } from "./sound.js?v=20261226s";
 import {
   initRack,
   updateRack,
@@ -19,8 +19,8 @@ import {
   resetRackOrder,
   shuffleRack,
   localToServerIdx,
-} from "./rack.js?v=20261226r";
-import { addMessage, addStoryMove, atEnd, linkWords } from "./talk.js?v=20261226r";
+} from "./rack.js?v=20261226s";
+import { addMessage, addStoryMove, atEnd, linkWords, typeMessage } from "./talk.js?v=20261226s";
 
 /* ------------------------------------------------------------------ */
 /*  State                                                              */
@@ -660,6 +660,9 @@ function _getMyName() {
   return null;
 }
 
+/** How long the keys sound for a message that is not in sight, in milliseconds. */
+const UNSEEN_TYPING = 400;
+
 function _onChat(msg) {
   if (msg.about_move) return;  /* the moves come with the state of the game */
 
@@ -675,6 +678,8 @@ function _onChat(msg) {
     _renderUnread();
   }
   if (follow) chatMessages.scrollTop = chatMessages.scrollHeight;
+  /* Where nobody sees the letters come, a few keys tell that there is a message */
+  if (!msg.system && !isMine) playTyping(seen ? typeMessage(item) : UNSEEN_TYPING);
 }
 
 /* ------------------------------------------------------------------ */

@@ -402,7 +402,7 @@ web/
     board.js          -- board rendering and interaction
     rack.js           -- rack rendering and drag/drop
     laying.js         -- the moves of the others, laid tile by tile
-    sound.js          -- the sounds of the tiles and the signal
+    sound.js          -- the sounds of the tiles, the signal and the keys
     websocket.js      -- server communication
     constants.js      -- premium squares, letter data (from Python constants)
   snd/                -- the recordings that sound.js plays

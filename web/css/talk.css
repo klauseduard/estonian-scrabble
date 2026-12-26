@@ -48,6 +48,8 @@
 /* Read aloud all the same: who speaks must be clear without the layout */
 .msg--more .msg__name { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); }
 
+.msg__rest { opacity: 0; }  /* the letters that are still to be typed */
+
 /* ---- The moves ---- */
 
 .story-move[hidden] { display: none !important; }  /* its tiles are still on their way to the board */

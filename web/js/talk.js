@@ -6,7 +6,7 @@
  * attribute of the table, so changing it does not touch the items.
  */
 
-import { getLetterPoints } from "./constants.js?v=20261226r";
+import { getLetterPoints } from "./constants.js?v=20261226s";
 
 /** @type {Map<string, number>} The colour of each player, 1 to 4, by the order of appearance. */
 const colours = new Map();
@@ -79,6 +79,40 @@ export function addMessage(list, name, text) {
   item.append(_nameTile(name), _element("b", "msg__name", name), _element("span", "msg__text", text));
   list.append(item);
   return item;
+}
+
+/* In milliseconds. The whole message is there after this time at the latest,
+   because a reader is faster than a typist. */
+const LONGEST_TYPING = 1100;
+
+/**
+ * Let the text of a message appear letter by letter. The whole text keeps its
+ * place from the start, so that no line jumps.
+ * @param {HTMLElement} item - as addMessage returned it
+ * @returns {number} how long it takes, in milliseconds
+ */
+export function typeMessage(item) {
+  const box = item.querySelector(".msg__text");
+  const letters = [...box.textContent];
+  const time = Math.min(LONGEST_TYPING, 90 + 38 * letters.length);
+  if (matchMedia("(prefers-reduced-motion: reduce)").matches) return time;
+
+  const written = document.createTextNode("");
+  const rest = _element("span", "msg__rest");
+  box.replaceChildren(written, rest);
+  const start = performance.now();
+  const step = (now) => {
+    const count = Math.ceil(letters.length * Math.max(0, now - start) / time);
+    if (count >= letters.length) {
+      box.textContent = letters.join("");
+      return;
+    }
+    written.data = letters.slice(0, count).join("");
+    rest.textContent = letters.slice(count).join("");
+    requestAnimationFrame(step);
+  };
+  step(start);
+  return time;
 }
 
 /**
