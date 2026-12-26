@@ -392,6 +392,7 @@ web/
     surface.css       -- what the board lies on: material, table edge, candlelight
     talk.css          -- the three looks of the message window
     candle.css        -- the board, panels and buttons by candlelight, a player's choice
+    view3d.css        -- the table and the board seen from a chair, in large windows; can be switched off
     first.css         -- the first page and the waiting room: a board by candlelight behind the form
     responsive.css    -- phones: the windows over the game
   js/

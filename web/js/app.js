@@ -3,8 +3,8 @@
  * Handles view routing (lobby <-> game) and orchestrates all modules.
  */
 
-import ScrabbleWebSocket from "./websocket.js?v=20261226j";
-import { initBoard, updateBoard, showBlankPicker } from "./board.js?v=20261226j";
+import ScrabbleWebSocket from "./websocket.js?v=20261226k";
+import { initBoard, updateBoard, showBlankPicker } from "./board.js?v=20261226k";
 import {
   initRack,
   updateRack,
@@ -17,8 +17,8 @@ import {
   resetRackOrder,
   shuffleRack,
   localToServerIdx,
-} from "./rack.js?v=20261226j";
-import { addMessage, addStoryMove, atEnd, colourClass, nameTile } from "./talk.js?v=20261226j";
+} from "./rack.js?v=20261226k";
+import { addMessage, addStoryMove, atEnd, colourClass, nameTile } from "./talk.js?v=20261226k";
 
 /* ------------------------------------------------------------------ */
 /*  State                                                              */
@@ -1711,6 +1711,7 @@ _keepChoice(surfaceRow, "surface", "scrabble-surface", (button) => {
   document.getElementById("surface-name").textContent = button.title;
 });
 _keepChoice(document.getElementById("board-look-row"), "board", "scrabble-board");
+_keepChoice(document.getElementById("view-row"), "view", "scrabble-view");
 /* The story has the moves in it, so the tab that shows them must not stay chosen */
 _keepChoice(document.getElementById("talk-look-row"), "talk", "scrabble-talk", () => _showMoves(false));
 

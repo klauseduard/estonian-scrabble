@@ -1,0 +1,158 @@
+/* ================================================================
+   The 3D view: the player looks at the table from a chair
+   The table top and the board turn together, as one plane under one camera,
+   so they share their perspective. The scores, the rack and the buttons stay
+   upright in front. Only in windows with room for it: on a phone the squares
+   at the back would be too small. A player can switch it off in the help
+   window; app.js puts data-view="3d" or "flat" on the game view.
+
+   All lengths are counted in squares, so the picture keeps its proportions at
+   every size. With a tilt of 22 degrees and the eye 36 squares away, the table
+   top, 17.4 squares deep, is 13.7 squares high on the screen; with its front
+   edge the scene takes 14.2. A square at the back is 0.85 as wide and 0.68 as
+   high as it would be from above, therefore the board is a little larger here.
+   ================================================================ */
+
+.cloth, .view3d-choice { display: none; }
+
+@media (min-aspect-ratio: 5/4) and (min-width: 1000px) and (min-height: 560px) {
+  .view3d-choice { display: block; }
+
+  #game-view[data-view="3d"] {
+    --margin: var(--cell-size);                    /* of the table, before and behind the board */
+    --scene: calc(var(--cell-size) * 14.2);
+    --cell-size: min(
+      calc((var(--screen) - 18px) / 14.2),
+      calc((100vw - var(--col) - var(--chat, 0px) - 2 * var(--pad, 24px) - var(--seam, 24px) - var(--beyond, 0px) - 30px) / 15),
+      72px
+    );
+    /* In a narrow window the table is low, but the messages still need height */
+    --column: max(var(--scene), min(calc(var(--screen) - 18px), 660px));
+    /* In a very large window the table stays near the top of the page */
+    --above: clamp(9px, calc((var(--screen) - var(--column)) / 2), calc(var(--screen) * 0.05));
+    height: var(--screen);
+    margin: 0;
+    padding-top: var(--above);
+    padding-bottom: calc(var(--screen) - var(--column) - var(--above));
+  }
+
+  #game-view[data-view="3d"] :is(.surface__top, .surface__edge) { display: none; }
+
+  #game-view[data-view="3d"] .table__board {
+    position: relative;
+    align-self: start;
+    align-items: flex-end;
+    height: var(--scene);
+    padding-bottom: var(--margin);
+    transform-origin: 50% 100%;
+    transform: translateY(calc(var(--cell-size) * -0.5)) perspective(calc(var(--cell-size) * 36)) rotateX(22deg);
+  }
+  /* Only the squares with a tile take part in the depth; the others are painted
+     on the board. What holds the squares lies in the same plane as they do, so
+     it must not take a click that is meant for a square. */
+  #game-view[data-view="3d"] :is(.table__board, #board-container, .board, .cloth, .cell[data-look]:not([data-look=""])) { transform-style: preserve-3d; }
+  #game-view[data-view="3d"] .table__board { pointer-events: none; }
+  #game-view[data-view="3d"] .board:not(.board--disabled) .cell { pointer-events: auto; }
+
+  /* ---- The table top ends behind the board and has a front edge ---- */
+
+  #game-view[data-view="3d"]:not([data-surface="plain"]) .cloth {
+    display: block;
+    position: absolute;
+    left: calc(-1 * var(--pad, 24px));
+    right: calc(-1 * (var(--seam, 24px) + var(--col) + var(--pad, 24px)));
+    bottom: 0;
+    height: calc(15 * var(--cell-size) + 16px + 2 * var(--margin));
+    transform: translateZ(-2px);     /* clearly under the board, or the two would fight for the pointer */
+    pointer-events: none;
+    box-shadow: 0 0 60px 10px rgba(0, 0, 0, 0.7);
+  }
+  /* What stands upright in front of the table */
+  #game-view[data-view="3d"] :is(.scores, .line, .table__rack, .controls, .talk, .talk__part) { position: relative; z-index: 1; }
+  .cloth::before {
+    content: "";
+    position: absolute;
+    inset: 0;
+    background:
+      linear-gradient(90deg, rgba(0, 0, 0, 0.45), rgba(255, 255, 255, 0.1) 1.2%, transparent 2.4%, transparent 97.6%, rgba(255, 255, 255, 0.07) 98.8%, rgba(0, 0, 0, 0.5)),
+      linear-gradient(rgba(255, 255, 255, 0.12), transparent 1.5%),
+      radial-gradient(ellipse 62% 80% at 20% 12%, rgba(255, 176, 84, 0.32), rgba(255, 150, 60, 0.12) 50%, transparent 78%),
+      radial-gradient(ellipse 90% 110% at 30% 30%, transparent 40%, rgba(8, 7, 10, 0.62));
+  }
+  .cloth i {
+    position: absolute;
+    inset: 100% 0 auto;
+    height: calc(var(--cell-size) * 0.5);
+    transform-origin: 50% 0;
+    transform: rotateX(-90deg);
+    box-shadow: inset 0 0 0 100vmax rgba(8, 7, 10, 0.5), inset 0 2px 1px rgba(255, 255, 255, 0.16);
+  }
+
+  /* ---- The board has a front side ---- */
+
+  #game-view[data-view="3d"] { --board-side: linear-gradient(#B8A88A, #7D7058); --tile-side: linear-gradient(#D8C198, #A8906A); --rim: 0px; }
+  #game-view[data-view="3d"][data-board="candle"] { --board-side: linear-gradient(#6A4427, #3A2413); --tile-side: linear-gradient(#D9BE8A, #A98851); --rim: calc(var(--cell-size) * 0.17); }
+
+  #game-view[data-view="3d"] .board {
+    position: relative;
+    flex: none;
+    border-radius: 2px;
+    box-shadow: 0 0 0 1px rgba(0, 0, 0, 0.35), 10px 24px 34px 8px rgba(0, 0, 0, 0.55);
+  }
+  #game-view[data-view="3d"][data-board="candle"] .board {
+    box-shadow: 0 0 0 var(--rim) #5E3B20, 0 0 0 calc(var(--rim) + 1px) #2A190D, 10px 24px 34px 12px rgba(0, 0, 0, 0.6);
+  }
+  #game-view[data-view="3d"] .board::before {
+    content: "";
+    position: absolute;
+    inset: calc(100% + var(--rim)) calc(-1 * var(--rim)) auto;
+    height: calc(var(--cell-size) * 0.32);
+    transform-origin: 50% 0;
+    transform: rotateX(-90deg);
+    background: var(--board-side);
+    pointer-events: none;
+  }
+  /* The light over the tiles. A filter would press the board flat, so the
+     waiting board is darkened here too. */
+  #game-view[data-view="3d"] .board::after {
+    content: "";
+    position: absolute;
+    inset: 0 0 calc(var(--cell-size) * -0.08);
+    z-index: 3;
+    pointer-events: none;
+    transform: translateZ(calc(var(--cell-size) * 0.18));
+  }
+  #game-view[data-view="3d"] .board--disabled { filter: none; }
+  #game-view[data-view="3d"] .board--disabled::after { background-color: rgba(16, 11, 8, 0.14); }
+  #game-view[data-view="3d"] .cell:hover { filter: none; box-shadow: inset 0 0 0 99px rgba(255, 255, 255, 0.12); }
+
+  /* ---- The tiles stand on the board ---- */
+
+  #game-view[data-view="3d"] .board-tile {
+    --thick: calc(var(--cell-size) * 0.16);
+    transform: translateZ(var(--thick));
+    transform-style: preserve-3d;
+    animation: none;
+    box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.7);
+  }
+  #game-view[data-view="3d"] .board-tile::before {
+    content: "";
+    position: absolute;
+    inset: 100% 0 auto;
+    height: var(--thick);
+    transform-origin: 50% 0;
+    transform: rotateX(-90deg);
+    background: var(--tile-side);
+    pointer-events: none;
+  }
+  #game-view[data-view="3d"] .board-tile::after {
+    content: "";
+    position: absolute;
+    inset: 4% -12% -20% 4%;
+    border-radius: 12%;
+    transform: translateZ(calc(var(--thick) * -0.94));
+    background: rgba(40, 18, 6, 0.4);
+    filter: blur(3px);
+    pointer-events: none;
+  }
+}
