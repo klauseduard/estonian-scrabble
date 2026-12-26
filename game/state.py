@@ -69,7 +69,7 @@ class GameState:
         self.wordlist = wordlist if wordlist is not None else make_wordlist()
         self.word_validator = WordValidator(self.wordlist)
         self.form_index = form_index
-        # The claimed fields of a form game; the card is common to all players
+        # The claimed fields of both cards of a form game; the cards are common to all players
         self.form_card: Dict[str, Claim] = {}
         # The foreign letters that still lie beside the board
         self.supply: List[str] = [] if form_index is None else list(FOREIGN_LETTERS)

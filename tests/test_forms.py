@@ -11,6 +11,7 @@ from game.forms import (
     FIELDS,
     NOMINAL_CODES,
     VERB_CODES,
+    VERB_FIELDS,
     WORD_CLASSES,
     FormIndex,
     FormIndexUnavailableError,
@@ -63,43 +64,41 @@ class TestFormIndex(unittest.TestCase):
         self.assertEqual(INDEX.fields_of("maja"), ("n", "g", "p"))
         self.assertEqual(INDEX.fields_of("VÄIL"), ("n", "ad"))
         self.assertEqual(INDEX.fields_of("majja"), ("ill",))
-        self.assertEqual(INDEX.fields_of("loeb"), ())
+        self.assertEqual(INDEX.fields_of("loeb"), ("3sg",))
 
-    def test_four_forms_of_the_verb_have_fields_and_some_words_have_two(self):
+    def test_the_forms_of_a_verb_have_their_fields_and_some_have_two(self):
         index = FormIndex.build(
-            {form: {Reading("lugema", code)} for form, code in self.OF_LUGEMA.items()}
+            {form: {Reading("lugema", code)} for form, (code, _) in self.OF_LUGEMA.items()}
         )
-        fields = {form: index.fields_of(form) for form in self.OF_LUGEMA}
-        self.assertEqual(
-            {form: its for form, its in fields.items() if its},
-            {
-                "lugeda": ("da",),
-                "lugesin": ("past",),
-                "luges": ("past",),
-                "loetakse": ("impersonal",),
-                "loeti": ("past", "impersonal"),
-                "loetaks": ("impersonal", "conditional"),
-                "loeks": ("conditional",),
-                "lugenuks": ("conditional",),
-            },
-        )
+        for form, (_, fields) in self.OF_LUGEMA.items():
+            self.assertEqual(index.fields_of(form), fields, form)
 
     # loeta is left out on purpose: of many verbs that form looks like lugeda (joosta, laulda)
     OF_LUGEMA = {
-        "lugeda": "da",
-        "lugesin": "sin",
-        "luges": "s",
-        "loetakse": "takse",
-        "loeti": "ti",
-        "loetaks": "taks",
-        "loeks": "ks",
-        "lugenuks": "nuks",
-        "loeta": "ta",
-        "loetud": "tud",
-        "loetav": "tav",
-        "lugema": "ma",
-        "loe": "o",
-        "loen": "n",
+        "loen": ("n", ("1sg",)),
+        "loed": ("d", ("2sg",)),
+        "loeb": ("b", ("3sg",)),
+        "loeme": ("me", ("1pl",)),
+        "loete": ("te", ("2pl",)),
+        "loevad": ("vad", ("3pl",)),
+        "lugesin": ("sin", ("past",)),
+        "luges": ("s", ("past",)),
+        "loetakse": ("takse", ("impersonal",)),
+        "loeti": ("ti", ("past", "impersonal")),
+        "loe": ("o", ("imperative",)),
+        "lugegu": ("gu", ("imperative",)),
+        "loetagu": ("tagu", ("impersonal", "imperative")),
+        "loeks": ("ks", ("conditional",)),
+        "lugenuks": ("nuks", ("conditional",)),
+        "loetaks": ("taks", ("impersonal", "conditional")),
+        "lugema": ("ma", ("supine",)),
+        "lugemata": ("mata", ("supine",)),
+        "lugeda": ("da", ("da",)),
+        "lugedes": ("des", ("des",)),
+        "lugev": ("v", ("participle",)),
+        "loetud": ("tud", ("participle",)),
+        "loeta": ("ta", ()),
+        "lugevat": ("vat", ()),
     }
 
     def test_a_form_of_a_noun_and_of_a_verb_has_the_fields_of_both(self):
@@ -126,8 +125,8 @@ class TestFormIndex(unittest.TestCase):
         with self.assertRaises(FormIndexUnavailableError):
             FormIndex.load("/nowhere/forms.marshal")
 
-    def test_the_card_has_fourteen_cases_and_four_forms_of_the_verb(self):
-        self.assertEqual((len(CASES), len(FIELDS)), (14, 18))
+    def test_each_of_the_two_cards_has_fourteen_fields(self):
+        self.assertEqual((len(CASES), len(VERB_FIELDS), len(FIELDS)), (14, 14, 28))
 
 
 MAJA = {"sg n": ["maja"], "sg g": ["maja"], "sg kom": ["majaga"], "adt": ["majja"]}

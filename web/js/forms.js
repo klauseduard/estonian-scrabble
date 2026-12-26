@@ -1,10 +1,10 @@
 /**
  * The names of the forms of a word, by Vabamorf's codes (game/forms.py), and how
- * several of them stand in one line. The names of the cases are those of the card
+ * several of them stand in one line. The names of the cases are those of the cards
  * (constants.js). A test sees to it that no code of the game lacks a name.
  */
 
-import { CARD_PARTS } from "./constants.js?v=20261226zc";
+import { CASE_PARTS } from "./constants.js?v=20261226zd";
 
 const FORM_NAMES = {
   adt: "lühike sisseütlev",
@@ -75,7 +75,7 @@ const FORM_NAMES = {
   G: "täiendsõna",
 };
 
-const CASE_NAMES = Object.fromEntries(CARD_PARTS.flat().map((entry) => [entry.field, entry.name]));
+const CASE_NAMES = Object.fromEntries(CASE_PARTS.flat().map((entry) => [entry.field, entry.name]));
 
 /** "A", "A või B", "A, B või C": the game does not know which one the player meant. */
 export function eitherOf(texts) {

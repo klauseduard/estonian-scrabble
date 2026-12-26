@@ -2,12 +2,12 @@
 
 Two things differ from the classic game. The four letters that almost only
 loanwords have lie beside the board, and anybody may use one of them in a move
-as if it were on the rack. And there is a card, common to all players, with a
-field for each of the fourteen cases and for four forms of the verb. After a
-move, one field that its words fit can be claimed for points. Each field can be
-claimed once in a game, by whoever comes first.
+as if it were on the rack. And there are two cards, common to all players: one
+has a field for each of the fourteen cases, the other for fourteen forms of the
+verb. After a move, one field that its words fit can be claimed for points. Each
+field can be claimed once in a game, by whoever comes first.
 
-GameState keeps the supply and the card. This module says what a claim is
+GameState keeps the supply and the cards. This module says what a claim is
 worth, for the state and for the computer that chooses a move.
 """
 
@@ -20,23 +20,27 @@ from .forms import FormIndex
 FOREIGN_LETTERS = ("f", "š", "z", "ž")
 
 # By how hard a form is on the board, not by how often people use it: -ga needs
-# one of the two G tiles. Computers that play each other claim the easy and the
-# medium ones in almost every game (tools/simulate_games.py)
+# one of the two G tiles. Computers that play each other claim the easy ones in
+# every game, and most of the hard ones of the verb in one game of three
+# (tools/simulate_games.py)
 _EASY, _MEDIUM, _HARD = 5, 10, 15
 FIELD_POINTS = {
-    **dict.fromkeys(("n", "g", "p"), _EASY),
-    **dict.fromkeys(("ill", "in", "ad", "past"), _MEDIUM),
+    **dict.fromkeys(("n", "g", "p", "imperative"), _EASY),
+    **dict.fromkeys(("ill", "in", "ad"), _MEDIUM),
+    **dict.fromkeys(("1sg", "2sg", "3sg", "past", "participle"), _MEDIUM),
     **dict.fromkeys(("el", "all", "abl", "tr", "ter", "es", "ab", "kom"), _HARD),
-    **dict.fromkeys(("da", "impersonal", "conditional"), _HARD),
+    **dict.fromkeys(("1pl", "2pl", "3pl"), _HARD),
+    **dict.fromkeys(("impersonal", "conditional", "supine", "da", "des"), _HARD),
 }
 
 # Of two fields with the same points the one that comes up less often is the
 # better one. The order is that of the simulated games.
 _RAREST_FIRST = (
-    *("impersonal", "conditional", "da"),
+    *("des", "3pl", "2pl", "conditional", "supine", "1pl", "impersonal", "da"),
     *("kom", "ter", "es", "tr", "ab", "abl", "all", "el"),
-    *("ad", "ill", "in", "past"),
-    *("n", "g", "p"),
+    *("participle", "3sg", "1sg", "past", "2sg"),
+    *("ad", "ill", "in"),
+    *("n", "g", "p", "imperative"),
 )
 
 

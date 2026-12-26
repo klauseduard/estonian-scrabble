@@ -3,22 +3,23 @@
  * Handles view routing (lobby <-> game) and orchestrates all modules.
  */
 
-import ScrabbleWebSocket from "./websocket.js?v=20261226zc";
-import { initBoard, updateBoard, dropTile, showBlankPicker } from "./board.js?v=20261226zc";
+import ScrabbleWebSocket from "./websocket.js?v=20261226zd";
+import { initBoard, updateBoard, dropTile, showBlankPicker } from "./board.js?v=20261226zd";
 import {
   fieldName,
   fieldOf,
   clearSupplySelection,
   draggedSupplyLetter,
-  drawFormTable,
+  drawFormTables,
   getSelectedSupplyLetter,
   initCard,
   isFromSupply,
+  showCards,
   updateCard,
-} from "./card.js?v=20261226zc";
-import { eitherOf } from "./forms.js?v=20261226zc";
-import { finishLaying, firstMoveOnTheWay, initLaying, layMove, squaresOnTheWay, startLaying } from "./laying.js?v=20261226zc";
-import { BAG_TIME, playArrival, playBag, playSignal, playTile, playTyping, setSound } from "./sound.js?v=20261226zc";
+} from "./card.js?v=20261226zd";
+import { eitherOf } from "./forms.js?v=20261226zd";
+import { finishLaying, firstMoveOnTheWay, initLaying, layMove, squaresOnTheWay, startLaying } from "./laying.js?v=20261226zd";
+import { BAG_TIME, playArrival, playBag, playSignal, playTile, playTyping, setSound } from "./sound.js?v=20261226zd";
 import {
   initRack,
   updateRack,
@@ -32,9 +33,9 @@ import {
   resetRackOrder,
   shuffleRack,
   localToServerIdx,
-} from "./rack.js?v=20261226zc";
-import { hideSlip, isSlipOpen, learnForms, toggleSlip } from "./slip.js?v=20261226zc";
-import { addMessage, addStoryMove, atEnd, colourClass, linkWords, typeMessage, typingTimes } from "./talk.js?v=20261226zc";
+} from "./rack.js?v=20261226zd";
+import { hideSlip, isSlipOpen, learnForms, toggleSlip } from "./slip.js?v=20261226zd";
+import { addMessage, addStoryMove, atEnd, colourClass, linkWords, typeMessage, typingTimes } from "./talk.js?v=20261226zd";
 
 /* ------------------------------------------------------------------ */
 /*  State                                                              */
@@ -1010,7 +1011,12 @@ function _renderGame() {
       onTileSelect: clearSupplySelection,
       onExchangeChange: _renderActions,
     });
-    initCard(cardArea, { onChoose: _chooseClaim, onSelect: clearSelection });
+    initCard(cardArea, {
+      onChoose: _chooseClaim,
+      onSelect: clearSelection,
+      onOpen: () => _setSheets({ formsOpen: true }),
+      onClose: _closeSheets,
+    });
     rackInitialized = true;
   }
 
@@ -1084,6 +1090,7 @@ function _takenFields() {
 function _chooseClaim(code) {
   if (!gameState.form_offers.some((offer) => offer.field === code)) return;
   claim = claim === code ? null : code;
+  if (gameView.classList.contains("table--open")) _closeSheets();  /* chosen on the open cards of a phone */
   _renderActions();
 }
 
@@ -2063,7 +2070,7 @@ function _showHelpPart(tab) {
   infoModal.querySelector(".help__body").scrollTop = 0;
 }
 
-drawFormTable(document.getElementById("help-form-table"));
+drawFormTables(document.getElementById("help-cases-table"), document.getElementById("help-verb-table"));
 
 /** The part about the form game is there only in a form game. */
 function _showFormHelp(show) {
@@ -2190,10 +2197,11 @@ function _isPhone() {
   return menuBtn.offsetParent !== null;
 }
 
-function _setSheets({ talkOpen = false, menuOpen = false }) {
+function _setSheets({ talkOpen = false, menuOpen = false, formsOpen = false }) {
+  showCards(formsOpen);
   talk.classList.toggle("talk--open", talkOpen);
   menu.classList.toggle("more--open", menuOpen);
-  gameView.classList.toggle("table--open", talkOpen || menuOpen);
+  gameView.classList.toggle("table--open", talkOpen || menuOpen || formsOpen);
   talkBtn.setAttribute("aria-expanded", String(talkOpen));
   menuBtn.setAttribute("aria-expanded", String(menuOpen));
   if (!talkOpen) _forgetNewMarks();

@@ -1,12 +1,15 @@
 /**
- * What the form game has besides the classic one: the card with the fourteen
- * cases and four forms of the verb, and the foreign letters that lie beside it for everybody.
+ * What the form game has besides the classic one: a card with the fourteen cases,
+ * a card with fourteen forms of the verb, and the foreign letters that lie beside
+ * them for everybody.
  *
- * The card is also the control. The fields that the laid tiles
- * offer light up, and one of them is chosen; "Kinnita käik" claims that one.
+ * The cards are also the control. The fields that the laid tiles offer are ringed,
+ * and one of them is chosen; "Kinnita käik" claims that one. In a wide window both
+ * cards are always in sight. On a phone they open over the board (card.css), and a
+ * bar over the rack shows only the forms that fit.
  */
 
-import { CARD_PARTS, getLetterPoints } from "./constants.js?v=20261226zc";
+import { CASE_PARTS, VERB_PARTS, getLetterPoints } from "./constants.js?v=20261226zd";
 
 /** The four letters in the order of their places. */
 const FOREIGN_LETTERS = ["f", "š", "z", "ž"];
@@ -15,22 +18,32 @@ const FOREIGN_LETTERS = ["f", "š", "z", "ž"];
 const DRAG_PREFIX = "supply:";
 
 const TEXT = {
-  card: "Ühine vormikaart",
+  cases: "Käänded",
+  verb: "Pöörded",
+  open: "Vormid",
+  close: "Sulge",
   supply: "Võõrtähed laua kõrval",
   points: (n) => `${n} punkti`,
   takenBy: ({ name, mine, word }) => `${mine ? "sina märkisid" : `${name} märkis`} sõnaga ${word}`,
   tile: (letter, points) => `Võõrtäht ${letter.toUpperCase()}, ${points} punkti`,
-  head: ["Vorm", "Küsimused", "Näide", "Punkte"],
+  headOfCases: ["Kääne", "Küsimused", "Näide", "Punkte"],
+  headOfVerb: ["Vorm", "Sõna TEGEMA", "Näide", "Punkte"],
 };
 
 /** Every form that has a field on the card, by its code. */
-const FORMS = new Map(CARD_PARTS.flat().map((entry) => [entry.field, entry]));
+const FORMS = new Map([...CASE_PARTS, ...VERB_PARTS].flat().map((entry) => [entry.field, entry]));
 
 /** @type {HTMLElement|null} */
 let supplyEl = null;
 
 /** @type {Map<string, HTMLButtonElement>} The field of each form. */
 let fields = new Map();
+
+/** @type {HTMLElement|null} Both cards; on a phone a sheet over the board. */
+let cardsEl = null;
+
+/** @type {HTMLElement|null} The bar over the rack of a phone. */
+let barEl = null;
 
 /** @type {string|null} The letter of the supply that the next tap on the board will lay. */
 let selected = null;
@@ -39,6 +52,11 @@ let selected = null;
 let onChoose = () => {};
 /** @type {() => void} */
 let onSelect = () => {};
+
+const CARDS_ICON =
+  '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linejoin="round" aria-hidden="true">' +
+  '<rect x="3.5" y="4" width="17" height="7" rx="1"/><rect x="3.5" y="13" width="17" height="7" rx="1"/>' +
+  '<path d="M9.2 4v7M14.8 4v7M9.2 13v7M14.8 13v7"/></svg>';
 
 export function fieldName(code) {
   return FORMS.get(code).name;
@@ -53,8 +71,8 @@ function _capital(text) {
   return text[0].toUpperCase() + text.slice(1);
 }
 
-/** The table of the help window, from the same numbers as the card. */
-export function drawFormTable(table) {
+/** A table of the help window, from the same numbers as the card. */
+function _drawTable(table, head, parts) {
   const row = (tag, texts) => {
     const tr = document.createElement("tr");
     tr.append(...texts.map((text) => {
@@ -64,27 +82,22 @@ export function drawFormTable(table) {
     }));
     return tr;
   };
-  table.replaceChildren(row("th", TEXT.head));
-  table.append(...CARD_PARTS.flat().map((entry) =>
+  table.replaceChildren(row("th", head), ...parts.flat().map((entry) =>
     row("td", [entry.name, entry.ask, entry.example, String(entry.points)])));
 }
 
-/**
- * Draw the empty card and the places of the supply.
- * @param {HTMLElement} container
- * @param {object} callbacks
- * @param {(caseCode: string) => void} callbacks.onChoose - a tap on a field that is offered
- * @param {() => void} callbacks.onSelect - a tile of the supply is chosen
- */
-export function initCard(container, callbacks) {
-  ({ onChoose, onSelect } = callbacks);
-  selected = null;
-  fields = new Map();
+export function drawFormTables(casesTable, verbTable) {
+  _drawTable(casesTable, TEXT.headOfCases, CASE_PARTS);
+  _drawTable(verbTable, TEXT.headOfVerb, VERB_PARTS);
+}
+
+/** A paper card with an empty field for each of its forms. */
+function _drawCard(kind, name, parts) {
   const card = document.createElement("div");
-  card.className = "card";
+  card.className = `card card--${kind}`;
   card.setAttribute("role", "group");
-  card.setAttribute("aria-label", TEXT.card);
-  for (const part of CARD_PARTS) {
+  card.setAttribute("aria-label", name);
+  for (const part of parts) {
     const row = document.createElement("div");
     row.className = "card__part";
     row.style.flexGrow = String(part.length);
@@ -92,20 +105,88 @@ export function initCard(container, callbacks) {
       const field = document.createElement("button");
       field.type = "button";
       field.className = "card__field";
-      field.style.setProperty("--letters", String(Math.max(3, entry.label.length)));
       field.addEventListener("click", () => onChoose(entry.field));
       fields.set(entry.field, field);
       row.append(field);
     }
     card.append(row);
   }
+  return card;
+}
+
+function _button(className, label, onClick) {
+  const button = document.createElement("button");
+  button.type = "button";
+  button.className = className;
+  button.append(label);
+  button.addEventListener("click", onClick);
+  return button;
+}
+
+/**
+ * Draw the empty cards, the bar of a phone and the places of the supply.
+ * @param {HTMLElement} container
+ * @param {object} callbacks
+ * @param {(code: string) => void} callbacks.onChoose - a tap on a form that is offered
+ * @param {() => void} callbacks.onSelect - a tile of the supply is chosen
+ * @param {() => void} callbacks.onOpen - the player of a phone wants to see the cards
+ * @param {() => void} callbacks.onClose
+ */
+export function initCard(container, callbacks) {
+  ({ onChoose, onSelect } = callbacks);
+  selected = null;
+  fields = new Map();
+
+  cardsEl = document.createElement("div");
+  cardsEl.className = "cards";
+  cardsEl.id = "form-cards";
+  const close = _button("cards__close", "✕", callbacks.onClose);
+  close.setAttribute("aria-label", TEXT.close);
+  const title = (name) => {
+    const heading = document.createElement("h3");
+    heading.className = "cards__title";
+    heading.textContent = name;
+    return heading;
+  };
+  cardsEl.append(
+    close,
+    title(TEXT.cases), _drawCard("cases", TEXT.cases, CASE_PARTS),
+    title(TEXT.verb), _drawCard("verb", TEXT.verb, VERB_PARTS)
+  );
+
+  barEl = document.createElement("div");
+  barEl.className = "forms-bar";
+  const label = _part("forms-bar__label", TEXT.open);
+  const open = _button("forms-bar__open", label, callbacks.onOpen);
+  open.insertAdjacentHTML("afterbegin", CARDS_ICON);
+  open.setAttribute("aria-label", TEXT.open);
+  open.setAttribute("aria-controls", cardsEl.id);
+  open.setAttribute("aria-expanded", "false");
+  barEl.append(open, _part("forms-bar__fit", ""));
 
   supplyEl = document.createElement("div");
   supplyEl.className = "supply";
   supplyEl.setAttribute("role", "group");
   supplyEl.setAttribute("aria-label", TEXT.supply);
   supplyEl.title = TEXT.supply;
-  container.replaceChildren(card, supplyEl);
+  container.replaceChildren(barEl, cardsEl, supplyEl);
+}
+
+/** Open or close the cards of a phone; in a wide window they are always there. */
+export function showCards(open) {
+  cardsEl?.classList.toggle("cards--open", open);
+  barEl?.querySelector(".forms-bar__open").setAttribute("aria-expanded", String(open));
+}
+
+/** The forms that fit, as buttons in the bar of a phone. */
+function _drawFitting(offers, chosen) {
+  barEl.classList.toggle("forms-bar--fits", offers.length > 0);
+  barEl.querySelector(".forms-bar__fit").replaceChildren(...offers.map(({ field }) => {
+    const button = _button("forms-bar__form", FORMS.get(field).label, () => onChoose(field));
+    button.setAttribute("aria-pressed", String(field === chosen));
+    button.setAttribute("aria-label", fields.get(field).title);
+    return button;
+  }));
 }
 
 /**
@@ -136,6 +217,8 @@ export function updateCard({ supply, taken, offers, chosen, canTake }) {
     field.title = `${_capital(name)} (${hint}): ${claim ? TEXT.takenBy(claim) : TEXT.points(points)}`;
     field.setAttribute("aria-label", field.title);
   }
+
+  _drawFitting(offers, chosen);
 
   if (!canTake || !supply.includes(selected)) selected = null;
   supplyEl.classList.toggle("supply--closed", !canTake);

@@ -368,17 +368,21 @@ class TestComputer(_FormScenario):
 class TestNumbersOfThePage(unittest.TestCase):
     """The page draws the card by itself, so its numbers must be those of the game."""
 
-    def test_the_card_of_the_page_has_the_fields_and_points_of_the_game(self):
+    def test_the_cards_of_the_page_have_the_fields_and_points_of_the_game(self):
         import json
         import re
         from pathlib import Path
 
         script = (Path(__file__).parent.parent / "web" / "js" / "constants.js").read_text("utf-8")
-        text = re.search(r"export const CARD_PARTS = (\[.*?\n\]);", script, re.S).group(1)
-        text = re.sub(r"(\w+):", r'"\1":', re.sub(r",(\s*[\]}])", r"\1", text))
-        fields = [entry for row in json.loads(text) for entry in row]
+        fields = []
+        for name in ("CASE_PARTS", "VERB_PARTS"):
+            text = re.search(rf"export const {name} = (\[.*?\n\]);", script, re.S).group(1)
+            text = re.sub(r"(?<=[{,\s])([a-z]+):", r'"\1":', re.sub(r",(\s*[\]}])", r"\1", text))
+            fields += [entry for part in json.loads(text) for entry in part]
         self.assertEqual([entry["field"] for entry in fields], list(FIELDS))
         self.assertEqual({entry["field"]: entry["points"] for entry in fields}, FIELD_POINTS)
+        labels = [entry["label"] for entry in fields]
+        self.assertEqual(len(set(labels)), len(labels))
 
 
 if __name__ == "__main__":

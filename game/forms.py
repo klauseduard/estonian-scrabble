@@ -49,20 +49,31 @@ VERB_CODES = (
 # interjection, adjective, attribute in the genitive, adposition, conjunction
 WORD_CLASSES = ("D", "I", "A", "G", "K", "J")
 
-# The forms of the verb that have a field on the card of the form game. A form that
-# belongs to two of them has both fields: "loeti" is a past and an impersonal one.
-# The impersonal negation "(ei) loeta" is left out, because of many verbs it looks
-# like the infinitive (joosta, laulda), and one word would seem to be two things.
+# The fields of the card for the verb in the form game, in the order in which they
+# stand on it. A form that belongs to two of them has both: "loeti" is a past and an
+# impersonal one. Two things are left out. The impersonal negation "(ei) loeta" looks
+# like the infinitive of many verbs (joosta, laulda), so one word would seem to be two
+# things. The quotative (lugevat) hardly ever comes to the board.
 VERB_FIELDS = {
-    "da": ("da",),
+    "1sg": ("n",),
+    "2sg": ("d",),
+    "3sg": ("b",),
+    "1pl": ("me",),
+    "2pl": ("te",),
+    "3pl": ("vad",),
     "past": ("sin", "sid", "s", "sime", "site", "ti", "neg nud", "neg tud"),
     "impersonal": ("takse", "ti", "tagu", "taks", "tuks", "tavat", "tuvat"),
+    "imperative": ("o", "ge", "gem", "gu", "tagu", "neg ge", "neg gem", "neg gu", "neg me"),
     "conditional": (
         *("ks", "ksin", "ksid", "ksime", "ksite", "taks", "neg ks"),
         *("nuks", "nuksin", "nuksid", "nuksime", "nuksite", "tuks", "neg nuks"),
     ),
+    "supine": ("ma", "mas", "mast", "mata", "maks", "tama"),
+    "da": ("da",),
+    "des": ("des",),
+    "participle": ("v", "tav", "nud", "tud"),
 }
-# Everything that a form can be on the card
+# Everything that a form can be on the two cards
 FIELDS = (*CASES, *VERB_FIELDS)
 
 FORMS_FILE = os.path.join(DICT_DIR, "forms.marshal")
@@ -106,7 +117,7 @@ def case_of(code: str) -> str:
 
 
 def fields_of_code(code: str) -> Tuple[str, ...]:
-    """The fields of the card that this form of a word fits."""
+    """The fields of the two cards that this form of a word fits."""
     return _FIELDS_OF_MARK.get(_MARKS[code][0], ())
 
 
@@ -147,7 +158,7 @@ class FormIndex:
         return self._dawg.edges[node]
 
     def fields_of(self, word: str) -> Tuple[str, ...]:
-        """The fields of the card that a form fits, in the order of the card."""
+        """The fields of the two cards that a form fits, in the order of the cards."""
         found = {field for mark in self._ways(word) for field in _FIELDS_OF_MARK.get(mark, ())}
         return tuple(field for field in FIELDS if field in found) if found else ()
 

@@ -223,7 +223,7 @@ class TestOffers(unittest.TestCase):
     def test_a_verb_offers_the_forms_that_stand_on_the_card(self):
         offers = offers_for(["loeti"], {}, CASES)
         self.assertEqual([(o.field, o.points) for o in offers], [("impersonal", 15), ("past", 10)])
-        self.assertEqual(offers_for(["loeb"], {}, CASES), [])
+        self.assertEqual(offers_for(["loeb"], {}, CASES), [Offer("3sg", "loeb", 10)])
 
     def test_of_two_with_the_same_points_the_rarer_one_comes_first(self):
         """Whoever plays "loeks" means the verb, and the translative is easier to get later."""
