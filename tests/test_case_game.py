@@ -318,6 +318,24 @@ class TestComputer(unittest.TestCase):
         move = select_move(board, rack, words, True, "strong", case_points=case_points)
         self.assertEqual(move.words_formed, ["majas"])
 
+    def test_the_easy_one_does_not_shun_the_words_that_bring_points(self):
+        """It picks from the middle of the scores, and a claim must not lift a word out of there."""
+        words = OnlyWords("majaga", "ma", "aa", "ja", "jaga")
+        board = [[None] * 15 for _ in range(15)]
+
+        def picks(case_points):
+            random.seed(3)
+            return [
+                select_move(
+                    board, list("majagaa"), words, True, "easy", case_points=case_points
+                ).words_formed
+                for _ in range(40)
+            ]
+
+        plain = picks(None)
+        favourite = plain[0]
+        self.assertEqual(picks(lambda formed: 100 if formed == favourite else 0), plain)
+
     def test_a_whole_game_keeps_every_tile(self):
         rng = random.Random(7)
         words = OnlyWords(

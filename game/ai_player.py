@@ -798,6 +798,8 @@ def select_move(
 
     In a case game, *supply* holds the foreign letters beside the board, and
     *case_points* tells what the best claim for the words of a move is worth.
+    Only "strong" plays for the claims. "easy" would avoid them instead: they
+    lift a word above the middle range that it picks from.
 
     Returns None if no valid move exists (AI should pass or exchange).
     """
@@ -817,8 +819,6 @@ def select_move(
     # Score all moves
     for move in moves:
         _calculate_move_score(board, move)
-        if case_points is not None:
-            move.raw_score += case_points(move.words_formed)
 
     if mode == "easy":
         # A plausible but modest move: random pick from the 25th–60th
@@ -830,6 +830,8 @@ def select_move(
 
     # Strong: raw score + heuristics
     for move in moves:
+        if case_points is not None:
+            move.raw_score += case_points(move.words_formed)
         remaining = rack[:]
         for r, c, letter in move.tiles:
             used = "_" if (r, c) in move.blanks else letter
