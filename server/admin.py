@@ -1,4 +1,4 @@
-"""The page for the person who runs the server: which games are on, who plays, and since when.
+"""The page for the person who runs the server: the games, the players, and the missing words.
 
 It names players, so it opens only with a password, and it is off when none is
 set. Where the players connect from is not shown, and neither is anything that
@@ -8,18 +8,22 @@ would open their seats.
 import os
 import secrets
 import time
+from dataclasses import asdict
 from pathlib import Path
-from typing import Any, Dict, Optional
+from typing import Any, Callable, Dict, Optional
 
 from fastapi import APIRouter, Depends, HTTPException
 from fastapi.responses import FileResponse
 from fastapi.security import HTTPBasic, HTTPBasicCredentials
 
 from .room import Room, RoomManager
+from .word_log import WordLog, report
 
 PASSWORD_ENV = "SCRABBLE_ADMIN_PASSWORD"
 _PAGE = Path(__file__).with_name("admin.html")
 _basic = HTTPBasic(auto_error=False)
+# Nobody reads more at once, and the best candidates come first
+MAX_WORDS = 300
 
 
 def check_password(credentials: Optional[HTTPBasicCredentials] = Depends(_basic)):
@@ -65,7 +69,22 @@ def describe_room(room: Room, now: float) -> Dict[str, Any]:
     }
 
 
-def create_router(room_manager: RoomManager) -> APIRouter:
+def describe_words(word_log: WordLog, known: Callable[[str], bool]) -> Dict[str, Any]:
+    """The words that players missed, and those of the computer that they doubted."""
+    found = report(word_log.read(), known)
+    return {
+        "collecting": word_log.path is not None,
+        "total": len(found.wanted),
+        "wanted": [asdict(word) for word in found.wanted[:MAX_WORDS]],
+        "settled": found.settled[:MAX_WORDS],
+        "disputed": [asdict(word) for word in found.disputed[:MAX_WORDS]],
+    }
+
+
+def create_router(
+    room_manager: RoomManager, word_log: WordLog, known: Callable[[str], bool]
+) -> APIRouter:
+    """The routes of the page; *known* tells whether the word list holds a word."""
     router = APIRouter()
     # At each route and not at the router, so that a test can see that none lacks it
     locked = [Depends(check_password)]
@@ -78,5 +97,9 @@ def create_router(room_manager: RoomManager) -> APIRouter:
     async def admin_games():
         now = time.time()
         return {"games": [describe_room(room, now) for room in room_manager.rooms.values()]}
+
+    @router.get("/admin/words", dependencies=locked)
+    def admin_words():  # not async: the file may be long, and the games must go on
+        return describe_words(word_log, known)
 
     return router
