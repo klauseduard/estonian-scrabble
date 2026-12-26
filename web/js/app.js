@@ -3,8 +3,8 @@
  * Handles view routing (lobby <-> game) and orchestrates all modules.
  */
 
-import ScrabbleWebSocket from "./websocket.js?v=20261226y";
-import { initBoard, updateBoard, dropTile, showBlankPicker } from "./board.js?v=20261226y";
+import ScrabbleWebSocket from "./websocket.js?v=20261226z";
+import { initBoard, updateBoard, dropTile, showBlankPicker } from "./board.js?v=20261226z";
 import {
   caseName,
   caseOf,
@@ -16,9 +16,10 @@ import {
   initCases,
   isFromSupply,
   updateCases,
-} from "./cases.js?v=20261226y";
-import { finishLaying, firstMoveOnTheWay, initLaying, layMove, squaresOnTheWay, startLaying } from "./laying.js?v=20261226y";
-import { BAG_TIME, playArrival, playBag, playSignal, playTile, playTyping, setSound } from "./sound.js?v=20261226y";
+} from "./cases.js?v=20261226z";
+import { eitherOf } from "./forms.js?v=20261226z";
+import { finishLaying, firstMoveOnTheWay, initLaying, layMove, squaresOnTheWay, startLaying } from "./laying.js?v=20261226z";
+import { BAG_TIME, playArrival, playBag, playSignal, playTile, playTyping, setSound } from "./sound.js?v=20261226z";
 import {
   initRack,
   updateRack,
@@ -32,8 +33,9 @@ import {
   resetRackOrder,
   shuffleRack,
   localToServerIdx,
-} from "./rack.js?v=20261226y";
-import { addMessage, addStoryMove, atEnd, linkWords, typeMessage, typingTimes } from "./talk.js?v=20261226y";
+} from "./rack.js?v=20261226z";
+import { hideSlip, isSlipOpen, learnForms, toggleSlip } from "./slip.js?v=20261226z";
+import { addMessage, addStoryMove, atEnd, linkWords, typeMessage, typingTimes } from "./talk.js?v=20261226z";
 
 /* ------------------------------------------------------------------ */
 /*  State                                                              */
@@ -146,7 +148,8 @@ const TEXT = {
   exchangeSome: (n) => `Vaheta ${n} täh${n === 1 ? "t" : "te"}`,
   caseGame: "käändemäng",
   bonusPart: (points) => `${points} kõigi seitsme tähe eest`,
-  casePart: (code, points) => `${points} ${caseOf(code)} käände eest`,
+  casePart: ({ case: code, points, lemmas }) =>
+    `${points} ${caseOf(code)} käände ${lemmas.length ? `(${eitherOf(lemmas)}) ` : ""}eest`,
   groupPart: (points) => `${points} käänderühma eest`,
   groupComplete: "kolm samast rühmast",
   casesOf: (n) => `${n}/14`,
@@ -175,12 +178,17 @@ function _listOf(words) {
   return words.length < 2 ? words.join() : `${words.slice(0, -1).join(", ")} ja ${words.at(-1)}`;
 }
 
+/** "alalütlev (väi)": the case, and its word when the letters can be a form of several. */
+function _caseText({ case: code, lemmas }) {
+  return caseName(code) + (lemmas.length ? ` (${eitherOf(lemmas)})` : "");
+}
+
 /** ", neist 15 kaasaütleva käände eest ja 15 käänderühma eest": what a move brought besides its words. */
 function _extraText({ bonus, claim: claimed }) {
   if (!claimed) return bonus ? `, neist ${bonus} lisapunkti` : "";
   const parts = [
     ...(bonus ? [TEXT.bonusPart(bonus)] : []),
-    TEXT.casePart(claimed.case, claimed.points),
+    TEXT.casePart(claimed),
     ...(claimed.group ? [TEXT.groupPart(claimed.group_points)] : []),
   ];
   return `, neist ${_listOf(parts)}`;
@@ -720,6 +728,7 @@ function _onGameState(msg) {
   const offers = JSON.stringify(msg.case_offers);
   if (JSON.stringify(gameState?.case_offers) !== offers) claim = msg.case_offers[0]?.case ?? null;
   gameState = msg;
+  learnForms((msg.move_history || []).flatMap((move) => move.words || []));
   refusal = null;
   hintPending = false;
   soloDifficulty = null;
@@ -1386,7 +1395,7 @@ function _previewText() {
   }
   const offer = _chosenOffer();
   if (offer) {
-    parts.push(`${caseName(offer.case)}: ${offer.points}`);
+    parts.push(`${_caseText(offer)}: ${offer.points}`);
     if (offer.group) parts.push(`${groupName(offer.group)}: ${offer.group_points}`);
     total += offer.points + offer.group_points;
   }
@@ -1646,6 +1655,17 @@ function _handleBoardCellRightClick(row, col) {
     ws.removeTile(row, col);
   }
 }
+
+/* The words stand in the list of moves and in the line above the rack. With a
+   key held down the browser follows the link, as it does everywhere */
+gameView.addEventListener("click", (e) => {
+  const link = e.target.closest("a[data-word]");
+  if (!link || e.ctrlKey || e.metaKey || e.shiftKey) return;
+  if (toggleSlip(link)) e.preventDefault();
+});
+/* The word would move away from its slip */
+chatMessages.addEventListener("scroll", hideSlip);
+addEventListener("resize", hideSlip);
 
 function _toggleExchange(on) {
   setExchangeMode(on);
@@ -2204,7 +2224,8 @@ menu.addEventListener("click", (e) => {
 document.getElementById("talk-close").addEventListener("click", _closeSheets);
 document.getElementById("shade").addEventListener("click", _closeSheets);
 document.addEventListener("keydown", (e) => {
-  if (e.key === "Escape") _closeSheets();
+  /* The key closes the slip first, and the list under it stays */
+  if (e.key === "Escape" && !isSlipOpen()) _closeSheets();
 });
 
 /* ---- Unread messages ---- */
@@ -2276,7 +2297,7 @@ function _storyOf(move) {
     ...(move.bonus ? [`+${move.bonus}`] : []),
   ];
   const marked = move.claim
-    ? [caseName(move.claim.case), ...(move.claim.group ? [TEXT.groupComplete] : [])].join(", ")
+    ? [_caseText(move.claim), ...(move.claim.group ? [TEXT.groupComplete] : [])].join(", ")
     : "";
   const more = [
     ...came,
@@ -2293,6 +2314,7 @@ function _eventText(move) {
 }
 
 function _resetClientState() {
+  hideSlip();
   myPlayerIndex = null;
   roomCode = null;
   isHost = false;

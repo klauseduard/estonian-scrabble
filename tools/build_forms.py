@@ -77,14 +77,22 @@ KNOWN_READINGS = {
     "loeb": {("lugema", "b")},
     "lugema": {("lugema", "ma")},
     "ja": {("ja", "J")},
+    "laup": {("laup", "sg n")},
+    "ülihästi": {("ülihästi", "D")},
 }
 
 
 def _paradigm(lemma: str, codes: Iterable[str], synthesize: Synthesize) -> Dict[str, Set[str]]:
     """The forms of the lemma under each code. Nominals go without a part of speech,
-    because a lemma tagged SA or AS has one paradigm (see tools/build_wordlist.py)."""
+    because a lemma tagged SA or AS has one paradigm (see tools/build_wordlist.py).
+
+    A word that does not inflect (ülihästi) comes back under every code. That
+    says nothing about its form, so the lemma is then left out."""
     pos = "V" if codes is VERB_CODES else ""
-    return {code: set(synthesize(lemma, code, pos)) for code in codes}
+    paradigm = {code: set(synthesize(lemma, code, pos)) for code in codes}
+    if all(lemma in forms for forms in paradigm.values()):
+        return {code: forms - {lemma} for code, forms in paradigm.items()}
+    return paradigm
 
 
 def _guess_is_confirmed(entry: Entry, guess: Synthesize) -> bool:
@@ -158,8 +166,11 @@ def of_attested(lemmas: Iterable, synthesize: Synthesize, analyse: Analyse) -> T
     words = sorted(rest)
     for word, result in zip(words, analyse(words)):
         for analysis in result["analysis"]:
-            if analysis["partofspeech"] in _DECLINED and analysis["form"] in NOMINAL_CODES:
-                readings[word].add(Reading(analysis["lemma"], analysis["form"]))
+            pos, code = analysis["partofspeech"], analysis["form"]
+            if pos in _DECLINED and code in NOMINAL_CODES:
+                readings[word].add(Reading(analysis["lemma"], code))
+            elif pos in WORD_CLASSES and not code:
+                readings[word].add(Reading(analysis["lemma"], pos))
     return dict(readings), len(rest)
 
 

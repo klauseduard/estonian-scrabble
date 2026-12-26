@@ -26,18 +26,19 @@
   <link rel="preconnect" href="https://fonts.googleapis.com">
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
   <link href="https://fonts.googleapis.com/css2?family=JetBrains+Mono:wght@700&family=Noto+Sans:wght@400;600;700&display=swap" rel="stylesheet">
-  <link rel="stylesheet" href="css/style.css?v=20261226y">
-  <link rel="stylesheet" href="css/board.css?v=20261226y">
-  <link rel="stylesheet" href="css/table.css?v=20261226y">
-  <link rel="stylesheet" href="css/surface.css?v=20261226y">
-  <link rel="stylesheet" href="css/cases.css?v=20261226y">
-  <link rel="stylesheet" href="css/talk.css?v=20261226y">
-  <link rel="stylesheet" href="css/candle.css?v=20261226y">
-  <link rel="stylesheet" href="css/view3d.css?v=20261226y">
-  <link rel="stylesheet" href="css/first.css?v=20261226y">
-  <link rel="stylesheet" href="css/responsive.css?v=20261226y">
-  <link rel="stylesheet" href="css/help.css?v=20261226y">
-  <link rel="stylesheet" href="css/looks.css?v=20261226y">
+  <link rel="stylesheet" href="css/style.css?v=20261226z">
+  <link rel="stylesheet" href="css/board.css?v=20261226z">
+  <link rel="stylesheet" href="css/table.css?v=20261226z">
+  <link rel="stylesheet" href="css/surface.css?v=20261226z">
+  <link rel="stylesheet" href="css/cases.css?v=20261226z">
+  <link rel="stylesheet" href="css/talk.css?v=20261226z">
+  <link rel="stylesheet" href="css/slip.css?v=20261226z">
+  <link rel="stylesheet" href="css/candle.css?v=20261226z">
+  <link rel="stylesheet" href="css/view3d.css?v=20261226z">
+  <link rel="stylesheet" href="css/first.css?v=20261226z">
+  <link rel="stylesheet" href="css/responsive.css?v=20261226z">
+  <link rel="stylesheet" href="css/help.css?v=20261226z">
+  <link rel="stylesheet" href="css/looks.css?v=20261226z">
 </head>
 <body>
 
@@ -232,6 +233,9 @@
     </div>
     <div id="shade" class="shade"></div>
 
+    <!-- What a played word is a form of (slip.js) -->
+    <div id="word-slip" class="slip" popover role="group"></div>
+
     <!-- Error toast -->
     <div id="error-toast" class="toast hidden" aria-live="assertive"></div>
 
@@ -351,7 +355,7 @@
             <ul>
               <li>Ühe käiguga saad märkida ühe käände, sama käänet teist korda ei saa.</li>
               <li>Kääne, mis annab kõige rohkem punkte, on juba valitud. Kui tahad märkida mõne teise, vajuta selle lahtrile. Kui sa ei taha märkida ühtegi, vajuta valitud lahtrile.</li>
-              <li>Sõna võib olla ainsuses või mitmuses. MAJA võib olla nimetav, omastav või osastav, vali ise. Tegu- ja määrsõnadel käänet ei ole.</li>
+              <li>Sõna võib olla ainsuses või mitmuses. Kui võimalikke käändeid on mitu, vali ise. MAJA võib olla nimetav, omastav või osastav. VÄIL võib olla sõna VÄIL nimetav või sõna VÄI (väimees) alalütlev. Tegu- ja määrsõnadel käänet ei ole.</li>
               <li>Kui sul on samast rühmast kolm käänet, saad veel lisapunkte, iga rühma eest ühe korra.</li>
               <li>Kui käik võetakse tagasi, saad selle käände hiljem uuesti märkida.</li>
             </ul>
@@ -365,7 +369,7 @@
           <section id="help-words" class="help__part help__words hidden" role="tabpanel" aria-labelledby="help-tab-words">
             <p>Mängu sõnastik põhineb Vabamorfil, Filosofti vabal tarkvaral, mis tunneb eesti keele sõnu ja nende vorme. Sõnastikus on nende sõnade kõik käände- ja pöördevormid, kuid gi- või ki‑liidet neile lisada ei saa: KASSKI ja TEEBKI ei ole lubatud. KEEGI, MIDAGI ja ISEGI on lubatud, sest need on omaette sõnad. Lisatud on liitsõnu ja mine-lõpulisi nimisõnu, mis esinevad eestikeelses Vikipeedias. Pärisnimesid sõnastikus ei ole. Arvuti mängib sama sõnastikuga.</p>
             <p>Mõni eesti sõna on siiski puudu. Et sõnastikku saaks parandada, salvestab mäng serverisse sõnad, mida ta ei tunne (ka need, mille mängijad ise heaks kiitsid), ja arvuti sõnad, mille mängija vaidlustas. Mängija nime ega toa koodi ei salvestata.</p>
-            <p>Lauale laotud sõna saad otsida Eesti Keele Instituudi Sõnaveebist: vajuta käikude loendis sõnale. Kui seda Sõnaveebis pole, ei pruugi sõna veel vale olla: kõiki liitsõnu seal ei ole.</p>
+            <p>Vajuta käikude loendis sõnale ja näed sedelilt, mis sõna see on ja mis vormis. Vahel on võimalusi mitu: TEED on nii sõna TEE kui ka sõna TEGEMA vorm ja mäng ei tea, kumba mängija mõtles. Iga sõna sedelil on link Eesti Keele Instituudi Sõnaveebi. Kui sõna seal pole, ei pruugi see veel vale olla: kõiki liitsõnu Sõnaveebis ei ole.</p>
             <details class="two-letter-words">
               <summary>Kahetähelised sõnad</summary>
               <p>Mäng tunneb 46 kahetähelist sõna. Neid tasub teada, sest nende abil saab uue sõna laduda rööbiti teise sõna kõrvale.</p>
@@ -409,6 +413,6 @@
     </div>
   </div>
 
-  <script type="module" src="js/app.js?v=20261226y"></script>
+  <script type="module" src="js/app.js?v=20261226z"></script>
 </body>
 </html>

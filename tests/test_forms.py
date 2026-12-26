@@ -1,13 +1,16 @@
 """Tests for the index of forms: of which words a form on the board can be, and in which case."""
 
 import os
+import re
 import tempfile
 import unittest
+from pathlib import Path
 
 from game.forms import (
     CASES,
     NOMINAL_CODES,
     VERB_CODES,
+    WORD_CLASSES,
     FormIndex,
     FormIndexUnavailableError,
     Reading,
@@ -176,6 +179,24 @@ class TestBuildForms(unittest.TestCase):
         )
         self.assertEqual(analysed, 1)
 
+    def test_a_word_that_does_not_change_does_not_stand_in_every_case(self):
+        """The synthesizer returns such a word under each code, as if it had all the cases."""
+        always = dict.fromkeys(NOMINAL_CODES, ["ülihästi"])
+        laup = dict.fromkeys(NOMINAL_CODES, ["laup"])
+
+        class Lemma:
+            lemma, pos, forms = "ülihästi", "D", {"ülihästi"}
+
+        def analyse(words):
+            self.assertEqual(words, ["ülihästi"])
+            return [{"analysis": [{"lemma": "ülihästi", "partofspeech": "D", "form": ""}]}]
+
+        synthesize = _synthesize({"ülihästi": always, "laup": laup})
+        readings, _analysed = of_attested([Lemma], synthesize, analyse)
+        self.assertEqual(readings, {"ülihästi": {Reading("ülihästi", "D")}})
+        entries = [Entry("laup", "S", Kind.NOMINAL, False)]
+        self.assertEqual(of_entries(entries, synthesize, NOTHING), {})
+
     def test_the_build_stops_when_a_known_form_has_other_readings(self):
         known = {"majaga": {("maja", "sg kom")}}
         with self.assertRaises(BuildError):
@@ -183,6 +204,20 @@ class TestBuildForms(unittest.TestCase):
                 {"majaga": {Reading("maja", "sg kom"), Reading("maja", "sg n")}}, known
             )
         check_known_readings({"majaga": {Reading("maja", "sg kom")}}, known)
+
+
+class TestNamesOnThePage(unittest.TestCase):
+    def test_the_page_has_a_name_for_every_form_of_the_game(self):
+        web = Path(__file__).parent.parent / "web" / "js" / "forms.js"
+        table = web.read_text(encoding="utf-8").split("FORM_NAMES = {")[1].split("};")[0]
+        named = {
+            quoted or bare: name
+            for quoted, bare, name in re.findall(r'(?:"([^"]+)"|\b(\w+)): "([^"]+)"', table)
+        }
+        # The names of the cases stand on the card (constants.js)
+        needed = {"adt", *VERB_CODES, *WORD_CLASSES}
+        self.assertEqual(needed - set(named), set())
+        self.assertEqual(set(named) - needed, set())
 
 
 if __name__ == "__main__":

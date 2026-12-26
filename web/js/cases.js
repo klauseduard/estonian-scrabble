@@ -6,7 +6,7 @@
  * offer light up, and one of them is chosen; "Kinnita käik" claims that one.
  */
 
-import { CASE_GROUPS, getLetterPoints } from "./constants.js?v=20261226y";
+import { CASE_GROUPS, getLetterPoints } from "./constants.js?v=20261226z";
 
 /** The four letters in the order of their places. */
 const FOREIGN_LETTERS = ["f", "š", "z", "ž"];

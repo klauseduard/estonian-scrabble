@@ -6,7 +6,8 @@
  * attribute of the table, so changing it does not touch the items.
  */
 
-import { getLetterPoints } from "./constants.js?v=20261226y";
+import { getLetterPoints } from "./constants.js?v=20261226z";
+import { wordLink } from "./slip.js?v=20261226z";
 
 /** @type {Map<string, number>} The colour of each player, 1 to 4, by the order of appearance. */
 const colours = new Map();
@@ -30,16 +31,6 @@ function _tile(letter) {
   return tile;
 }
 
-/** A quiet link that looks a played word up in Sõnaveeb, which knows inflected forms too. */
-function _wordLink(className, word) {
-  const link = _element("a", className);
-  link.href = `https://sonaveeb.ee/search/unif/dlall/dsall/${encodeURIComponent(word.toLowerCase())}`;
-  link.target = "_blank";
-  link.rel = "noopener noreferrer";  /* the address of this page may hold the code of the room */
-  link.title = "Otsi Sõnaveebist";
-  return link;
-}
-
 /**
  * The text in pieces, with a link in place of each of the words.
  * @param {string} text - holds the words in capitals
@@ -52,7 +43,7 @@ export function linkWords(text, words) {
   const pattern = new RegExp(`(?<!\\p{L})(${[...new Set(capitals)].join("|")})(?!\\p{L})`, "u");
   return text.split(pattern).filter(Boolean).map((piece) => {
     if (!capitals.includes(piece)) return piece;
-    const link = _wordLink("word-link", piece);
+    const link = wordLink("word-link", piece);
     link.textContent = piece;
     return link;
   });
@@ -143,7 +134,7 @@ export function addStoryMove(list, { name, word, more, others = [], score }) {
   const item = _element("li", `story-move ${_colourClass(name)}`);
   item.append(_nameTile(name), _element("b", "", name));
   if (word) {
-    const tiles = _wordLink("story-move__word", word);
+    const tiles = wordLink("story-move__word", word);
     tiles.setAttribute("aria-label", word.toUpperCase());
     /* A long word in smaller tiles, so that it stays in one line */
     const size = word.length > 10 ? 13 : word.length > 8 ? 15 : word.length > 6 ? 17 : 21;
