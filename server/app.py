@@ -17,8 +17,8 @@ from fastapi.responses import HTMLResponse
 from fastapi.staticfiles import StaticFiles
 
 from game.ai_player import Move, select_move
-from game.case_card import FOREIGN_LETTERS, Offer, offers_for
 from game.constants import LETTER_DISTRIBUTION
+from game.form_card import FOREIGN_LETTERS, Offer, offers_for
 from game.forms import FormIndex, FormIndexUnavailableError
 from game.state import GameState
 from game.word_validator import Refusal
@@ -40,7 +40,7 @@ def _shared_wordlist():
 
 @functools.cache
 def _shared_form_index() -> FormIndex:
-    """Of which words a form can be: for the card of the case game, and for whoever asks."""
+    """Of which words a form can be: for the card of the form game, and for whoever asks."""
     return FormIndex.load()
 
 
@@ -56,7 +56,7 @@ def _forms_of(word: str) -> List[Dict[str, str]]:
 async def _lifespan(_app: FastAPI):
     """Load the word list before the first player comes, or fail to start at all.
 
-    Without the index of forms only the case game and the explanations of the
+    Without the index of forms only the form game and the explanations of the
     words are missing, so the server starts, and whoever asks for that game
     reads that it cannot be played.
     """
@@ -64,7 +64,7 @@ async def _lifespan(_app: FastAPI):
     try:
         _shared_form_index()
     except FormIndexUnavailableError as e:
-        logger.warning("No case games and no forms of words: %s", e)
+        logger.warning("No form games and no forms of words: %s", e)
     yield
 
 
@@ -115,7 +115,7 @@ _ERR_HOST_ADDS_AI = "Arvutivastase saab lisada ainult toa looja"
 _ERR_SEATS_TAKEN = "Tuba on täis, neli mängijat on juba koos"
 _ERR_SQUARE_TAKEN = "Sellele ruudule ei saa tähte panna"
 _ERR_NOTHING_TO_REMOVE = "Sellelt ruudult ei ole midagi tagasi võtta"
-_ERR_NO_CASES = "Käändemäng praegu ei tööta, aga tavalist mängu saad mängida"
+_ERR_NO_FORMS = "Vormimäng praegu ei tööta, aga tavalist mängu saad mängida"
 _ERR_SUPPLY = "Ühe käiguga saad laua kõrvalt võtta ainult ühe võõrtähe"
 _ERR_NO_HINTS = "Selles mängus ei saa vihjeid küsida"
 _ERR_NO_TILES_PLACED = "Pane kõigepealt tähed lauale"
@@ -183,7 +183,7 @@ async def public_lobby():
                     "code": room.code,
                     "host": room.players[0]["name"],
                     "players": room.player_count,
-                    "case_game": room.case_game,
+                    "form_game": room.form_game,
                 }
             )
     return {"rooms": rooms}
@@ -415,7 +415,7 @@ def _score_text(move: Dict[str, Any]) -> str:
     if move["bonus"]:
         parts.append(f"{move['bonus']} lisapunkti")
     if move["claim"]:
-        parts.append(f"käändekaart: {_points_of(move['claim'])}")
+        parts.append(f"vormikaart: {_points_of(move['claim'])}")
     return f"{' + '.join(parts)} = {move['total_score']} p."
 
 
@@ -460,10 +460,10 @@ async def _choose_move(
         rack = letters + ["_"] * min(max_blanks, len(rack) - len(letters))
     first_move = game.first_move
     supply = tuple(game.supply)
-    taken = frozenset(game.case_card)
+    taken = frozenset(game.form_card)
 
-    def case_points(words: Sequence[str]) -> int:
-        return max((offer.points for offer in offers_for(words, taken, game.case_index)), default=0)
+    def claim_points(words: Sequence[str]) -> int:
+        return max((offer.points for offer in offers_for(words, taken, game.form_index)), default=0)
 
     return await asyncio.get_running_loop().run_in_executor(
         None,
@@ -475,7 +475,7 @@ async def _choose_move(
             difficulty,
             avoid,
             supply,
-            case_points if game.case_index is not None else None,
+            claim_points if game.form_index is not None else None,
         ),
     )
 
@@ -551,12 +551,12 @@ async def _execute_ai_turn(room: Room):
         if room.one_human:
             room.save_snapshot(player_name)
         _lay_tiles(game, move)
-        claim = next(iter(game.case_offers()), None)
+        claim = next(iter(game.form_offers()), None)
         described = _describe_move(game, force=False, claim=claim)
 
         # The new tiles are drawn at once: nobody sees the AI's rack, and the
         # snapshot puts them back into the bag.
-        success = game.commit_turn(claim=claim.case if claim else None)
+        success = game.commit_turn(claim=claim.field if claim else None)
         if not success:
             # Shouldn't happen with AI-generated moves, but handle gracefully
             room.clear_challenge()
@@ -586,16 +586,16 @@ async def _handle_create_room(ws: WebSocket, data: Dict[str, Any]) -> Optional[R
     if player_name is None:
         await _send_bad_request(ws, "Invalid player name")
         return None
-    case_game = bool(data.get("case_game", False))
-    if case_game:
+    form_game = bool(data.get("form_game", False))
+    if form_game:
         try:
             _shared_form_index()
         except FormIndexUnavailableError as e:
-            logger.error("A player asked for a case game: %s", e)
-            await _send_error(ws, _ERR_NO_CASES)
+            logger.error("A player asked for a form game: %s", e)
+            await _send_error(ws, _ERR_NO_FORMS)
             return None
     room = room_manager.create_room()
-    room.case_game = case_game
+    room.form_game = form_game
     room.public = bool(data.get("public", False))
     room.hints = bool(data.get("hints", True))
     game_limit = data.get("game_time_limit")
@@ -619,7 +619,7 @@ async def _handle_create_room(ws: WebSocket, data: Dict[str, Any]) -> Optional[R
             "room_code": room.code,
             "player_index": player_index,
             "players": [p["name"] for p in room.players],
-            "case_game": room.case_game,
+            "form_game": room.form_game,
             "seat_token": room.players[player_index]["token"],
         }
     )
@@ -636,7 +636,7 @@ async def _send_room_joined(ws: WebSocket, room: Room, player_index: int):
             "is_host": player_index == 0,
             "players": [p["name"] for p in room.players],
             "ai_players": [room.players[i]["name"] for i in sorted(room.ai_players)],
-            "case_game": room.case_game,
+            "form_game": room.form_game,
             "seat_token": room.players[player_index]["token"],
         }
     )
@@ -773,7 +773,7 @@ async def _start_game(room: Room):
     room.game = GameState(
         num_players=room.player_count,
         wordlist=_shared_wordlist(),
-        case_index=_shared_form_index() if room.case_game else None,
+        form_index=_shared_form_index() if room.form_game else None,
     )
     # Overwrite default player names with the ones chosen in the lobby
     for i, player_info in enumerate(room.players):
@@ -935,7 +935,7 @@ async def _handle_place_tile(ws: WebSocket, room: Room, data: Dict[str, Any]):
 
 
 async def _handle_place_supply_tile(ws: WebSocket, room: Room, data: Dict[str, Any]):
-    """Place one of the foreign letters that lie beside the board of a case game."""
+    """Place one of the foreign letters that lie beside the board of a form game."""
     game = room.game
     if game is None or game.game_over:
         await _send_error(ws, _ERR_NO_GAME)
@@ -1075,8 +1075,8 @@ async def _handle_hint(ws: WebSocket, room: Room):
 async def _do_commit(ws: WebSocket, room: Room, force: bool = False, claim: Any = None):
     """Shared commit logic for normal and forced commits.
 
-    *claim* is the case that the player claims in a case game. A forced move
-    has none: it holds a word that nobody knows, and so nobody knows its case.
+    *claim* is the field that the player claims in a form game. A forced move
+    has none: it holds a word that nobody knows, and so nobody knows its form.
     """
     game = room.game
     if game is None or game.game_over:
@@ -1097,9 +1097,9 @@ async def _do_commit(ws: WebSocket, room: Room, force: bool = False, claim: Any 
 
     offer = None
     if claim is not None:
-        offer = next((offer for offer in game.case_offers() if offer.case == claim), None)
+        offer = next((offer for offer in game.form_offers() if offer.field == claim), None)
         if offer is None:
-            await _send_bad_request(ws, "The move does not offer this case")
+            await _send_bad_request(ws, "The move does not offer this field")
             return
 
     room.forced_unknown_words = list(game.word_validator.unknown_words)

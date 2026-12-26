@@ -8,7 +8,7 @@ It is a word graph (game/dawg.py) of strings that say a form and one reading:
 the form in lowercase, a mark for the kind of form, and how to get the lemma
 from the form (how many letters to cut, and what to append). Regular words
 share these recipes, so 3.3 million readings fit into 4.5 megabytes. The mark
-comes first, because the search of the computer asks for the cases of many
+comes first, because the search of the computer asks for the fields of many
 thousand words, and then it need not read any further.
 
 tools/build_forms.py writes the file. The game needs no language tool to read it.
@@ -49,6 +49,22 @@ VERB_CODES = (
 # interjection, adjective, attribute in the genitive, adposition, conjunction
 WORD_CLASSES = ("D", "I", "A", "G", "K", "J")
 
+# The forms of the verb that have a field on the card of the form game. A form that
+# belongs to two of them has both fields: "loeti" is a past and an impersonal one.
+# The impersonal negation "(ei) loeta" is left out, because of many verbs it looks
+# like the infinitive (joosta, laulda), and one word would seem to be two things.
+VERB_FIELDS = {
+    "da": ("da",),
+    "past": ("sin", "sid", "s", "sime", "site", "ti", "neg nud", "neg tud"),
+    "impersonal": ("takse", "ti", "tagu", "taks", "tuks", "tavat", "tuvat"),
+    "conditional": (
+        *("ks", "ksin", "ksid", "ksime", "ksite", "taks", "neg ks"),
+        *("nuks", "nuksin", "nuksid", "nuksime", "nuksite", "tuks", "neg nuks"),
+    ),
+}
+# Everything that a form can be on the card
+FIELDS = (*CASES, *VERB_FIELDS)
+
 FORMS_FILE = os.path.join(DICT_DIR, "forms.marshal")
 
 # Marks that no word holds: capital letters, digits and characters without a meaning
@@ -61,6 +77,13 @@ _MARKS: Dict[str, str] = {
     **{letter: chr(0xE100 + i) for i, letter in enumerate(WORD_CLASSES)},
 }
 _CODES = {mark: code for code, mark in _MARKS.items()}
+_FIELDS_OF_MARK: Dict[str, Tuple[str, ...]] = {
+    **{mark: (case,) for case, mark in _CASE_MARKS.items()},
+    **{
+        _MARKS[code]: tuple(field for field, codes in VERB_FIELDS.items() if code in codes)
+        for code in VERB_CODES
+    },
+}
 _ORDER = {code: i for i, code in enumerate((*NOMINAL_CODES, *VERB_CODES, *WORD_CLASSES))}
 
 
@@ -80,6 +103,11 @@ class Reading(NamedTuple):
 def case_of(code: str) -> str:
     """The case that a nominal code names."""
     return "ill" if code == "adt" else code.split()[1]
+
+
+def fields_of_code(code: str) -> Tuple[str, ...]:
+    """The fields of the card that this form of a word fits."""
+    return _FIELDS_OF_MARK.get(_MARKS[code][0], ())
 
 
 def _encode(form: str, reading: Reading) -> str:
@@ -118,10 +146,10 @@ class FormIndex:
                 return {}
         return self._dawg.edges[node]
 
-    def cases_of(self, word: str) -> Tuple[str, ...]:
-        """The cases of a form in the traditional order; none for a verb or an adverb."""
-        ways = self._ways(word)
-        return tuple(case for case in CASES if _CASE_MARKS[case] in ways)
+    def fields_of(self, word: str) -> Tuple[str, ...]:
+        """The fields of the card that a form fits, in the order of the card."""
+        found = {field for mark in self._ways(word) for field in _FIELDS_OF_MARK.get(mark, ())}
+        return tuple(field for field in FIELDS if field in found) if found else ()
 
     def readings_of(self, word: str) -> List[Reading]:
         """Every reading of a form. The word itself as a lemma comes first."""
@@ -146,16 +174,15 @@ class FormIndex:
             here += self._endings(child, so_far + letter)
         return here
 
-    def lemmas_in_case(self, word: str, case: str) -> List[str]:
-        """The lemmas that have the word in this case, if it can be a form of several words.
+    def lemmas_in_field(self, word: str, field: str) -> List[str]:
+        """The lemmas of which the word fits this field, if it can be a form of several words.
 
         Empty if all readings belong to one word: then there is nothing to tell apart.
         """
         readings = self.readings_of(word)
         if len({reading.lemma for reading in readings}) < 2:
             return []
-        nominal = [r for r in readings if r.code in NOMINAL_CODES]
-        return sorted({r.lemma for r in nominal if case_of(r.code) == case})
+        return sorted({r.lemma for r in readings if field in fields_of_code(r.code)})
 
     def __len__(self) -> int:
         return len(self._dawg)

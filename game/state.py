@@ -4,7 +4,6 @@ from typing import TYPE_CHECKING, Dict, List, Optional, Set, Tuple
 
 from wordlist import make_wordlist
 
-from .case_card import FOREIGN_LETTERS, Claim, Offer, offers_for
 from .constants import (
     ALL_TILES_BONUS,
     DOUBLE_LETTER_SCORE,
@@ -14,6 +13,7 @@ from .constants import (
     TRIPLE_LETTER_SCORE,
     TRIPLE_WORD_SCORE,
 )
+from .form_card import FOREIGN_LETTERS, Claim, Offer, offers_for
 from .forms import FormIndex
 from .word_validator import WordValidator
 
@@ -26,7 +26,7 @@ class Player:
     name: str
     score: int = 0
     rack: List[str] = None
-    card_points: int = 0  # in a case game: what the claimed cases brought
+    card_points: int = 0  # in a form game: what the claimed fields brought
 
     def __post_init__(self):
         if self.rack is None:
@@ -46,11 +46,11 @@ class GameState:
         board_size: int = 15,
         num_players: int = 2,
         wordlist=None,
-        case_index: Optional[FormIndex] = None,
+        form_index: Optional[FormIndex] = None,
     ):
         """Deal a new game. Without a *wordlist* the game loads its own, which takes seconds.
 
-        With a *case_index* it is a case game (game/case_card.py); without one
+        With a *form_index* it is a form game (game/form_card.py); without one
         it is classic Scrabble.
         """
         if not 2 <= num_players <= 4:
@@ -68,11 +68,11 @@ class GameState:
         self.first_move = True
         self.wordlist = wordlist if wordlist is not None else make_wordlist()
         self.word_validator = WordValidator(self.wordlist)
-        self.case_index = case_index
-        # The claimed cases of a case game; the card is common to all players
-        self.case_card: Dict[str, Claim] = {}
+        self.form_index = form_index
+        # The claimed fields of a form game; the card is common to all players
+        self.form_card: Dict[str, Claim] = {}
         # The foreign letters that still lie beside the board
-        self.supply: List[str] = [] if case_index is None else list(FOREIGN_LETTERS)
+        self.supply: List[str] = [] if form_index is None else list(FOREIGN_LETTERS)
         self.tile_bag = self._create_tile_bag()
         self._initialize_game()
 
@@ -177,10 +177,10 @@ class GameState:
     def supply_square(self) -> Optional[Tuple[int, int]]:
         """Where a tile of the supply lies in this turn's placement, if one does.
 
-        In a case game no rack ever holds a foreign letter, so such a tile can
+        In a form game no rack ever holds a foreign letter, so such a tile can
         only come from the supply, unless it is a blank.
         """
-        if self.case_index is None:
+        if self.form_index is None:
             return None
         for row, col in self.current_turn_tiles:
             if (row, col) not in self.blank_designations and self.board[row][
@@ -249,14 +249,14 @@ class GameState:
         """The bonus for placing a whole rack of tiles in one turn."""
         return ALL_TILES_BONUS if self._rack_tiles_placed == RACK_SIZE else 0
 
-    def case_offers(self) -> List[Offer]:
-        """The cases that the current player can claim for a valid placement, best first."""
-        if self.case_index is None or not self.current_turn_tiles:
+    def form_offers(self) -> List[Offer]:
+        """The fields that the current player can claim for a valid placement, best first."""
+        if self.form_index is None or not self.current_turn_tiles:
             return []
         if not self.word_validator.is_placement_valid():
             return []
         words = self.word_validator.words_of_turn(self.board, self.current_turn_tiles)
-        return offers_for([word for word, _ in words], self.case_card, self.case_index)
+        return offers_for([word for word, _ in words], self.form_card, self.form_index)
 
     def calculate_turn_score(self) -> List[Tuple[str, int]]:
         """Score each word of the current placement without committing.
@@ -297,8 +297,8 @@ class GameState:
             defer_draw: If True, don't draw new tiles yet. The server calls
                    ``draw_deferred_tiles`` later once the move is settled
                    (challenge window closed). Prevents peeking at bag tiles.
-            claim: The case that the player claims, one of ``case_offers``.
-                   With any other case nothing is committed.
+            claim: The field that the player claims, one of ``form_offers``.
+                   With any other field nothing is committed.
         """
         if force:
             breakdown = self.force_calculate_turn_score()
@@ -311,10 +311,10 @@ class GameState:
 
         turn_score = sum(score for _, score in breakdown) + self.turn_bonus
         if claim is not None:
-            offer = next((offer for offer in self.case_offers() if offer.case == claim), None)
+            offer = next((offer for offer in self.form_offers() if offer.field == claim), None)
             if offer is None:
                 return False
-            self.case_card[offer.case] = Claim(self.current_player_idx, offer.word)
+            self.form_card[offer.field] = Claim(self.current_player_idx, offer.word)
             self.current_player.card_points += offer.points
             turn_score += offer.points
 

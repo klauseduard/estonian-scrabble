@@ -8,6 +8,7 @@ from pathlib import Path
 
 from game.forms import (
     CASES,
+    FIELDS,
     NOMINAL_CODES,
     VERB_CODES,
     WORD_CLASSES,
@@ -56,19 +57,62 @@ class TestFormIndex(unittest.TestCase):
     def test_words_that_the_index_lacks_have_no_reading(self):
         for word in ("ja", "majag", "majagagi", "", "väilaga"):
             self.assertEqual(INDEX.readings_of(word), [], word)
-            self.assertEqual(INDEX.cases_of(word), (), word)
+            self.assertEqual(INDEX.fields_of(word), (), word)
 
-    def test_the_cases_are_those_of_the_nominal_readings(self):
-        self.assertEqual(INDEX.cases_of("maja"), ("n", "g", "p"))
-        self.assertEqual(INDEX.cases_of("VÄIL"), ("n", "ad"))
-        self.assertEqual(INDEX.cases_of("majja"), ("ill",))
-        self.assertEqual(INDEX.cases_of("loeb"), ())
+    def test_a_noun_has_the_fields_of_its_cases(self):
+        self.assertEqual(INDEX.fields_of("maja"), ("n", "g", "p"))
+        self.assertEqual(INDEX.fields_of("VÄIL"), ("n", "ad"))
+        self.assertEqual(INDEX.fields_of("majja"), ("ill",))
+        self.assertEqual(INDEX.fields_of("loeb"), ())
+
+    def test_four_forms_of_the_verb_have_fields_and_some_words_have_two(self):
+        index = FormIndex.build(
+            {form: {Reading("lugema", code)} for form, code in self.OF_LUGEMA.items()}
+        )
+        fields = {form: index.fields_of(form) for form in self.OF_LUGEMA}
+        self.assertEqual(
+            {form: its for form, its in fields.items() if its},
+            {
+                "lugeda": ("da",),
+                "lugesin": ("past",),
+                "luges": ("past",),
+                "loetakse": ("impersonal",),
+                "loeti": ("past", "impersonal"),
+                "loetaks": ("impersonal", "conditional"),
+                "loeks": ("conditional",),
+                "lugenuks": ("conditional",),
+            },
+        )
+
+    # loeta is left out on purpose: of many verbs that form looks like lugeda (joosta, laulda)
+    OF_LUGEMA = {
+        "lugeda": "da",
+        "lugesin": "sin",
+        "luges": "s",
+        "loetakse": "takse",
+        "loeti": "ti",
+        "loetaks": "taks",
+        "loeks": "ks",
+        "lugenuks": "nuks",
+        "loeta": "ta",
+        "loetud": "tud",
+        "loetav": "tav",
+        "lugema": "ma",
+        "loe": "o",
+        "loen": "n",
+    }
+
+    def test_a_form_of_a_noun_and_of_a_verb_has_the_fields_of_both(self):
+        index = FormIndex.build({"tuli": {Reading("tuli", "sg n"), Reading("tulema", "s")}})
+        self.assertEqual(index.fields_of("tuli"), ("n", "past"))
+        self.assertEqual(index.lemmas_in_field("tuli", "past"), ["tulema"])
+        self.assertEqual(index.lemmas_in_field("tuli", "n"), ["tuli"])
 
     def test_the_lemma_of_a_case_is_told_only_when_there_is_a_choice(self):
-        self.assertEqual(INDEX.lemmas_in_case("väil", "ad"), ["väi"])
-        self.assertEqual(INDEX.lemmas_in_case("väil", "n"), ["väil"])
-        self.assertEqual(INDEX.lemmas_in_case("palgi", "g"), ["palk"])
-        self.assertEqual(INDEX.lemmas_in_case("maja", "g"), [])
+        self.assertEqual(INDEX.lemmas_in_field("väil", "ad"), ["väi"])
+        self.assertEqual(INDEX.lemmas_in_field("väil", "n"), ["väil"])
+        self.assertEqual(INDEX.lemmas_in_field("palgi", "g"), ["palk"])
+        self.assertEqual(INDEX.lemmas_in_field("maja", "g"), [])
 
     def test_every_code_survives_the_file(self):
         codes = (*NOMINAL_CODES, *VERB_CODES, "D", "I", "A", "G", "K", "J")
@@ -82,8 +126,8 @@ class TestFormIndex(unittest.TestCase):
         with self.assertRaises(FormIndexUnavailableError):
             FormIndex.load("/nowhere/forms.marshal")
 
-    def test_there_are_fourteen_cases(self):
-        self.assertEqual(len(CASES), 14)
+    def test_the_card_has_fourteen_cases_and_four_forms_of_the_verb(self):
+        self.assertEqual((len(CASES), len(FIELDS)), (14, 18))
 
 
 MAJA = {"sg n": ["maja"], "sg g": ["maja"], "sg kom": ["majaga"], "adt": ["majja"]}

@@ -54,46 +54,58 @@ export const ESTONIAN_LETTERS = [
 ];
 
 /**
- * The fields of the card of the case game, in the four parts in which they
- * stand on it. The points are those of game/case_card.py, and a test compares
- * the two. "of" is the genitive of the name, for "15 kaasaütleva käände eest".
+ * The fields of the card of the form game, in the parts in which they stand on
+ * it: the cases, and last the four forms of the verb. The points are those of
+ * game/form_card.py, and a test compares the two. "of" stands in a sentence such
+ * as "15 kaasaütleva käände eest". The tooltip shows the questions of a case, but
+ * examples ("hint") for a form of the verb.
  */
-export const CASE_ROWS = [
+export const CARD_PARTS = [
   [
-    { case: "n", points: 5, label: "nim", name: "nimetav", of: "nimetava",
+    { field: "n", points: 5, label: "nim", name: "nimetav", of: "nimetava käände",
       ask: "kes? mis?", example: "KASS" },
-    { case: "g", points: 5, label: "om", name: "omastav", of: "omastava",
+    { field: "g", points: 5, label: "om", name: "omastav", of: "omastava käände",
       ask: "kelle? mille?", example: "LEIVA" },
-    { case: "p", points: 5, label: "os", name: "osastav", of: "osastava",
+    { field: "p", points: 5, label: "os", name: "osastav", of: "osastava käände",
       ask: "keda? mida?", example: "VETT" },
   ],
   [
-    { case: "ill", points: 10, label: "-sse", name: "sisseütlev", of: "sisseütleva",
+    { field: "ill", points: 10, label: "-sse", name: "sisseütlev", of: "sisseütleva käände",
       ask: "kellesse? millesse? kuhu?", example: "KOTISSE, JÕKKE" },
-    { case: "in", points: 10, label: "-s", name: "seesütlev", of: "seesütleva",
+    { field: "in", points: 10, label: "-s", name: "seesütlev", of: "seesütleva käände",
       ask: "kelles? milles? kus?", example: "METSAS" },
-    { case: "el", points: 15, label: "-st", name: "seestütlev", of: "seestütleva",
+    { field: "el", points: 15, label: "-st", name: "seestütlev", of: "seestütleva käände",
       ask: "kellest? millest? kust?", example: "LINNAST" },
   ],
   [
-    { case: "all", points: 15, label: "-le", name: "alaleütlev", of: "alaleütleva",
+    { field: "all", points: 15, label: "-le", name: "alaleütlev", of: "alaleütleva käände",
       ask: "kellele? millele? kuhu?", example: "LASTELE" },
-    { case: "ad", points: 10, label: "-l", name: "alalütlev", of: "alalütleva",
+    { field: "ad", points: 10, label: "-l", name: "alalütlev", of: "alalütleva käände",
       ask: "kellel? millel? kus?", example: "SUVEL" },
-    { case: "abl", points: 15, label: "-lt", name: "alaltütlev", of: "alaltütleva",
+    { field: "abl", points: 15, label: "-lt", name: "alaltütlev", of: "alaltütleva käände",
       ask: "kellelt? millelt? kust?", example: "TURULT" },
   ],
   [
-    { case: "tr", points: 15, label: "-ks", name: "saav", of: "saava",
+    { field: "tr", points: 15, label: "-ks", name: "saav", of: "saava käände",
       ask: "kelleks? milleks?", example: "KEVADEKS" },
-    { case: "ter", points: 15, label: "-ni", name: "rajav", of: "rajava",
+    { field: "ter", points: 15, label: "-ni", name: "rajav", of: "rajava käände",
       ask: "kelleni? milleni?", example: "PÕLVENI" },
-    { case: "es", points: 15, label: "-na", name: "olev", of: "oleva",
+    { field: "es", points: 15, label: "-na", name: "olev", of: "oleva käände",
       ask: "kellena? millena?", example: "LAPSENA" },
-    { case: "ab", points: 15, label: "-ta", name: "ilmaütlev", of: "ilmaütleva",
+    { field: "ab", points: 15, label: "-ta", name: "ilmaütlev", of: "ilmaütleva käände",
       ask: "kelleta? milleta?", example: "MÜTSITA" },
-    { case: "kom", points: 15, label: "-ga", name: "kaasaütlev", of: "kaasaütleva",
+    { field: "kom", points: 15, label: "-ga", name: "kaasaütlev", of: "kaasaütleva käände",
       ask: "kellega? millega?", example: "RATTAGA" },
+  ],
+  [
+    { field: "da", points: 15, label: "-da", name: "da-tegevusnimi", of: "da-tegevusnime",
+      ask: "mida teha?", hint: "nt LUGEDA, TULLA", example: "MAGADA" },
+    { field: "past", points: 10, label: "-sin", name: "lihtminevik", of: "lihtmineviku",
+      ask: "mida tegin? mida tehti?", hint: "nt LUGESIN, TULI, LOETI", example: "MÄNGISIN" },
+    { field: "impersonal", points: 15, label: "-takse", name: "umbisikuline", of: "umbisikulise vormi",
+      ask: "mida tehakse? mida tehti?", hint: "nt LOETAKSE, LOETI, LOETAGU", example: "OODATAKSE" },
+    { field: "conditional", points: 15, label: "-ksin", name: "tingiv kõneviis", of: "tingiva kõneviisi",
+      ask: "mida teeksin? mida tehtaks?", hint: "nt LOEKSIN, LUGENUKS, LOETAKS", example: "TAHAKSIN" },
   ],
 ];
 

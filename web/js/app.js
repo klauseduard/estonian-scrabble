@@ -3,22 +3,22 @@
  * Handles view routing (lobby <-> game) and orchestrates all modules.
  */
 
-import ScrabbleWebSocket from "./websocket.js?v=20261226zb";
-import { initBoard, updateBoard, dropTile, showBlankPicker } from "./board.js?v=20261226zb";
+import ScrabbleWebSocket from "./websocket.js?v=20261226zc";
+import { initBoard, updateBoard, dropTile, showBlankPicker } from "./board.js?v=20261226zc";
 import {
-  caseName,
-  caseOf,
+  fieldName,
+  fieldOf,
   clearSupplySelection,
   draggedSupplyLetter,
-  drawCaseTable,
+  drawFormTable,
   getSelectedSupplyLetter,
-  initCases,
+  initCard,
   isFromSupply,
-  updateCases,
-} from "./cases.js?v=20261226zb";
-import { eitherOf } from "./forms.js?v=20261226zb";
-import { finishLaying, firstMoveOnTheWay, initLaying, layMove, squaresOnTheWay, startLaying } from "./laying.js?v=20261226zb";
-import { BAG_TIME, playArrival, playBag, playSignal, playTile, playTyping, setSound } from "./sound.js?v=20261226zb";
+  updateCard,
+} from "./card.js?v=20261226zc";
+import { eitherOf } from "./forms.js?v=20261226zc";
+import { finishLaying, firstMoveOnTheWay, initLaying, layMove, squaresOnTheWay, startLaying } from "./laying.js?v=20261226zc";
+import { BAG_TIME, playArrival, playBag, playSignal, playTile, playTyping, setSound } from "./sound.js?v=20261226zc";
 import {
   initRack,
   updateRack,
@@ -32,9 +32,9 @@ import {
   resetRackOrder,
   shuffleRack,
   localToServerIdx,
-} from "./rack.js?v=20261226zb";
-import { hideSlip, isSlipOpen, learnForms, toggleSlip } from "./slip.js?v=20261226zb";
-import { addMessage, addStoryMove, atEnd, colourClass, linkWords, typeMessage, typingTimes } from "./talk.js?v=20261226zb";
+} from "./rack.js?v=20261226zc";
+import { hideSlip, isSlipOpen, learnForms, toggleSlip } from "./slip.js?v=20261226zc";
+import { addMessage, addStoryMove, atEnd, colourClass, linkWords, typeMessage, typingTimes } from "./talk.js?v=20261226zc";
 
 /* ------------------------------------------------------------------ */
 /*  State                                                              */
@@ -61,7 +61,7 @@ let gameState = null;
  */
 let refusal = null;
 
-/** @type {string|null} The case that this player will claim with the move on the board. */
+/** @type {string|null} The field that this player will claim with the move on the board. */
 let claim = null;
 
 /** @type {boolean} Whether the server searches a word for this player now. */
@@ -145,10 +145,10 @@ const TEXT = {
   unread: (n) => (n === 1 ? "1 lugemata sõnum" : `${n} lugemata sõnumit`),
   chooseTiles: "Vali tähed, mille tahad vahetada.",
   exchangeSome: (n) => `Vaheta ${n} täh${n === 1 ? "t" : "te"}`,
-  caseGame: "käändemäng",
+  formGame: "vormimäng",
   bonusPart: (points) => `${points} kõigi seitsme tähe eest`,
-  casePart: ({ case: code, points, lemmas }) =>
-    `${points} ${caseOf(code)} käände ${lemmas.length ? `(${eitherOf(lemmas)}) ` : ""}eest`,
+  fieldPart: ({ field: code, points, lemmas }) =>
+    `${points} ${fieldOf(code)} eest${lemmas.length ? ` (${eitherOf(lemmas)})` : ""}`,
   passed: "jättis vahele",
   tookBack: "võttis käigu tagasi",
   exchanged: (n) => `vahetas ${n === 1 ? "ühe tähe" : `${n} tähte`}`,
@@ -172,9 +172,9 @@ function _listOf(words) {
   return words.length < 2 ? words.join() : `${words.slice(0, -1).join(", ")} ja ${words.at(-1)}`;
 }
 
-/** "alalütlev (väi)": the case, and its word when the letters can be a form of several. */
-function _caseText({ case: code, lemmas }) {
-  return caseName(code) + (lemmas.length ? ` (${eitherOf(lemmas)})` : "");
+/** "alalütlev (väi)": the form, and its word when the letters can be a form of several. */
+function _fieldText({ field: code, lemmas }) {
+  return fieldName(code) + (lemmas.length ? ` (${eitherOf(lemmas)})` : "");
 }
 
 /** ", neist 50 kõigi seitsme tähe eest ja 15 kaasaütleva käände eest": what a move brought besides its words. */
@@ -182,7 +182,7 @@ function _extraText({ bonus, claim: claimed }) {
   if (!claimed) return bonus ? `, neist ${bonus} lisapunkti` : "";
   const parts = [
     ...(bonus ? [TEXT.bonusPart(bonus)] : []),
-    TEXT.casePart(claimed),
+    TEXT.fieldPart(claimed),
   ];
   return `, neist ${_listOf(parts)}`;
 }
@@ -226,7 +226,7 @@ const waitingKind = document.getElementById("waiting-kind");
 /* Game elements */
 const boardContainer = document.getElementById("board-container");
 const rackContainer = document.getElementById("rack-container");
-const casesContainer = document.getElementById("cases");
+const cardArea = document.getElementById("card-area");
 const submitBtn = document.getElementById("submit-btn");
 const arrangeBtn = document.getElementById("arrange-btn");
 const passBtn = document.getElementById("pass-btn");
@@ -628,7 +628,7 @@ function _onConnectionLost() {
 
 function _onRoomCreated(msg) {
   roomCode = msg.room_code;
-  waitingKind.classList.toggle("hidden", !msg.case_game);
+  waitingKind.classList.toggle("hidden", !msg.form_game);
   myPlayerIndex = msg.player_index;
   isHost = true;
   waitingPlayers = msg.players;
@@ -644,7 +644,7 @@ function _onRoomCreated(msg) {
 
 function _onRoomJoined(msg) {
   roomCode = msg.room_code;
-  waitingKind.classList.toggle("hidden", !msg.case_game);
+  waitingKind.classList.toggle("hidden", !msg.form_game);
   myPlayerIndex = msg.player_index;
   isHost = msg.is_host;
   waitingPlayers = msg.players;
@@ -718,8 +718,8 @@ function _onGameStarted() {
 function _onGameState(msg) {
   /* The best offer is chosen until the player chooses another one, and that
      choice lasts as long as the offers stay the same */
-  const offers = JSON.stringify(msg.case_offers);
-  if (JSON.stringify(gameState?.case_offers) !== offers) claim = msg.case_offers[0]?.case ?? null;
+  const offers = JSON.stringify(msg.form_offers);
+  if (JSON.stringify(gameState?.form_offers) !== offers) claim = msg.form_offers[0]?.field ?? null;
   gameState = msg;
   learnForms((msg.move_history || []).flatMap((move) => move.words || []));
   refusal = null;
@@ -1010,7 +1010,7 @@ function _renderGame() {
       onTileSelect: clearSupplySelection,
       onExchangeChange: _renderActions,
     });
-    initCases(casesContainer, { onChoose: _chooseClaim, onSelect: clearSelection });
+    initCard(cardArea, { onChoose: _chooseClaim, onSelect: clearSelection });
     rackInitialized = true;
   }
 
@@ -1050,29 +1050,29 @@ function _renderGame() {
 /** Whether this tile of the current turn came from beside the board. */
 function _isSupplyTile({ row, col }) {
   const isBlank = gameState.blanks.some((blank) => blank.row === row && blank.col === col);
-  return gameState.case_game && isFromSupply(gameState.board[row][col], isBlank);
+  return gameState.form_game && isFromSupply(gameState.board[row][col], isBlank);
 }
 
-/** The card and the supply of a case game; the classic game has neither. */
-function _renderCases() {
-  gameView.classList.toggle("table--cases", gameState.case_game);
-  casesContainer.classList.toggle("hidden", !gameState.case_game);
-  _showCaseHelp(gameState.case_game);
-  if (!gameState.case_game) return;
+/** The card and the supply of a form game; the classic game has neither. */
+function _renderCard() {
+  gameView.classList.toggle("table--forms", gameState.form_game);
+  cardArea.classList.toggle("hidden", !gameState.form_game);
+  _showFormHelp(gameState.form_game);
+  if (!gameState.form_game) return;
   const canAct = _isMyTurn() && !gameState.approval;
-  updateCases({
+  updateCard({
     supply: gameState.supply,
-    taken: _takenCases(),
-    offers: refusal ? [] : gameState.case_offers,
+    taken: _takenFields(),
+    offers: refusal ? [] : gameState.form_offers,
     chosen: claim,
     canTake: canAct && !isExchangeMode() && !gameState.current_turn_tiles.some(_isSupplyTile),
   });
 }
 
-/** The claimed cases, but not yet that of a move whose tiles are still on their way. */
-function _takenCases() {
-  const untold = _untoldMoves().map((move) => move.claim?.case);
-  return Object.fromEntries(Object.entries(gameState.case_card)
+/** The claimed fields, but not yet that of a move whose tiles are still on their way. */
+function _takenFields() {
+  const untold = _untoldMoves().map((move) => move.claim?.field);
+  return Object.fromEntries(Object.entries(gameState.form_card)
     .filter(([code]) => !untold.includes(code))
     .map(([code, { player, word }]) => {
       const { name } = gameState.players[player];
@@ -1080,16 +1080,16 @@ function _takenCases() {
     }));
 }
 
-/** A tap on an offered case: claim this one, or none when it was chosen already. */
+/** A tap on an offered field: claim this one, or none when it was chosen already. */
 function _chooseClaim(code) {
-  if (!gameState.case_offers.some((offer) => offer.case === code)) return;
+  if (!gameState.form_offers.some((offer) => offer.field === code)) return;
   claim = claim === code ? null : code;
   _renderActions();
 }
 
 /** The offer that will be claimed with this move. */
 function _chosenOffer() {
-  return gameState.case_offers.find((offer) => offer.case === claim);
+  return gameState.form_offers.find((offer) => offer.field === claim);
 }
 
 /** Draw the board without the tiles that the others are still laying. */
@@ -1187,7 +1187,7 @@ function _untoldMoves() {
 function _renderNews() {
   _tellMoves(gameState.move_history || []);
   _renderScores(_isMyTurn());
-  _renderCases();
+  _renderCard();
   _renderLine(_isMyTurn());
 }
 
@@ -1396,7 +1396,7 @@ function _previewText() {
   }
   const offer = _chosenOffer();
   if (offer) {
-    parts.push(`${_caseText(offer)}: ${offer.points}`);
+    parts.push(`${_fieldText(offer)}: ${offer.points}`);
     total += offer.points;
   }
   return `${parts.join(" + ")} = ${total}\u00a0punkti`;
@@ -1416,7 +1416,7 @@ function _hasTilesPlaced() {
 
 function _renderControls(canAct) {
   const hasTilesPlaced = _hasTilesPlaced();
-  _renderCases();
+  _renderCard();
 
   /* Open also for a move that will be refused, because the answer says what is
      wrong; the same tiles need no second answer */
@@ -1467,14 +1467,14 @@ function _renderGameOver(scores) {
 
   /* Show the chess-clock penalty column only when someone was penalized */
   const hasTimePenalty = scores.some((s) => (s.time_penalty || 0) !== 0);
-  /* A case game tells apart what the words brought and what the card did */
+  /* A form game tells apart what the words brought and what the card did */
   const hasCard = scores.some((s) => s.card_points !== undefined);
 
   const thead = document.createElement("thead");
   const headerRow = document.createElement("tr");
   const headers = hasDetails
     ? [
-        "Mängija", "Sõnad", ...(hasCard ? ["Käänded"] : []), "Tähed", "Boonus",
+        "Mängija", "Sõnad", ...(hasCard ? ["Vormid"] : []), "Tähed", "Boonus",
         ...(hasTimePenalty ? ["Aeg"] : []), "Kokku",
       ]
     : ["Mängija", "Skoor"];
@@ -1802,18 +1802,18 @@ timerModeRow.querySelectorAll("[role=radio]").forEach((choice) => {
   });
 });
 
-/* --- Classic or with the cases; the browser keeps the choice for the next game --- */
+/* --- Classic or with the forms; the browser keeps the choice for the next game --- */
 
 const KIND_KEY = "scrabble-kind";
 const kindRow = document.getElementById("kind-row");
-let caseGame = false;
+let formGame = false;
 
 function _chooseKind(kind) {
   const chosen = kindRow.querySelector(`[data-kind="${kind}"]`);
   if (!chosen) return;  /* nothing saved yet */
-  caseGame = kind === "cases";
+  formGame = kind === "forms";
   _choose(kindRow, chosen);
-  document.getElementById("kind-note").classList.toggle("hidden", !caseGame);
+  document.getElementById("kind-note").classList.toggle("hidden", !formGame);
 }
 
 kindRow.querySelectorAll("[role=radio]").forEach((choice) => {
@@ -1841,7 +1841,7 @@ async function _playAgainstComputer(difficulty) {
     soloDifficulty = null;
     return;
   }
-  ws.createRoom(nameInput.value.trim() || TEXT.soloName, false, ..._timeLimits(), true, caseGame);
+  ws.createRoom(nameInput.value.trim() || TEXT.soloName, false, ..._timeLimits(), true, formGame);
 }
 
 document.getElementById("solo-easy-btn").addEventListener("click", () => {
@@ -1856,7 +1856,7 @@ createBtn.addEventListener("click", async () => {
   if (!name) return;
   lobbyError.textContent = "";
   if (!(await _connectFromLobby())) return;
-  ws.createRoom(name, publicToggle.checked, ..._timeLimits(), hintsToggle.checked, caseGame);
+  ws.createRoom(name, publicToggle.checked, ..._timeLimits(), hintsToggle.checked, formGame);
 });
 
 /* A friend who opened an invitation has only the name to enter */
@@ -1932,7 +1932,7 @@ async function _copyText(text) {
 }
 
 submitBtn.addEventListener("click", () => {
-  ws.commitTurn(_chosenOffer()?.case);
+  ws.commitTurn(_chosenOffer()?.field);
 });
 
 forceSubmitBtn.addEventListener("click", () => {
@@ -2063,11 +2063,11 @@ function _showHelpPart(tab) {
   infoModal.querySelector(".help__body").scrollTop = 0;
 }
 
-drawCaseTable(document.getElementById("help-case-table"));
+drawFormTable(document.getElementById("help-form-table"));
 
-/** The part about the case game is there only in a case game. */
-function _showCaseHelp(show) {
-  const tab = document.getElementById("help-tab-cases");
+/** The part about the form game is there only in a form game. */
+function _showFormHelp(show) {
+  const tab = document.getElementById("help-tab-forms");
   if (tab.classList.contains("hidden") !== show) return;
   tab.classList.toggle("hidden", !show);
   if (!show && tab.tabIndex === 0) _showHelpPart(helpTabs[0]);
@@ -2296,7 +2296,7 @@ function _storyOf(move) {
     ...(words.length ? [`+ ${words.join(", ").toUpperCase()}`] : []),
     ...(move.bonus ? [`+${move.bonus}`] : []),
   ];
-  const marked = move.claim ? _caseText(move.claim) : "";
+  const marked = move.claim ? _fieldText(move.claim) : "";
   const more = [
     ...came,
     marked && came.length ? `· ${marked}` : marked,
@@ -2336,7 +2336,7 @@ function _resetClientState() {
   while (rackContainer.firstChild) {
     rackContainer.removeChild(rackContainer.firstChild);
   }
-  casesContainer.replaceChildren();
+  cardArea.replaceChildren();
 
   /* Reset chat, sheets and clocks */
   finishTyping();
@@ -2402,7 +2402,7 @@ function _publicRoomItem(room) {
     if (!name) return;
     _enterRoom(room.code, name);
   });
-  const what = [room.host, `${room.players}/4`, ...(room.case_game ? [TEXT.caseGame] : [])];
+  const what = [room.host, `${room.players}/4`, ...(room.form_game ? [TEXT.formGame] : [])];
   item.append(_span("", what.join(" · ")), button);
   return item;
 }

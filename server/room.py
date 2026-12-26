@@ -63,7 +63,7 @@ class Room:
         self.viewers: List[Dict[str, Any]] = []
         self.absent: List[str] = []
         self.public: bool = False  # visible in lobby for strangers to join
-        self.case_game: bool = False  # with the supply and the cards of game/case_card.py
+        self.form_game: bool = False  # with the supply and the cards of game/form_card.py
         self.hints: bool = True  # whether the button "Vihje" helps the players
         # The hint of this turn, once somebody asked: None before that, and a
         # list with the move, or an empty one when no word can be laid
@@ -379,7 +379,7 @@ class Room:
             ],
             "tile_bag": game.tile_bag[:],
             "supply": game.supply[:],
-            "case_card": dict(game.case_card),
+            "form_card": dict(game.form_card),
             "current_player_idx": game.current_player_idx,
             "current_turn_tiles": set(game.current_turn_tiles),
             "blank_designations": dict(game.blank_designations),
@@ -406,7 +406,7 @@ class Room:
             game.players[i].card_points = pdata["card_points"]
         game.tile_bag = snap["tile_bag"][:]
         game.supply = snap["supply"][:]
-        game.case_card = dict(snap["case_card"])
+        game.form_card = dict(snap["form_card"])
         game.current_player_idx = snap["current_player_idx"]
         game.current_turn_tiles = set(snap["current_turn_tiles"])
         game.blank_designations = dict(snap["blank_designations"])

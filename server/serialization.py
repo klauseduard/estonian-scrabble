@@ -3,7 +3,7 @@
 import dataclasses
 from typing import Any, Dict, List, Optional
 
-from game.case_card import Offer
+from game.form_card import Offer
 from game.state import GameState
 
 
@@ -28,21 +28,21 @@ def serialize_players(game: GameState) -> List[Dict[str, Any]]:
     return [{"name": player.name, "score": player.score} for player in game.players]
 
 
-def serialize_case_card(game: GameState) -> Dict[str, Dict[str, Any]]:
-    """Return who has claimed which case, and with which word."""
+def serialize_form_card(game: GameState) -> Dict[str, Dict[str, Any]]:
+    """Return who has claimed which field, and with which word."""
     return {
-        case: {"player": claim.player, "word": claim.word.upper()}
-        for case, claim in game.case_card.items()
+        field: {"player": claim.player, "word": claim.word.upper()}
+        for field, claim in game.form_card.items()
     }
 
 
 def serialize_offer(game: GameState, offer: Offer) -> Dict[str, Any]:
-    """Return a case that can be claimed, or that was claimed with a move.
+    """Return a field that can be claimed, or that was claimed with a move.
 
-    When the form can belong to several words, *lemmas* names those that stand
-    in this case: the adessive "väil" is one of *väi*, and not of *väil*.
+    When the form can belong to several words, *lemmas* names those that fit
+    this field: the adessive "väil" is one of *väi*, and not of *väil*.
     """
-    lemmas = game.case_index.lemmas_in_case(offer.word, offer.case)
+    lemmas = game.form_index.lemmas_in_field(offer.word, offer.field)
     return {**dataclasses.asdict(offer), "word": offer.word.upper(), "lemmas": lemmas}
 
 
@@ -63,9 +63,9 @@ def serialize_game_state(
         "tiles_remaining": len(game.tile_bag),
         "game_over": game.game_over,
         "pass_ends_game": game.pass_ends_game,
-        "case_game": game.case_index is not None,
+        "form_game": game.form_index is not None,
         "supply": list(game.supply),
-        "case_card": serialize_case_card(game),
+        "form_card": serialize_form_card(game),
         "blanks": [{"row": row, "col": col} for row, col in sorted(game.blank_designations)],
     }
 
@@ -83,12 +83,12 @@ def serialize_game_state(
         data["current_turn_tiles"] = serialize_current_turn_tiles(game)
         data["score_preview"] = serialize_score_preview(game)
         data["turn_bonus"] = game.turn_bonus
-        data["case_offers"] = [serialize_offer(game, offer) for offer in game.case_offers()]
+        data["form_offers"] = [serialize_offer(game, offer) for offer in game.form_offers()]
     else:
         data["current_turn_tiles"] = []
         data["score_preview"] = []
         data["turn_bonus"] = 0
-        data["case_offers"] = []
+        data["form_offers"] = []
 
     return data
 
@@ -127,7 +127,7 @@ def serialize_game_over(
 
     # end_game_details preserves player order, so index alignment holds
     for i, entry in enumerate(scores):
-        if game.case_index is not None:
+        if game.form_index is not None:
             entry["card_points"] = game.players[i].card_points  # a part of the word_score
         penalty = time_penalties[i] if time_penalties and i < len(time_penalties) else 0
         entry["time_penalty"] = -penalty

@@ -116,9 +116,9 @@ class ScrabbleWebSocket {
    * @param {number|null} [turnTimeLimit=null] - seconds per turn, or null
    * @param {number|null} [gameTimeLimit=null] - chess-clock seconds per player, or null
    * @param {boolean} [hints=true] - whether the players may ask for a hint
-   * @param {boolean} [caseGame=false] - with the supply and the cards instead of the classic game
+   * @param {boolean} [formGame=false] - with the supply and the cards instead of the classic game
    */
-  createRoom(playerName, isPublic = false, turnTimeLimit = null, gameTimeLimit = null, hints = true, caseGame = false) {
+  createRoom(playerName, isPublic = false, turnTimeLimit = null, gameTimeLimit = null, hints = true, formGame = false) {
     this.send({
       action: "create_room",
       player_name: playerName,
@@ -126,7 +126,7 @@ class ScrabbleWebSocket {
       turn_time_limit: turnTimeLimit,
       game_time_limit: gameTimeLimit,
       hints,
-      case_game: caseGame,
+      form_game: formGame,
     });
   }
 
@@ -171,7 +171,7 @@ class ScrabbleWebSocket {
   }
 
   /**
-   * Lay one of the foreign letters that lie beside the board of a case game.
+   * Lay one of the foreign letters that lie beside the board of a form game.
    * @param {number} row
    * @param {number} col
    * @param {string} letter
@@ -198,7 +198,7 @@ class ScrabbleWebSocket {
     this.send({ action: "hint" });
   }
 
-  /** @param {string|null} [claim] - the case that the player claims in a case game */
+  /** @param {string|null} [claim] - the field that the player claims in a form game */
   commitTurn(claim) {
     this.send(claim ? { action: "commit_turn", claim } : { action: "commit_turn" });
   }

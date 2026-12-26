@@ -1,15 +1,15 @@
 /* ================================================================
-   The case game: the card with the fourteen cases, and the foreign letters
-   They lie over the rack: a card of printed paper, on which a claimed case
-   gets a letter tile, and a small wooden shelf for the four letters that
-   belong to everybody. The classic game has neither.
+   The form game: the card with the fourteen cases and four forms of the verb,
+   and the foreign letters. They lie over the rack: a card of printed paper, on
+   which a claimed field gets a letter tile, and a small wooden shelf for the
+   four letters that belong to everybody. The classic game has neither.
    ================================================================ */
 
-.table--cases { --cases: 72px; }      /* table.css takes it from the height of the board on a phone */
+.table--forms { --card: 94px; }      /* table.css takes it from the height of the board on a phone */
 
-.cases {
-  --field: 28px;
-  --supply-tile: 29px;
+.card-area {
+  --field: 26px;
+  --supply-tile: 35px;
   --pen: #1D4F86;
   display: grid;
   grid-template-columns: minmax(0, 1fr) auto;
@@ -18,13 +18,13 @@
   width: 100%;
 }
 
-/* ---- The card: two rows, a small gap between its parts ---- */
+/* ---- The card: the cases in two rows, below them the forms of the verb ---- */
 
 .card {
   display: flex;
   flex-wrap: wrap;
-  gap: 4px 12px;
-  padding: 5px 8px 7px;
+  gap: 3px 12px;
+  padding: 4px 8px 6px;
   border-radius: 3px;
   background: linear-gradient(172deg, #EFE6CF, #DDD2B6);
   box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.55), 1px 2px 2px rgba(0, 0, 0, 0.35), 4px 8px 14px rgba(0, 0, 0, 0.4);
@@ -32,12 +32,14 @@
 /* By candlelight the paper is warmer on the side of the flame */
 #game-view[data-board="candle"] .card { background: radial-gradient(ellipse 90% 130% at 18% 0, rgba(255, 210, 140, 0.4), transparent 62%), linear-gradient(172deg, #EBE1C8, #D3C6A8); }
 
-/* Three and three in the first row, three and five in the second */
+/* Three and three, three and five, and four */
 .card__part { position: relative; display: flex; gap: 3px; flex: 1 1 0; }
 .card__part:nth-child(-n + 2) { flex-basis: calc(50% - 6px); }
 .card__part:nth-child(3) { flex-basis: calc(37.5% - 6px); }
 .card__part:nth-child(4) { flex-basis: calc(62.5% - 6px); }
-.card__case {
+.card__part:nth-child(5) { flex-basis: 100%; }
+
+.card__field {
   flex: 1 1 0;
   min-width: 0;
   height: var(--field);
@@ -53,9 +55,9 @@
   box-shadow: inset 0 -1px 0 rgba(90, 70, 40, 0.42);   /* the printed line to write on */
   cursor: default;
 }
-/* A taken case: the tile of the player who took it, in the colour that the name has
+/* A taken field: the tile of the player who took it, in the colour that the name has
    in the list of moves. The ending stands where a tile has its points */
-.card__case--taken {
+.card__field--taken {
   position: relative;
   border-radius: 3px;
   background: linear-gradient(160deg, rgba(255, 255, 255, 0.55), rgba(255, 255, 255, 0) 60%), var(--p, #EFD9AC);
@@ -65,21 +67,21 @@
 .card__who { position: absolute; left: 4px; top: 3px; font-size: 13px; font-weight: 700; }
 .card__ending { position: absolute; right: 3px; bottom: 3px; font-size: 9.5px; }
 /* What the move offers is ringed with the blue pen, and the chosen one is filled */
-.card__case--offered {
+.card__field--offered {
   border-radius: calc(var(--field) / 2);
   color: var(--pen);
   font-weight: 700;
   box-shadow: inset 0 0 0 1.5px var(--pen);
   cursor: pointer;
 }
-.card__case--chosen { background: var(--pen); color: #FFFFFF; }
-.card__case--offered:focus-visible { outline: 2px solid var(--pen); outline-offset: 1px; }
+.card__field--chosen { background: var(--pen); color: #FFFFFF; }
+.card__field--offered:focus-visible { outline: 2px solid var(--pen); outline-offset: 1px; }
 
 /* ---- The shelf for the foreign letters: a board of wood under each row of tiles ---- */
 
 .supply {
   --rack-tile-size: var(--supply-tile);
-  --board-edge: 6px;
+  --board-edge: 7px;
   display: grid;
   grid-template-columns: repeat(2, var(--supply-tile));
   gap: var(--board-edge) 2px;
@@ -94,18 +96,16 @@
   filter: drop-shadow(1px 3px 3px rgba(0, 0, 0, 0.5));
 }
 .supply .rack-tile { padding: 0; border-width: 1px; border-style: solid; font: inherit; }
-.table .supply .rack-tile__letter { font-size: 16px; transform: none; }
-.table .supply .rack-tile__points { font-size: 7.5px; right: 2px; bottom: 1px; }
+.table .supply .rack-tile__letter { font-size: 18px; transform: none; }
+.table .supply .rack-tile__points { font-size: 8.5px; right: 2px; bottom: 1px; }
 .table .supply .rack-gap { border: 0; background: rgba(0, 0, 0, 0.22); }
 .supply--closed .rack-tile { cursor: default; filter: brightness(0.72); }   /* not transparent: the cloth would show through */
 
-/* Where there is height enough, the card has three rows, with the two kinds of
-   local cases side by side, and the tiles on the shelf are larger */
+/* Where there is height enough, everything is a little larger */
 @media (min-aspect-ratio: 5/4) and (min-height: 600px), (max-aspect-ratio: 5/4) and (min-height: 740px) {
-  .table--cases { --cases: 104px; }
-  .card__part:nth-child(-n + 4) { flex-basis: calc(50% - 6px); }
-  .card__part:is(:nth-child(1), :nth-child(4)) { flex-basis: 100%; }
-  .cases { --supply-tile: 37px; }
+  .table--forms { --card: 104px; }
+  .card-area { --field: 28px; --supply-tile: 37px; }
+  .card { row-gap: 4px; padding: 5px 8px 7px; }
   .supply { --board-edge: 8px; }
   .table .supply .rack-tile__letter { font-size: 19px; }
   .table .supply .rack-tile__points { font-size: 9px; }
@@ -113,19 +113,24 @@
 
 /* A phone on its side has no height to spare */
 @media (min-aspect-ratio: 5/4) and (min-width: 560px) and (max-height: 519px) {
-  .cases { --field: 20px; --supply-tile: 20px; }
-  .card { row-gap: 3px; padding: 3px 7px 5px; }
-  .card__case { font-size: 12px; }
-  .card__who { top: 2px; font-size: 11px; }
-  .card__ending { bottom: 2px; font-size: 8.5px; }
+  .card-area { --field: 20px; --supply-tile: 20px; }
+  .card { gap: 3px 8px; padding: 3px 6px 5px; }
+  /* Two rows: nine cases, and five with the forms of the verb */
+  .card__part { gap: 2px; }
+  .card__part:nth-child(-n + 3) { flex-basis: calc(33.3% - 6px); }
+  .card__part:nth-child(4) { flex-basis: calc(48% - 4px); }
+  .card__part:nth-child(5) { flex-basis: calc(52% - 4px); }
+  .card__field { flex-grow: var(--letters); font-size: 11px; }   /* "-takse" needs twice the room of "-s" */
+  .card__who { left: 3px; top: 1px; font-size: 9.5px; }
+  .card__ending { right: 2px; bottom: 1px; font-size: 8px; }
   .supply { --board-edge: 4px; }
   .table .supply .rack-tile__letter { font-size: 12px; }
   .table .supply .rack-tile__points { display: none; }
   /* All players in one row, and the line no higher than its text */
-  .table--cases { row-gap: 4px; grid-template-rows: auto minmax(0, 1fr) minmax(30px, auto) auto auto; }
-  .table--cases .scores { display: flex; flex-wrap: wrap; gap: 4px; }
-  .table--cases .player { flex: 1 1 0; padding: 1px 6px; }
-  .table--cases .scores__meta { flex: 1 0 100%; }
+  .table--forms { row-gap: 4px; grid-template-rows: auto minmax(0, 1fr) minmax(30px, auto) auto auto; }
+  .table--forms .scores { display: flex; flex-wrap: wrap; gap: 4px; }
+  .table--forms .player { flex: 1 1 0; padding: 1px 6px; }
+  .table--forms .scores__meta { flex: 1 0 100%; }
 }
 
 /* ---- The first page and the waiting room ---- */
@@ -134,16 +139,16 @@
 .kind-note { margin-top: 6px; color: var(--text-muted); font-size: 0.93em; }
 .first__row .kind-note { grid-column: 2; }
 
-/* ---- The table of the cases in the notebook ---- */
+/* ---- The table of the forms in the notebook ---- */
 
-.help__cases { width: 100%; border-collapse: collapse; margin-top: var(--square); }
-.help__cases th, .help__cases td { padding: 0 8px 0 0; text-align: left; font-weight: 400; vertical-align: top; }
-.help__cases th { color: var(--pencil); }
-.help__cases tr > :last-child { padding-right: 0; text-align: right; }
+.help__forms { width: 100%; border-collapse: collapse; margin-top: var(--square); }
+.help__forms th, .help__forms td { padding: 0 8px 0 0; text-align: left; font-weight: 400; vertical-align: top; }
+.help__forms th { color: var(--pencil); }
+.help__forms tr > :last-child { padding-right: 0; text-align: right; }
 
 @media (max-width: 599px) {
   /* Four tabs beside one another, and four columns */
-  .help__tabs:has(#help-tab-cases:not(.hidden)) button { padding: 0 6px; font-size: 12px; }
-  .help__cases { font-size: 13px; }
-  .help__cases th, .help__cases td { padding-right: 5px; }
+  .help__tabs:has(#help-tab-forms:not(.hidden)) button { padding: 0 6px; font-size: 12px; }
+  .help__forms { font-size: 13px; }
+  .help__forms th, .help__forms td { padding-right: 5px; }
 }

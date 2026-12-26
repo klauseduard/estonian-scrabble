@@ -8,7 +8,7 @@ import {
   ESTONIAN_LETTERS,
   PREMIUM_LABELS,
   PREMIUM_DESCRIPTIONS,
-} from "./constants.js?v=20261226zb";
+} from "./constants.js?v=20261226zc";
 
 /**
  * @typedef {object} BoardState
@@ -88,7 +88,7 @@ function _buildTile(letter, isBlank = false) {
  * @param {(row: number, col: number) => void} callbacks.onCellClick
  * @param {(row: number, col: number) => void} callbacks.onCellRightClick
  * @param {(row: number, col: number, dragged: string) => void} [callbacks.onTileDrop] -
- *   with what the dragged tile says about itself (rack.js, cases.js)
+ *   with what the dragged tile says about itself (rack.js, card.js)
  */
 export function initBoard(container, callbacks) {
   onCellClick = callbacks.onCellClick;

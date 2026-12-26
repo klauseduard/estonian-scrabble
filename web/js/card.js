@@ -1,12 +1,12 @@
 /**
- * What the case game has besides the classic one: the card with the fourteen
- * cases, and the foreign letters that lie beside it for everybody.
+ * What the form game has besides the classic one: the card with the fourteen
+ * cases and four forms of the verb, and the foreign letters that lie beside it for everybody.
  *
- * The card is also the control. The fields of the cases that the laid tiles
+ * The card is also the control. The fields that the laid tiles
  * offer light up, and one of them is chosen; "Kinnita käik" claims that one.
  */
 
-import { CASE_ROWS, getLetterPoints } from "./constants.js?v=20261226zb";
+import { CARD_PARTS, getLetterPoints } from "./constants.js?v=20261226zc";
 
 /** The four letters in the order of their places. */
 const FOREIGN_LETTERS = ["f", "š", "z", "ž"];
@@ -15,21 +15,21 @@ const FOREIGN_LETTERS = ["f", "š", "z", "ž"];
 const DRAG_PREFIX = "supply:";
 
 const TEXT = {
-  card: "Ühine käändekaart",
+  card: "Ühine vormikaart",
   supply: "Võõrtähed laua kõrval",
   points: (n) => `${n} punkti`,
-  takenBy: ({ name, mine, word }) => `${mine ? "märkisid sina" : `märkis ${name}`} sõnaga ${word}`,
+  takenBy: ({ name, mine, word }) => `${mine ? "sina märkisid" : `${name} märkis`} sõnaga ${word}`,
   tile: (letter, points) => `Võõrtäht ${letter.toUpperCase()}, ${points} punkti`,
-  head: ["Kääne", "Küsimused", "Näide", "Punkte"],
+  head: ["Vorm", "Küsimused", "Näide", "Punkte"],
 };
 
-/** Every case with its field on the card, by its code. */
-const CASES = new Map(CASE_ROWS.flat().map((entry) => [entry.case, entry]));
+/** Every form that has a field on the card, by its code. */
+const FORMS = new Map(CARD_PARTS.flat().map((entry) => [entry.field, entry]));
 
 /** @type {HTMLElement|null} */
 let supplyEl = null;
 
-/** @type {Map<string, HTMLButtonElement>} The field of each case. */
+/** @type {Map<string, HTMLButtonElement>} The field of each form. */
 let fields = new Map();
 
 /** @type {string|null} The letter of the supply that the next tap on the board will lay. */
@@ -40,13 +40,13 @@ let onChoose = () => {};
 /** @type {() => void} */
 let onSelect = () => {};
 
-export function caseName(code) {
-  return CASES.get(code).name;
+export function fieldName(code) {
+  return FORMS.get(code).name;
 }
 
 /** The genitive of the name. */
-export function caseOf(code) {
-  return CASES.get(code).of;
+export function fieldOf(code) {
+  return FORMS.get(code).of;
 }
 
 function _capital(text) {
@@ -54,7 +54,7 @@ function _capital(text) {
 }
 
 /** The table of the help window, from the same numbers as the card. */
-export function drawCaseTable(table) {
+export function drawFormTable(table) {
   const row = (tag, texts) => {
     const tr = document.createElement("tr");
     tr.append(...texts.map((text) => {
@@ -65,7 +65,7 @@ export function drawCaseTable(table) {
     return tr;
   };
   table.replaceChildren(row("th", TEXT.head));
-  table.append(...CASE_ROWS.flat().map((entry) =>
+  table.append(...CARD_PARTS.flat().map((entry) =>
     row("td", [entry.name, entry.ask, entry.example, String(entry.points)])));
 }
 
@@ -76,7 +76,7 @@ export function drawCaseTable(table) {
  * @param {(caseCode: string) => void} callbacks.onChoose - a tap on a field that is offered
  * @param {() => void} callbacks.onSelect - a tile of the supply is chosen
  */
-export function initCases(container, callbacks) {
+export function initCard(container, callbacks) {
   ({ onChoose, onSelect } = callbacks);
   selected = null;
   fields = new Map();
@@ -84,16 +84,17 @@ export function initCases(container, callbacks) {
   card.className = "card";
   card.setAttribute("role", "group");
   card.setAttribute("aria-label", TEXT.card);
-  for (const part of CASE_ROWS) {
+  for (const part of CARD_PARTS) {
     const row = document.createElement("div");
     row.className = "card__part";
     row.style.flexGrow = String(part.length);
     for (const entry of part) {
       const field = document.createElement("button");
       field.type = "button";
-      field.className = "card__case";
-      field.addEventListener("click", () => onChoose(entry.case));
-      fields.set(entry.case, field);
+      field.className = "card__field";
+      field.style.setProperty("--letters", String(Math.max(3, entry.label.length)));
+      field.addEventListener("click", () => onChoose(entry.field));
+      fields.set(entry.field, field);
       row.append(field);
     }
     card.append(row);
@@ -111,28 +112,28 @@ export function initCases(container, callbacks) {
  * @param {object} state
  * @param {string[]} state.supply - the letters that are left
  * @param {Record<string, {name: string, mine: boolean, colour: string, word: string}>} state.taken -
- *   who has claimed which case; the colour is a class
- * @param {{case: string}[]} state.offers
- * @param {string|null} state.chosen - the case that will be claimed with the move
+ *   who has claimed which field; the colour is a class
+ * @param {{field: string}[]} state.offers
+ * @param {string|null} state.chosen - the field that will be claimed with the move
  * @param {boolean} state.canTake - whether the player may take a letter of the supply now
  */
-export function updateCases({ supply, taken, offers, chosen, canTake }) {
-  const offered = new Set(offers.map((offer) => offer.case));
+export function updateCard({ supply, taken, offers, chosen, canTake }) {
+  const offered = new Set(offers.map((offer) => offer.field));
   for (const [code, field] of fields) {
-    const { label, name, ask, points } = CASES.get(code);
+    const { label, name, ask, hint = ask, points } = FORMS.get(code);
     const claim = taken[code];
     const isOffered = offered.has(code);
     const isChosen = isOffered && code === chosen;
-    field.className = `card__case ${claim ? `card__case--taken ${claim.colour}` : ""}`;
-    field.classList.toggle("card__case--offered", isOffered);
-    field.classList.toggle("card__case--chosen", isChosen);
+    field.className = `card__field ${claim ? `card__field--taken ${claim.colour}` : ""}`;
+    field.classList.toggle("card__field--offered", isOffered);
+    field.classList.toggle("card__field--chosen", isChosen);
     field.setAttribute("aria-pressed", String(isChosen));
     /* Not "disabled": the tooltip must work on every field */
     field.setAttribute("aria-disabled", String(!isOffered));
     field.tabIndex = isOffered ? 0 : -1;
-    /* The tile of whoever took the case, with the ending where a tile has its points */
+    /* The tile of whoever took the field, with the ending where a tile has its points */
     field.replaceChildren(...(claim ? [_part("card__who", claim.name[0].toUpperCase()), _part("card__ending", label)] : [label]));
-    field.title = `${_capital(name)} (${ask}): ${claim ? TEXT.takenBy(claim) : TEXT.points(points)}`;
+    field.title = `${_capital(name)} (${hint}): ${claim ? TEXT.takenBy(claim) : TEXT.points(points)}`;
     field.setAttribute("aria-label", field.title);
   }
 

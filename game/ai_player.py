@@ -785,7 +785,7 @@ def select_move(
     difficulty: str = "fast",
     avoid: AbstractSet[str] = frozenset(),
     supply: Sequence[str] = (),
-    case_points: Optional[Callable[[Sequence[str]], int]] = None,
+    claim_points: Optional[Callable[[Sequence[str]], int]] = None,
 ) -> Optional[Move]:
     """Find and select a move for the given mode.
 
@@ -797,7 +797,7 @@ def select_move(
     challenged those words.
 
     In a case game, *supply* holds the foreign letters beside the board, and
-    *case_points* tells what the best claim for the words of a move is worth.
+    *claim_points* tells what the best claim for the words of a move is worth.
     Only "strong" plays for the claims. "easy" would avoid them instead: they
     lift a word above the middle range that it picks from.
 
@@ -830,8 +830,8 @@ def select_move(
 
     # Strong: raw score + heuristics
     for move in moves:
-        if case_points is not None:
-            move.raw_score += case_points(move.words_formed)
+        if claim_points is not None:
+            move.raw_score += claim_points(move.words_formed)
         remaining = rack[:]
         for r, c, letter in move.tiles:
             used = "_" if (r, c) in move.blanks else letter

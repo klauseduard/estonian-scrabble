@@ -96,7 +96,7 @@
 }
 .help__tabs button::before { content: ""; position: absolute; inset: -8px 0 0; }  /* for a finger */
 #help-tab-how { --tab: #D3A15C; }
-#help-tab-cases { --tab: #93AEB4; }
+#help-tab-forms { --tab: #93AEB4; }
 #help-tab-words { --tab: #A9B27C; }
 #help-tab-about { --tab: #C98C7C; }
 .help__tabs button[aria-selected="true"] { height: 42px; background: var(--page); color: var(--ink); font-weight: 700; box-shadow: inset 0 4px 0 var(--tab); }

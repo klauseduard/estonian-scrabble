@@ -1,4 +1,4 @@
-"""Tests for the case game: the supply of foreign letters and the card with the cases."""
+"""Tests for the form game: the supply of foreign letters and the card with the forms."""
 
 import json
 import os
@@ -7,10 +7,17 @@ import unittest
 from collections import Counter
 
 from game.ai_player import find_all_moves, select_move
-from game.case_card import FOREIGN_LETTERS, Claim, Offer, offers_for
 from game.constants import ALL_TILES_BONUS, LETTER_DISTRIBUTION
 from game.dawg import Dawg
-from game.forms import FormIndex, Reading
+from game.form_card import (
+    _RAREST_FIRST,
+    FIELD_POINTS,
+    FOREIGN_LETTERS,
+    Claim,
+    Offer,
+    offers_for,
+)
+from game.forms import FIELDS, FormIndex, Reading
 from game.state import GameState
 
 
@@ -38,6 +45,9 @@ CASES = FormIndex.build(
         "majast": {Reading("maja", "sg el")},
         "majja": {Reading("maja", "adt")},
         "saba": {Reading("saba", f"sg {case}") for case in ("n", "g", "p")},
+        "loeti": {Reading("lugema", "ti")},
+        "loeb": {Reading("lugema", "b")},
+        "loeks": {Reading("lugema", "ks"), Reading("lood", "sg tr")},
     }
 )
 
@@ -53,9 +63,9 @@ def give_racks(game, racks):
             game.tile_bag.remove(letter)
 
 
-def case_game(rack="", other_rack="", wordlist=None) -> GameState:
-    """A case game with the given racks."""
-    game = GameState(wordlist=wordlist or AnyWord(), case_index=CASES)
+def form_game(rack="", other_rack="", wordlist=None) -> GameState:
+    """A form game with the given racks."""
+    game = GameState(wordlist=wordlist or AnyWord(), form_index=CASES)
     give_racks(game, (rack, other_rack))
     return game
 
@@ -119,19 +129,19 @@ class TestClassicGame(unittest.TestCase):
         self.assertEqual(len(game.tile_bag), 102 - 14)
         game.players[0].rack = list("maja")
         lay(game, "maja")
-        self.assertEqual(game.case_offers(), [])
+        self.assertEqual(game.form_offers(), [])
         self.assertFalse(game.place_supply_tile(0, 0, "š"))
 
 
 class TestSupply(unittest.TestCase):
     def test_the_foreign_letters_lie_beside_the_board_and_not_in_the_bag(self):
-        game = GameState(wordlist=AnyWord(), case_index=CASES)
+        game = GameState(wordlist=AnyWord(), form_index=CASES)
         self.assertEqual(game.supply, ["f", "š", "z", "ž"])
         self.assertEqual(len(game.tile_bag) + 14, 98)
         self.assertEqual(all_tiles(game), FULL_SET)
 
     def test_a_supply_tile_scores_and_is_gone(self):
-        game = case_game("okk")
+        game = form_game("okk")
         lay(game, "šokk")
         self.assertEqual(game.calculate_turn_score(), [("ŠOKK", 26)])
         self.assertTrue(game.commit_turn())
@@ -139,19 +149,19 @@ class TestSupply(unittest.TestCase):
         self.assertEqual(all_tiles(game), FULL_SET)
 
     def test_one_move_takes_one_supply_tile(self):
-        game = case_game("a")
+        game = form_game("a")
         self.assertTrue(game.place_supply_tile(7, 7, "š"))
         self.assertFalse(game.place_supply_tile(7, 8, "f"))
         self.assertEqual(game.supply, ["f", "z", "ž"])
 
     def test_the_supply_holds_only_what_is_left_of_it(self):
-        game = case_game("a")
+        game = form_game("a")
         self.assertFalse(game.place_supply_tile(7, 7, "a"))
         game.supply.remove("š")
         self.assertFalse(game.place_supply_tile(7, 7, "š"))
 
     def test_a_taken_back_tile_returns_to_the_supply_and_not_to_the_rack(self):
-        game = case_game("okk")
+        game = form_game("okk")
         lay(game, "šokk")
         self.assertTrue(game.remove_tile(7, 7))
         self.assertEqual(game.supply, ["f", "š", "z", "ž"])
@@ -159,7 +169,7 @@ class TestSupply(unittest.TestCase):
         self.assertTrue(game.place_supply_tile(7, 7, "z"))
 
     def test_a_pass_with_tiles_on_the_board_returns_the_tile_too(self):
-        game = case_game("okk")
+        game = form_game("okk")
         lay(game, "šokk")
         game.next_player()
         self.assertEqual(game.supply, ["f", "š", "z", "ž"])
@@ -167,21 +177,21 @@ class TestSupply(unittest.TestCase):
         self.assertEqual(all_tiles(game), FULL_SET)
 
     def test_a_blank_that_stands_for_a_foreign_letter_goes_back_to_the_rack(self):
-        game = case_game("_a")
+        game = form_game("_a")
         game.place_tile(7, 7, 0, designated_letter="š")
         self.assertTrue(game.place_supply_tile(7, 8, "f"))
         game.remove_tile(7, 7)
         self.assertEqual(sorted(game.current_player.rack), ["_", "a"])
 
     def test_six_rack_tiles_and_a_supply_tile_give_no_bonus(self):
-        game = case_game("okolaad")
+        game = form_game("okolaad")
         for i, letter in enumerate("okolaa"):
             game.place_tile(7, 8 + i, game.current_player.rack.index(letter))
         game.place_supply_tile(7, 7, "š")
         self.assertEqual(game.turn_bonus, 0)
 
     def test_a_whole_rack_and_a_supply_tile_give_the_bonus(self):
-        game = case_game("okolaad")
+        game = form_game("okolaad")
         lay(game, "šokolaad", col=4)
         self.assertEqual(game.turn_bonus, ALL_TILES_BONUS)
         self.assertTrue(game.commit_turn())
@@ -190,7 +200,7 @@ class TestSupply(unittest.TestCase):
 
     def test_the_new_tiles_replace_only_those_of_the_rack(self):
         for defer in (False, True):
-            game = case_game("okkaeiu")
+            game = form_game("okkaeiu")
             lay(game, "šokk")
             game.commit_turn(defer_draw=defer)
             game.draw_deferred_tiles()
@@ -200,75 +210,89 @@ class TestSupply(unittest.TestCase):
 class TestOffers(unittest.TestCase):
     def test_a_word_offers_each_of_its_cases(self):
         offers = offers_for(["maja"], {}, CASES)
-        self.assertEqual({o.case for o in offers}, {"n", "g", "p"})
+        self.assertEqual({o.field for o in offers}, {"n", "g", "p"})
 
     def test_a_claimed_case_is_not_offered_again(self):
         self.assertEqual(offers_for(["majaga"], {"kom"}, CASES), [])
 
     def test_the_best_offer_comes_first(self):
         offers = offers_for(["maja", "majas", "majaga"], {}, CASES)
-        self.assertEqual([o.case for o in offers][:2], ["kom", "in"])
+        self.assertEqual([o.field for o in offers][:2], ["kom", "in"])
         self.assertEqual(offers[0], Offer("kom", "majaga", 15))
+
+    def test_a_verb_offers_the_forms_that_stand_on_the_card(self):
+        offers = offers_for(["loeti"], {}, CASES)
+        self.assertEqual([(o.field, o.points) for o in offers], [("impersonal", 15), ("past", 10)])
+        self.assertEqual(offers_for(["loeb"], {}, CASES), [])
+
+    def test_of_two_with_the_same_points_the_rarer_one_comes_first(self):
+        """Whoever plays "loeks" means the verb, and the translative is easier to get later."""
+        offers = offers_for(["loeks"], {}, CASES)
+        self.assertEqual([(o.field, o.points) for o in offers], [("conditional", 15), ("tr", 15)])
 
     def test_an_unknown_word_offers_nothing(self):
         self.assertEqual(offers_for(["ja", "xyz"], {}, CASES), [])
 
+    def test_every_field_has_points_and_a_rank(self):
+        self.assertEqual(set(FIELD_POINTS), set(FIELDS))
+        self.assertEqual(sorted(_RAREST_FIRST), sorted(FIELDS))
+
 
 class TestClaim(unittest.TestCase):
     def test_a_claim_adds_its_points_and_fills_the_card(self):
-        game = case_game("majagasu")
+        game = form_game("majagasu")
         lay(game, "majaga")
         points = sum(score for _, score in game.calculate_turn_score())
         self.assertTrue(game.commit_turn(claim="kom"))
         self.assertEqual(game.players[0].score, points + 15)
-        self.assertEqual(game.case_card, {"kom": Claim(0, "majaga")})
+        self.assertEqual(game.form_card, {"kom": Claim(0, "majaga")})
 
     def test_a_move_without_a_claim_leaves_the_card_alone(self):
-        game = case_game("majaga")
+        game = form_game("majaga")
         lay(game, "majaga")
         points = sum(score for _, score in game.calculate_turn_score())
         game.commit_turn()
-        self.assertEqual((game.players[0].score, game.case_card), (points, {}))
+        self.assertEqual((game.players[0].score, game.form_card), (points, {}))
 
     def test_a_case_that_the_move_does_not_offer_is_refused(self):
-        game = case_game("majaga")
+        game = form_game("majaga")
         lay(game, "majaga")
         self.assertFalse(game.commit_turn(claim="in"))
         self.assertEqual(game.players[0].score, 0)
         self.assertEqual(len(game.current_turn_tiles), 6)
 
     def test_the_word_that_grew_offers_its_new_case(self):
-        game = case_game("maja", "ga")
+        game = form_game("maja", "ga")
         lay(game, "maja")
         game.commit_turn(claim="n")
         lay(game, "majaga")
-        self.assertEqual([o.case for o in game.case_offers()], ["kom"])
+        self.assertEqual([o.field for o in game.form_offers()], ["kom"])
 
     def test_what_one_player_has_claimed_is_locked_for_the_others(self):
-        game = case_game("maja", "sab")
+        game = form_game("maja", "sab")
         lay(game, "maja")
         game.commit_turn(claim="n")
         lay(game, "saba", row=4, col=8, down=True)
-        self.assertEqual({o.case for o in game.case_offers()}, {"g", "p"})
+        self.assertEqual({o.field for o in game.form_offers()}, {"g", "p"})
         self.assertFalse(game.commit_turn(claim="n"))
         self.assertTrue(game.commit_turn(claim="g"))
-        self.assertEqual(game.case_card, {"n": Claim(0, "maja"), "g": Claim(1, "saba")})
+        self.assertEqual(game.form_card, {"n": Claim(0, "maja"), "g": Claim(1, "saba")})
         self.assertEqual([player.card_points for player in game.players], [5, 5])
 
     def test_a_crossing_word_offers_its_case_too(self):
-        game = case_game("maja", "sab")
+        game = form_game("maja", "sab")
         lay(game, "maja")
         game.commit_turn()
         lay(game, "saba", row=4, col=8, down=True)
-        self.assertEqual({o.word for o in game.case_offers()}, {"saba"})
+        self.assertEqual({o.word for o in game.form_offers()}, {"saba"})
 
     def test_an_invalid_placement_offers_nothing(self):
-        game = case_game("majaga", wordlist=OnlyWords("ma"))
+        game = form_game("majaga", wordlist=OnlyWords("ma"))
         lay(game, "majaga")
-        self.assertEqual(game.case_offers(), [])
+        self.assertEqual(game.form_offers(), [])
 
     def test_the_claim_counts_before_the_tiles_that_are_left(self):
-        game = case_game("majaga", "aa")
+        game = form_game("majaga", "aa")
         game.tile_bag.clear()
         lay(game, "majaga")
         points = sum(score for _, score in game.calculate_turn_score())
@@ -310,11 +334,11 @@ class TestComputer(unittest.TestCase):
         board = [[None] * 15 for _ in range(15)]
         rack = list("majasg")
 
-        def case_points(formed):
+        def claim_points(formed):
             return max((o.points for o in offers_for(formed, {}, CASES)), default=0)
 
         self.assertEqual(select_move(board, rack, words, True, "strong").words_formed, ["majag"])
-        move = select_move(board, rack, words, True, "strong", case_points=case_points)
+        move = select_move(board, rack, words, True, "strong", claim_points=claim_points)
         self.assertEqual(move.words_formed, ["majas"])
 
     def test_the_easy_one_does_not_shun_the_words_that_bring_points(self):
@@ -322,11 +346,11 @@ class TestComputer(unittest.TestCase):
         words = OnlyWords("majaga", "ma", "aa", "ja", "jaga")
         board = [[None] * 15 for _ in range(15)]
 
-        def picks(case_points):
+        def picks(claim_points):
             random.seed(3)
             return [
                 select_move(
-                    board, list("majagaa"), words, True, "easy", case_points=case_points
+                    board, list("majagaa"), words, True, "easy", claim_points=claim_points
                 ).words_formed
                 for _ in range(40)
             ]
@@ -352,7 +376,7 @@ class TestComputer(unittest.TestCase):
             "ja",
             "ta",
         )
-        game = GameState(wordlist=words, case_index=CASES)
+        game = GameState(wordlist=words, form_index=CASES)
         for _ in range(60):
             if game.game_over:
                 break
@@ -364,8 +388,8 @@ class TestComputer(unittest.TestCase):
                 continue
             game.lay_move(rng.choice(moves))
             game.validate_current_placement()
-            offers = game.case_offers()
-            self.assertTrue(game.commit_turn(claim=offers[0].case if offers else None))
+            offers = game.form_offers()
+            self.assertTrue(game.commit_turn(claim=offers[0].field if offers else None))
             self.assertEqual(all_tiles(game), FULL_SET)
 
 
