@@ -241,6 +241,7 @@ class TestExport(unittest.TestCase):
             with (
                 mock.patch("tools.attested_compounds.read_lemmas", return_value=(lemmas, meta)),
                 mock.patch("tools.attested_compounds._read_lines", return_value={"tantsima"}),
+                mock.patch("tools.attested_compounds.read_names", return_value=set()),
             ):
                 export(out)
             with open(out, encoding="utf-8") as f:

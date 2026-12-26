@@ -4,300 +4,122 @@
 [![Python 3.12](https://img.shields.io/badge/python-3.12-blue.svg)](https://www.python.org/downloads/)
 [![Estonian](https://img.shields.io/badge/language-Estonian-green.svg)](https://en.wikipedia.org/wiki/Estonian_language)
 
-> **Note**: This project was originally bootstrapped using AI-assisted programming (Cursor IDE + Claude) in 2025. The web multiplayer version was built with Claude Code in 2026.
+Scrabble in Estonian for the browser: alone against the computer, or with up to four players on their own devices. The players need no account and no installation. One person runs the server and sends the others a link.
 
-A Scrabble board game for the Estonian language with web-based multiplayer. Play with friends online — no installation or registration needed. Supports Estonian special characters (õ, ä, ö, ü, š, ž) with full morphological word validation via Hunspell.
+The game knows the inflected forms of Estonian words, and it has the letters õ, ä, ö, ü, š and ž with the official Estonian distribution.
 
-**Play now**: [klauseduard.duckdns.org/scrabble](https://klauseduard.duckdns.org/scrabble/)
+> [🇪🇪 Eestikeelne README](README.et.md)
 
-**Keywords**: scrabble, estonian language, word game, multiplayer, web game, python, fastapi, websocket
+![The game with four players: the board, the scores, the moves and the messages](screenshots/web_game.webp)
 
-> [🇪🇪 Eestikeelne dokumentatsioon (README in Estonian)](README.et.md)
+| First page | Waiting room | On a phone |
+|---|---|---|
+| ![First page with a candle beside the board](screenshots/web_first_page.webp) | ![Waiting room with the code of the room and four players](screenshots/web_waiting_room.webp) | ![The same game on a phone](screenshots/web_phone.webp) |
 
-## Prerequisites
+## What it does
 
-Before you begin, ensure you have the following installed:
+- **Players:** two to four, people and computers in any mix. The computer plays an easy or a strong game.
+- **Invitation:** a link or a code of four letters opens the room. Whoever opens the link enters only a name.
+- **Hints:** a player who is stuck can ask for a word. The others see that a hint was used, and the host can switch hints off.
+- **Refused words:** the game says why it refuses a move. Players can approve a word that the list lacks.
+- **Challenge:** a move can be challenged. Who plays alone against computers can challenge their moves too.
+- **Time:** optionally a limit for each turn, or a chess clock for the whole game.
+- **Messages and moves** stand in one list in the order of time, and a played word links to the dictionary [Sõnaveeb](https://sonaveeb.ee).
+- **The move of another player** begins with a knock on the table and is laid tile by tile. All sounds can be switched off.
+- **Settings:** two boards, six surfaces of the table, three looks of the list, and a 3D view for large windows.
+- **Return:** a reload brings the player back by itself. Later the first page offers the open game with one button. A game that everybody left is kept for six hours, but not through a restart of the server.
 
-1. **Python 3.12**
-   - Windows: Download and install from [python.org](https://www.python.org/downloads/)
-   - Linux: Usually pre-installed, or install via package manager:
-     ```bash
-     sudo apt-get install python3  # For Ubuntu/Debian
-     sudo dnf install python3      # For Fedora
-     ```
-   - macOS: Install via [Homebrew](https://brew.sh/):
-     ```bash
-     brew install python3
-     ```
+The interface of the game is in Estonian.
 
-2. **pip** (Python package installer)
-   - Usually comes with Python installation
-   - To verify, open terminal/command prompt and run:
-     ```bash
-     pip --version  # or pip3 --version
-     ```
+## Run it
 
-## Installation
-
-1. **Download the Game**
-   - Download this repository as a ZIP file and extract it
-   - Or if you're familiar with git:
-     ```bash
-     git clone https://github.com/klauseduard/estonian-scrabble.git
-     cd estonian-scrabble
-     ```
-
-2. **Open Terminal/Command Prompt**
-   - Windows: Press Win+R, type `cmd`, press Enter
-   - macOS: Press Cmd+Space, type `terminal`, press Enter
-   - Linux: Press Ctrl+Alt+T
-
-3. **Navigate to Game Directory**
-   ```bash
-   cd path/to/scrabble  # Replace with actual path
-   ```
-
-4. **Install Dependencies**
-   ```bash
-   uv sync
-   ```
-   This creates `.venv` and installs everything from `uv.lock`.
-
-5. **Run the Game**
-   ```bash
-   uv run python main.py
-   ```
-
-## Web Version
-
-The game includes a web-based multiplayer mode using WebSockets.
-
-### Run locally
+You need [uv](https://docs.astral.sh/uv/) and Python 3.12.
 
 ```bash
+git clone https://github.com/klauseduard/estonian-scrabble.git
+cd estonian-scrabble
 uv sync --group server
 uv run uvicorn server.app:app
 ```
 
-Then open http://localhost:8000 in your browser.
+Then open http://localhost:8000. The first start downloads the Hunspell dictionary and builds the word graph, which takes about 40 seconds. Later starts take a few seconds.
 
-### Run with Docker
+To play with others in the same network, start the server with `--host 0.0.0.0`. Then open the game yourself at the network address of your computer and not at `localhost`, because the invitation link repeats the address in your browser. For players elsewhere the server needs a public address with HTTPS, for example behind a reverse proxy.
+
+### Docker
+
+The image uses the generated word list, which is not in this repository. `docker build` therefore stops at a fresh clone. First build `generated_forms.txt`, `generated_no_clitic.txt` and `attested_forms.txt` in `dict/`; the steps are in [CLAUDE.md](CLAUDE.md) under "Generated lexicon". Then:
 
 ```bash
 docker compose up --build
 ```
 
-Then open http://localhost:8080 in your browser.
+The game is at http://localhost:8080.
 
-### Deployment
+### Settings of the server
 
-**Fly.io** (free tier available):
+| Variable | Meaning |
+|---|---|
+| `SCRABBLE_LEXICON` | `hunspell` (default) or `generated` |
+| `SCRABBLE_ADMIN_PASSWORD` | turns on the page `/admin`, which shows who plays and since when |
+| `SCRABBLE_WORD_LOG` | a file that collects the words that the game refused, without names |
 
-```bash
-fly launch          # first time
-fly deploy          # subsequent deploys
-```
+## How to play
 
-**Railway**: connect your GitHub repo and Railway will auto-detect the Dockerfile.
+1. Enter your name. Choose a computer as your opponent, or create a game and send the link to the others.
+2. Choose a tile on your rack and then a square on the board. On a computer you can also drag it.
+3. Choose a tile on the board to take it back, as long as the move is not confirmed.
+4. Confirm the move with **Kinnita käik**.
+5. The button **?** opens the rules, and the cog beside it opens the settings.
 
-**Quick sharing with ngrok**:
+The rules are those of ordinary Scrabble with the Estonian letters. All seven tiles in one move give 50 extra points.
 
-```bash
-uvicorn server.app:app --port 8080
-ngrok http 8080
-```
+## The word list
 
-Share the ngrok URL with friends to play remotely.
+There are two, and both accept inflected forms:
 
-## Features
+- **`hunspell`** is the Estonian dictionary of LibreOffice, patched for Scrabble. It is downloaded at the first start.
+- **`generated`** holds 3.2 million forms from the lexicon of [Vabamorf](https://github.com/Filosoft/vabamorf), with compounds that the Estonian Wikipedia uses. It is stricter and better, and it needs a build of its own.
 
-- **2-4 players** on separate devices via WebSocket
-- **Real-time** board updates, score preview, turn notifications
-- **In-game chat** with system messages for moves and challenges
-- **Word challenge** — dispute any move, ask the player to take it back
-- **Against the computer** — one tap on the first page starts a game, easy or strong
-- **Invitation link** — a friend who opens it only enters a name
-- **Reasons** — a refused move says why: an unknown word, a gap, tiles that touch nothing
-- **Force submit** ("Palu heakskiitu") — play words not in the dictionary if all players approve
-- **Reconnection** — a reload or a lost connection brings you back to your game by itself; an empty game is kept for 30 minutes
-- **Rack reordering** — drag tiles to rearrange your rack
-- **Rematch** — "Mängi uuesti" keeps the same people and computers in the same room; the game starts when everybody has pressed it
-- **Tile exchange** — swap tiles with the bag
-- **Public lobby** — find open games or create your own
-- **Estonian UI** — full Estonian interface
+With the generated list, people and computers play with the same words. With Hunspell the computer leaves out compounds, because that dictionary also builds some that nobody uses. [docs/algorithms.md](docs/algorithms.md) explains how millions of forms fit into 1 MB, and how the computer finds every legal move.
 
-## Screenshots
+## The desktop version
 
-### Web Version
-
-![Lobby](screenshots/web_lobby.png)
-*Lobby — create a new game or join with a room code*
-
-![Waiting Room](screenshots/web_waiting_room.png)
-*Waiting room — share the room code with friends*
-
-![Game Board](screenshots/web_game_board.png)
-*Game board with scores, tile rack, and chat*
-
-![Game with Chat](screenshots/web_game_with_chat.png)
-*In-game chat with system move notifications*
-
-### Desktop Version (Pygame)
-
-> *Screenshots show the Pygame desktop version, which is still available.*
-
-![Game Start](screenshots/game_start.png)
-*Desktop game board with premium squares*
-
-![Valid Word](screenshots/valid_word.png)
-*Valid word placement (green highlight)*
-
-## How to Play
-
-### Web Version
-1. Open the game at [klauseduard.duckdns.org/scrabble](https://klauseduard.duckdns.org/scrabble/)
-2. Enter your name and create a new game or join with a room code
-3. Share the 4-letter room code with friends
-4. Click or drag tiles from your rack to the board
-5. Right-click (or tap) placed tiles to return them to your rack
-6. Click **Kinnita käik** to submit your word
-7. If the dictionary rejects your word, click **Palu heakskiitu** to ask other players
-
-### Desktop Version (Pygame)
-1. Run `python main.py`
-2. Select number of players (2-4) and enter names
-3. Drag tiles from rack to board, right-click to remove
-4. Click "Submit Turn" or "Pass Turn"
-
-## Troubleshooting
-
-- **Web version**: Works in any modern browser. If WebSocket connection fails, check that your network doesn't block WebSocket traffic.
-- **Desktop version**: Requires Python 3.12 and Pygame. Run `uv sync` to install dependencies.
-- **Estonian characters**: The web version handles all Estonian characters. For the desktop version, ensure your system supports UTF-8.
-
-### Getting Help
-
-Report bugs or suggest features: [GitHub Issues](https://github.com/klauseduard/estonian-scrabble/issues) or email klaus.eduard@gmail.com
-
-## Features
-
-- Full Estonian alphabet support including õ, ä, ö, ü, š, ž
-- Visual feedback for valid/invalid word placements
-- Drag-and-drop tile placement
-- Real-time word validation
-- Premium square scoring system
-- Support for 2-4 players
-
-## Project Structure
-
-```
-├── game/                   # Game logic and state management
-│   ├── __init__.py        # Package exports
-│   ├── constants.py       # Game constants (letter distribution, premium squares)
-│   ├── state.py           # Core game state management
-│   └── word_validator.py  # Word validation logic
-├── ui/                    # User interface components
-│   ├── __init__.py        # Package exports
-│   ├── components.py      # UI components (Board, Tile, Rack, ScoreDisplay)
-│   └── language.py        # LanguageManager for Estonian/English i18n
-├── tests/                 # Unit tests
-│   ├── test_game_state.py
-│   └── test_word_validator.py
-├── docs/                  # Additional documentation
-├── main.py                # Main game entry point
-├── wordlist.py            # Hunspell dictionary integration (spylls)
-├── tools/
-│   └── patch_dictionary.py # Patches the dictionary for Scrabble (issue #32)
-├── data/
-│   ├── extra_words.txt    # Words to accept beyond the dictionary
-│   └── blocked_words.txt  # Words to reject despite the dictionary
-├── pyproject.toml         # Dependencies, and ruff/black config
-├── uv.lock                # Pinned dependency versions
-└── README.md              # This file
-```
-
-## Game Rules
-
-- The game follows standard Scrabble rules with adaptations for Estonian alphabet
-- Supports Estonian special characters (õ, ä, ö, ü, š, ž)
-- Uses Estonian wordlist for word validation
-- Premium squares follow standard Scrabble board layout
-
-## Development
-
-### Architecture
-
-The project follows a modular architecture with clear separation of concerns:
-
-1. **Game Logic (`game/`):**
-   - `state.py`: Manages game state, player turns, and tile placement
-   - `word_validator.py`: Handles word validation and scoring
-   - `constants.py`: Contains game constants and configuration
-
-2. **User Interface (`ui/`):**
-   - `components.py`: Reusable UI components
-   - Handles user input and visual feedback
-
-### Algorithms
-
-Three parts of the project are more than plumbing: expanding the Hunspell
-dictionary into 10.7 million surface forms, compressing those into a 1 MB DAWG,
-and generating every legal move with an Appel & Jacobson search.
-**[docs/algorithms.md](docs/algorithms.md)** explains all three with diagrams,
-worked traces and measured figures.
-
-### Running Tests
-
-The project includes automated tests to verify game logic and behavior:
+The project began in 2025 as a Pygame program for two to four players at one computer. It still works, in Estonian and in English:
 
 ```bash
-# Run all tests
-python3 -m unittest discover tests
-
-# Run specific test file
-python3 -m unittest tests/test_word_validator.py
-
-# Run tests with verbose output
-python3 -m unittest -v tests/test_word_validator.py
+uv sync
+uv run python main.py
 ```
 
-Key test areas:
-- Word validation and scoring
-- Tile placement rules
-- Game state management
+![The desktop version with a valid word](screenshots/valid_word.png)
 
-### Adding New Features
+## The code
 
-When adding new features:
+| Folder | Contents |
+|---|---|
+| `game/` | the rules, the check of words, the search for moves |
+| `server/` | the FastAPI server: rooms, WebSocket messages, the admin page |
+| `web/` | the page in plain JavaScript and CSS, without a build step |
+| `wordlist.py`, `tools/`, `data/` | the word lists and how they are made |
+| `main.py`, `ui/` | the desktop version |
+| `tests/` | unit tests |
+| `docs/` | the algorithms, the design of the page, the writing style |
 
-1. Determine which module should contain the new code
-2. Add appropriate tests
-3. Follow the existing code style
-4. Update documentation
+Run the tests with:
 
-### Code Style
+```bash
+uv run python -m unittest discover tests
+```
 
-- Use type hints for function parameters and return values
-- Follow PEP 8 guidelines
-- Write docstrings for classes and functions
-- Keep functions focused and single-purpose
+`ruff` and `black` keep the code in shape, and `tools/hooks/install.sh` installs the check before each commit. [CLAUDE.md](CLAUDE.md) describes the architecture and the rules of the project in detail.
 
-## Contributing
+Report bugs and ideas in [GitHub Issues](https://github.com/klauseduard/estonian-scrabble/issues), or write to klaus.eduard@gmail.com.
 
-1. Fork the repository
-2. Create a feature branch
-3. Make your changes
-4. Submit a pull request
+## Origin and licence
 
-## Future Ideas
+This is a hobby project and an experiment in programming with AI. The desktop version was made with Cursor in 2025, and the web version with Claude Code in 2026. OpenAI Codex made the candle picture of the first page.
 
-- AI opponent with adjustable difficulty
-- Statistics tracking (highest scores, longest words)
-- Save/resume games across server restarts
-- Word list from EKILEX for authoritative validation (the Hunspell dictionary is patched against [known false positives](https://github.com/klauseduard/estonian-scrabble/issues/32); report leftovers via `data/blocked_words.txt`)
+The code is available under the MIT License.
 
-## License
-
-This project is open source and available under the MIT License.
-
-The sounds of the tiles and the signal in `web/snd/` come from the packs [Casino Audio](https://kenney.nl/assets/casino-audio) and [Impact Sounds](https://kenney.nl/assets/impact-sounds) by Kenney. The sound of the bag also uses his [RPG Audio](https://kenney.nl/assets/rpg-audio). The keys that sound for a message come from [Keyboard Soundpack 1](https://opengameart.org/content/keyboard-soundpack-1-typing-and-single-keystrokes) by unicaegames. All four packs are in the public domain (CC0).
+The sounds in `web/snd/` are in the public domain (CC0). The tiles, the knock and the bag come from the packs [Casino Audio](https://kenney.nl/assets/casino-audio), [Impact Sounds](https://kenney.nl/assets/impact-sounds) and [RPG Audio](https://kenney.nl/assets/rpg-audio) by Kenney. The keys come from [Keyboard Soundpack 1](https://opengameart.org/content/keyboard-soundpack-1-typing-and-single-keystrokes) by unicaegames.
