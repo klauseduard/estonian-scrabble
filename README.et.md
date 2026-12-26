@@ -16,6 +16,7 @@ Mäng tunneb eesti sõnade käände- ja pöördevorme. Tähtede valik ja arv, ka
 
 - **Mängijad.** Mängijaid on kaks kuni neli, nende seas võib olla nii inimesi kui ka arvutivastaseid. Arvutivastane on kas lihtne või tugev.
 - **Vormimäng.** Tavalise mängu asemel saad avalehel valida vormimängu, kus lisapunkte toovad ka käänded ja pöörded.
+- **Doomino.** Mõnel klotsil on kaks tähte: KA + TU + S = KATUS. Kui tähed on kõrvuti, saad selle klotsiga laduda sõna ainult vasakult paremale, kui teineteise all, siis ainult ülalt alla.
 - **Kutse.** Mänguga saab liituda lingi või neljatähelise koodiga.
 - **Vihje.** Kui sa ise sõna ei leia, küsi vihjet. Teised näevad, et sa seda tegid. Mängu looja saab vihjed välja lülitada.
 - **Lubamatu käik.** Kui käik ei sobi, ütleb mäng, miks.
@@ -41,7 +42,7 @@ uv run uvicorn server.app:app
 
 Seejärel ava brauseris http://localhost:8000. Esimesel korral võtab käivitamine umbes 40 sekundit, sest server laadib alla Hunspelli sõnastiku ja koostab sõnagraafi, mille järgi arvuti käike otsib. Edaspidi kulub selleks mõni sekund.
 
-Pärast allalaadimist saab esialgu mängida ainult tavalist mängu. Vormimängu jaoks on vaja faili `dict/forms.marshal`, mida siin hoidlas ei ole. Ilma selle failita ei näe sa ka sedelit: kui vajutad käikude loendis sõnale, avaneb kohe Sõnaveeb. Juhised selle koostamiseks leiad failist [CLAUDE.md](CLAUDE.md), lõigust „What a word is a form of“ (inglise keeles).
+Pärast allalaadimist saab esialgu mängida ainult tavalist mängu ja Doominot. Vormimängu jaoks on vaja faili `dict/forms.marshal`, mida siin hoidlas ei ole. Ilma selle failita ei näe sa ka sedelit: kui vajutad käikude loendis sõnale, avaneb kohe Sõnaveeb. Juhised selle koostamiseks leiad failist [CLAUDE.md](CLAUDE.md), lõigust „What a word is a form of“ (inglise keeles).
 
 Kui tahad mängida teistega samas võrgus, lisa viimasele käsule `--host 0.0.0.0`. Ava siis ka ise mäng oma arvuti võrguaadressil (näiteks `http://192.168.1.10:8000`), mitte aadressil localhost, sest kutselink võtab aadressi sinu brauseri aadressiribalt.
 

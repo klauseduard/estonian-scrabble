@@ -34,6 +34,7 @@ from .constants import (
     VOWELS,
 )
 from .dawg import Dawg
+from .domino import BONUS_LETTERS, Pair, letters_of, sort_of
 
 # Wall-clock budgets per move (seconds)
 FAST_TIME_BUDGET = 1.5
@@ -54,10 +55,22 @@ class Move:
     raw_score: int = 0
     heuristic_score: float = 0.0
     supply_square: Optional[Tuple[int, int]] = None  # the tile that is not from the rack
+    pairs: Tuple[Pair, ...] = ()  # in Doomino: the tiles that hold two letters
 
     @property
     def positions(self) -> Set[Tuple[int, int]]:
         return {(r, c) for r, c, _ in self.tiles}
+
+    @property
+    def rack_tiles(self) -> List[str]:
+        """The tiles that leave the rack."""
+        of_pairs = {square for pair in self.pairs for square in pair.squares}
+        singles = [
+            "_" if (r, c) in self.blanks else letter
+            for r, c, letter in self.tiles
+            if (r, c) != self.supply_square and (r, c) not in of_pairs
+        ]
+        return singles + [pair.tile for pair in self.pairs]
 
 
 # ---------------------------------------------------------------------------
@@ -570,8 +583,15 @@ def find_all_moves(
     """
     dawg = getattr(wordlist, "dawg", None)
     if dawg is not None:
+        if any(sort_of(tile) for tile in rack):
+            from .domino_moves import find_domino_moves  # that module builds on this one
+
+            return find_domino_moves(board, rack, dawg, first_move)
         moves = _find_all_moves_dawg(board, [*rack, *supply], dawg, first_move)
         return _with_one_supply_tile(moves, supply) if supply else moves
+
+    # This search lays single tiles only, so the pairs of Doomino stay on the rack
+    rack = [tile for tile in rack if not sort_of(tile)]
 
     anchors = _get_anchors(board, first_move)
     validation_cache: Dict[str, bool] = {}
@@ -703,7 +723,9 @@ def _calculate_move_score(
             total += word_score * word_mult
 
     # Bingo bonus
-    if len(move.tiles) - (move.supply_square is not None) == RACK_SIZE:
+    if move.pairs:
+        total += 50 if len(move.tiles) >= BONUS_LETTERS else 0
+    elif len(move.tiles) - (move.supply_square is not None) == RACK_SIZE:
         total += 50
 
     move.raw_score = total
@@ -833,12 +855,13 @@ def select_move(
         if claim_points is not None:
             move.raw_score += claim_points(move.words_formed)
         remaining = rack[:]
-        for r, c, letter in move.tiles:
-            used = "_" if (r, c) in move.blanks else letter
-            if used in remaining:
-                remaining.remove(used)
+        for tile in move.rack_tiles:
+            if tile in remaining:
+                remaining.remove(tile)
         move.heuristic_score = (
-            move.raw_score + _rack_balance_bonus(remaining) + _positional_bonus(board, move)
+            move.raw_score
+            + _rack_balance_bonus([letter for tile in remaining for letter in letters_of(tile)])
+            + _positional_bonus(board, move)
         )
 
     return max(moves, key=lambda m: m.heuristic_score)

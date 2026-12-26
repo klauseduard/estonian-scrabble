@@ -8,7 +8,7 @@ import {
   ESTONIAN_LETTERS,
   PREMIUM_LABELS,
   PREMIUM_DESCRIPTIONS,
-} from "./constants.js?v=20261227b";
+} from "./constants.js?v=20261227h";
 
 /**
  * @typedef {object} BoardState
@@ -16,6 +16,8 @@ import {
  * @property {{row: number, col: number}[]} currentTurnTiles - tiles placed this turn
  * @property {{row: number, col: number}[]} blanks - blank tiles, which score 0
  * @property {{row: number, col: number}[]} onTheWay - squares whose tiles are still to be laid
+ * @property {Map<string, {down: boolean, isFirst: boolean}>} pairs - the squares, "row,col",
+ *   of the tiles that hold two letters
  * @property {boolean} isMyTurn
  * @property {"open"|"valid"|"refused"} placement - what is known about this turn's tiles
  */
@@ -168,7 +170,8 @@ export function updateBoard(state) {
 
     /* Leave a square alone when it looks the same: a new element would cut
        short the fall of a tile */
-    const look = letter ? [letter, isBlank, isNew && state.placement, isRecent].join() : "";
+    const ofPair = state.pairs.get(key);
+    const look = letter ? [letter, isBlank, isNew && state.placement, isRecent, JSON.stringify(ofPair)].join() : "";
     if (cell.dataset.look === look) return;
     cell.dataset.look = look;
 
@@ -190,6 +193,16 @@ export function updateBoard(state) {
       }
       if (isRecent) {
         tile.classList.add("board-tile--last-move");
+      }
+      if (ofPair) {
+        tile.classList.add("board-tile--of-pair", ofPair.down ? "board-tile--down" : "board-tile--across");
+        tile.classList.add(ofPair.isFirst ? "board-tile--first" : "board-tile--last");
+        if (ofPair.isFirst) {
+          /* It covers the line between this square and the next one */
+          const joint = document.createElement("span");
+          joint.className = "board-tile__joint";
+          tile.append(joint);
+        }
       }
       cell.appendChild(tile);
 
@@ -214,22 +227,27 @@ export function updateBoard(state) {
 }
 
 /**
- * Let the tile on a square fall into its place.
- * @param {{row: number, col: number}} square
+ * Let a tile fall into its place.
+ * @param {{row: number, col: number}[]} squares - two for a pair of letters
  * @param {number} duration - in milliseconds
  * @param {number} [delay]
  */
-export function dropTile({ row, col }, duration, delay = 0) {
-  const tile = boardEl.querySelector(`.cell[data-row="${row}"][data-col="${col}"] .board-tile`);
-  if (!tile || matchMedia("(prefers-reduced-motion: reduce)").matches) return;
-  /* In the 3D view it comes down from above the table; on the flat board it is nearer, so larger */
-  const above = getComputedStyle(tile).transformStyle === "preserve-3d"
-    ? "translateZ(calc(var(--cell-size) * 1.5)) rotate(-5deg)"
-    : "translateY(-35%) scale(1.45) rotate(-5deg)";
-  tile.animate(
-    [{ transform: above, opacity: 0 }, { opacity: 1, offset: 0.45 }, {}],
-    { duration, delay, fill: "backwards", easing: "cubic-bezier(0.55, 0, 0.9, 0.6)" }
-  );
+export function dropTile(squares, duration, delay = 0) {
+  if (matchMedia("(prefers-reduced-motion: reduce)").matches) return;
+  /* The parts of a long tile would turn and grow each around its own middle, and come apart */
+  const turn = squares.length === 1 ? { flat: "scale(1.45) rotate(-5deg)", space: "rotate(-5deg)" } : { flat: "", space: "" };
+  for (const { row, col } of squares) {
+    const tile = boardEl.querySelector(`.cell[data-row="${row}"][data-col="${col}"] .board-tile`);
+    if (!tile) continue;
+    /* In the 3D view it comes down from above the table; on the flat board it is nearer, so larger */
+    const above = getComputedStyle(tile).transformStyle === "preserve-3d"
+      ? `translateZ(calc(var(--cell-size) * 1.5)) ${turn.space}`
+      : `translateY(-35%) ${turn.flat}`;
+    tile.animate(
+      [{ transform: above, opacity: 0 }, { opacity: 1, offset: 0.45 }, {}],
+      { duration, delay, fill: "backwards", easing: "cubic-bezier(0.55, 0, 0.9, 0.6)" }
+    );
+  }
 }
 
 /**

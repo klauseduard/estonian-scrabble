@@ -1,12 +1,12 @@
 /**
  * The moves of the other players, laid on the board as at a real table: a knock,
- * and then tile by tile.
+ * and then tile by tile; a pair of letters falls in one piece.
  *
  * The page knows the whole state at once and only shows these tiles later, so
  * nothing in the game waits for them. finishLaying() ends the show at any time.
  */
 
-import { playSignal, playTile } from "./sound.js?v=20261227b";
+import { playSignal, playTile } from "./sound.js?v=20261227h";
 
 /* In milliseconds */
 const AFTER_SIGNAL = 620;
@@ -16,16 +16,16 @@ const AFTER_MOVE = 350;
 
 /** @typedef {{row: number, col: number}} Square */
 
-/** @type {{index: number, squares: Square[], signalled: boolean}[]} The first one is being laid. */
+/** @type {{index: number, pieces: Square[][], signalled: boolean}[]} The first one is being laid. */
 let queue = [];
 /** @type {number|null} */
 let timer = null;
-/** @type {{onTile: (square: Square, fall: number) => void, onMove: () => void}|null} */
+/** @type {{onPiece: (squares: Square[], fall: number) => void, onMove: () => void}|null} */
 let show = null;
 
 /**
  * @param {object} callbacks
- * @param {(square: Square, fall: number) => void} callbacks.onTile - a tile starts to fall
+ * @param {(squares: Square[], fall: number) => void} callbacks.onPiece - a tile starts to fall
  * @param {() => void} callbacks.onMove - all tiles of a move lie on the board
  */
 export function initLaying(callbacks) {
@@ -35,11 +35,10 @@ export function initLaying(callbacks) {
 /**
  * Let a move wait behind those that are on their way already.
  * @param {number} index - its place in the history of the game
- * @param {Square[]} tiles
+ * @param {Square[][]} pieces - the squares of each tile, in the order in which they are laid
  */
-export function layMove(index, tiles) {
-  const squares = [...tiles].sort((a, b) => a.row - b.row || a.col - b.col);
-  queue.push({ index, squares, signalled: false });
+export function layMove(index, pieces) {
+  queue.push({ index, pieces, signalled: false });
 }
 
 /**
@@ -58,7 +57,7 @@ export function startLaying(delay) {
 
 /** The squares whose tiles are not on the board yet. */
 export function squaresOnTheWay() {
-  return queue.flatMap((move) => move.squares);
+  return queue.flatMap((move) => move.pieces.flat());
 }
 
 /** The place in the history of the first move that is not complete yet, or Infinity. */
@@ -85,11 +84,10 @@ function _step() {
     move.signalled = true;
     playSignal();
     _wait(AFTER_SIGNAL);
-  } else if (move.squares.length > 0) {
-    const square = move.squares.shift();
-    show.onTile(square, FALL);
+  } else if (move.pieces.length > 0) {
+    show.onPiece(move.pieces.shift(), FALL);
     playTile(FALL / 1000);
-    _wait(move.squares.length > 0 ? NEXT_TILE + 80 * (Math.random() - 0.5) : AFTER_MOVE);
+    _wait(move.pieces.length > 0 ? NEXT_TILE + 80 * (Math.random() - 0.5) : AFTER_MOVE);
   } else {
     queue.shift();
     show.onMove();
