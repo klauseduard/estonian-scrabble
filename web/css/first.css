@@ -1,42 +1,79 @@
 /* ================================================================
    The first page
-   A piece of the board with Estonian words on it says what game this
-   is. On a phone it lies above the page, on a wide screen beside it.
+   A board by candlelight, with Estonian words on it, says what game this
+   is. On a phone it lies above the form. In a wide window it is the ground
+   of the whole page, and the form stands in its dark part.
+   img/first.webp is 3:2; first-small.webp is its left part, for phones.
    ================================================================ */
 
 .first {
-  --cell-size: calc(100vw / 10.4);
+  --floor: #0D0B0B;
+  --line: #75695A;            /* the borders of fields and buttons */
+  --text-muted: #D0C6B8;
+  --panel-border: rgba(255, 220, 170, 0.2);
   min-height: var(--screen);
   display: flex;
   flex-direction: column;
+  background: var(--floor);
 }
 
 .first__picture {
   position: relative;
   flex: none;
-  height: calc(var(--cell-size) * 5.9);
-  overflow: hidden;
-  background: var(--grid-line);
+  height: 91vw;
+  max-height: calc(var(--screen) * 0.56);
+  background: var(--floor) url("../img/first-small.webp") 50% 0 / 100% auto no-repeat;
+}
+.first__picture::after {
+  content: "";
+  position: absolute;
+  inset: auto 0 0;
+  height: 22%;
+  background: linear-gradient(transparent, var(--floor) 94%);
+}
+/* Over the flame; it moves with the steps of the candle in surface.css */
+.first__glow {
+  position: absolute;
+  left: 43%;
+  top: 7%;
+  width: 62vw;
+  height: 62vw;
+  border-radius: 50%;
+  background: radial-gradient(closest-side, rgba(255, 196, 110, 0.34), rgba(255, 160, 70, 0.1) 45%, transparent);
+  transform: translate(-50%, -50%);
+  animation: glow 7.3s steps(3) infinite;
+}
+@keyframes glow {
+  0%, 100% { opacity: 0.8; }
+  7% { opacity: 0.95; }
+  13% { opacity: 0.66; }
+  19% { opacity: 0.9; }
+  31% { opacity: 0.82; }
+  38% { opacity: 1; }
+  44% { opacity: 0.7; }
+  47% { opacity: 0.55; }
+  52% { opacity: 0.86; }
+  66% { opacity: 0.93; }
+  74% { opacity: 0.74; }
+  81% { opacity: 0.97; }
+  90% { opacity: 0.8; }
+}
+@media (prefers-reduced-motion: reduce) {
+  .first__glow { animation: none; }
 }
 
-.first__picture .board {
-  position: absolute;
-  left: 50%;
-  top: 50%;
-  /* The middle of SÕNAMÄNG is the middle of the picture */
-  transform: translate(calc((var(--cell-size) + 1px) * -8), calc((var(--cell-size) + 1px) * -7.5));
-  border-radius: 0;
-  pointer-events: none;
-}
+.first .field { border-color: var(--line); background: rgba(8, 8, 10, 0.62); }
+.first .key:not(.key--main):not([aria-checked="true"]) { border-color: var(--line); background: rgba(50, 42, 36, 0.72); }
 
 .first__page {
   width: 100%;
   max-width: 470px;
-  margin: 0 auto;
-  padding: 14px 16px 24px;
+  margin: -16px auto 0;      /* the title begins on the lower edge of the picture */
+  padding: 0 16px 24px;
+  position: relative;
 }
 
-.first__title { font-size: 26px; font-weight: 700; line-height: 1.2; }
+.first__title { font-size: 26px; font-weight: 700; line-height: 1.2; color: #F7EAD2; text-shadow: 0 1px 8px #000000; }
 .first__sub { color: var(--text-muted); margin-bottom: 12px; }
 .first__label { display: block; font-weight: 600; margin-bottom: 4px; }
 .first__quiet { color: var(--text-muted); margin-bottom: 4px; }
@@ -83,27 +120,37 @@
 .lobby--invited .first__rooms { display: none; }
 .lobby--invited .first__join { border-top: none; padding-top: 0; }
 
-/* The picture beside the page; a phone on its side leaves it less room */
+/* A tablet held upright: the whole picture, or the words would lie under the title */
+@media (min-width: 560px) {
+  .first__picture { height: 66.6vw; background-image: url("../img/first.webp"); }
+  .first__glow { left: 28.85%; top: 5.7%; width: 40vw; height: 40vw; }
+}
+
+/* The picture is the page, and the form stands at its dark side */
 @media (min-aspect-ratio: 5/4) and (min-width: 560px) {
   .first {
-    --cell-size: max(calc(50vw / 11), calc(var(--screen) / 13));
     --text: clamp(14px, calc(var(--screen) * 0.0145), 19px);
+    --picture: max(100vw, calc(var(--screen) * 1.5));
     flex-direction: row;
     font-size: var(--text);
+    background: var(--floor) url("../img/first.webp") 0 0 / var(--picture) auto no-repeat fixed;
   }
-  /* The page may be longer than the screen; the picture then stays */
-  .first__picture { flex: 1 1 40%; position: sticky; top: 0; align-self: flex-start; height: var(--screen); }
-  .first__picture .board { top: calc(var(--screen) / 2); }
-  .first__page { flex: 1 1 60%; align-self: center; }
+  .first__picture { flex: 1 1 60%; height: auto; max-height: none; background: none; }
+  .first__picture::after { content: none; }
+  .first__glow { position: fixed; left: calc(var(--picture) * 0.2885); top: calc(var(--picture) * 0.038); width: 34vw; height: 34vw; }
+  .first__page {
+    flex: 0 0 clamp(330px, 38vw, 560px);
+    display: flex;
+    flex-direction: column;
+    justify-content: center;
+    max-width: none;
+    margin: 0;
+    padding: 14px clamp(20px, 2.6vw, 48px);
+    background: linear-gradient(90deg, rgba(12, 10, 10, 0), rgba(12, 10, 10, 0.8) 14%, rgba(12, 10, 10, 0.9) 40%);
+  }
 }
 
 @media (min-aspect-ratio: 5/4) and (min-width: 800px) {
-  .first__picture { flex-basis: 50%; }
-  .first__page {
-    flex-basis: 50%;
-    max-width: none;
-    padding: 10px max(32px, calc((50vw - 34em) / 2));
-  }
   .first__title { font-size: 2.1em; }
   .first__sub { margin-bottom: 0.6em; }
   .first section { margin-top: 0.9em; }
@@ -115,8 +162,9 @@
   .first__make .key { grid-column: auto; }
 
   /* What a field is stands on the left, the field on the right */
-  .first__row { display: grid; grid-template-columns: 8em 1fr; align-items: center; }
+  .first__row { display: grid; grid-template-columns: 7.4em 1fr; align-items: center; }
   .first__row > * { margin-bottom: 0; }
   .first__row .choice + .choice { grid-column: 2; }
-  .first__error { padding-left: 8em; }
+  .first__error { padding-left: 7.4em; }
+  .first .choice .key { padding: 0; }
 }

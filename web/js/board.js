@@ -8,7 +8,7 @@ import {
   ESTONIAN_LETTERS,
   PREMIUM_LABELS,
   PREMIUM_DESCRIPTIONS,
-} from "./constants.js?v=20261226c";
+} from "./constants.js?v=20261226d";
 
 /**
  * @typedef {object} BoardState
@@ -78,30 +78,6 @@ function _buildTile(letter, isBlank = false) {
     tile.appendChild(pointsSpan);
   }
   return tile;
-}
-
-/** The words on the first page: [word, row, column, down?]. They cross at the S. */
-const PICTURE_WORDS = [["sõnamäng", 7, 4, false], ["eesti", 5, 4, true]];
-
-/** Draw a board that is only a picture, for the first page. */
-export function drawPicture(container) {
-  const letters = new Map();
-  for (const [word, row, col, down] of PICTURE_WORDS) {
-    [...word].forEach((letter, i) => {
-      letters.set(down ? `${row + i},${col}` : `${row},${col + i}`, letter);
-    });
-  }
-  const picture = document.createElement("div");
-  picture.className = "board";
-  for (let row = 0; row < 15; row++) {
-    for (let col = 0; col < 15; col++) {
-      const letter = letters.get(`${row},${col}`);
-      const cell = _buildCell(row, col);
-      if (letter) cell.replaceChildren(_buildTile(letter));
-      picture.appendChild(cell);
-    }
-  }
-  container.replaceChildren(picture);
 }
 
 /**

@@ -14,13 +14,13 @@
   <link rel="preconnect" href="https://fonts.googleapis.com">
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
   <link href="https://fonts.googleapis.com/css2?family=JetBrains+Mono:wght@700&family=Noto+Sans:wght@400;600;700&display=swap" rel="stylesheet">
-  <link rel="stylesheet" href="css/style.css?v=20261226c">
-  <link rel="stylesheet" href="css/board.css?v=20261226c">
-  <link rel="stylesheet" href="css/table.css?v=20261226c">
-  <link rel="stylesheet" href="css/surface.css?v=20261226c">
-  <link rel="stylesheet" href="css/talk.css?v=20261226c">
-  <link rel="stylesheet" href="css/first.css?v=20261226c">
-  <link rel="stylesheet" href="css/responsive.css?v=20261226c">
+  <link rel="stylesheet" href="css/style.css?v=20261226d">
+  <link rel="stylesheet" href="css/board.css?v=20261226d">
+  <link rel="stylesheet" href="css/table.css?v=20261226d">
+  <link rel="stylesheet" href="css/surface.css?v=20261226d">
+  <link rel="stylesheet" href="css/talk.css?v=20261226d">
+  <link rel="stylesheet" href="css/first.css?v=20261226d">
+  <link rel="stylesheet" href="css/responsive.css?v=20261226d">
 </head>
 <body>
 
@@ -28,8 +28,8 @@
 
   <!-- ===== FIRST PAGE ===== -->
   <div id="lobby-view" class="first">
-    <!-- A piece of the board, drawn by drawPicture() in board.js -->
-    <div id="first-picture" class="first__picture" aria-hidden="true"></div>
+    <!-- The picture is a background in first.css; only the glow of the candle moves -->
+    <div class="first__picture" aria-hidden="true"><div class="first__glow"></div></div>
 
     <div class="first__page">
       <h1 class="first__title">Eesti Scrabble</h1>
@@ -289,6 +289,6 @@
     </div>
   </div>
 
-  <script type="module" src="js/app.js?v=20261226c"></script>
+  <script type="module" src="js/app.js?v=20261226d"></script>
 </body>
 </html>

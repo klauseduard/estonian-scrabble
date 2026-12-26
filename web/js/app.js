@@ -3,8 +3,8 @@
  * Handles view routing (lobby <-> game) and orchestrates all modules.
  */
 
-import ScrabbleWebSocket from "./websocket.js?v=20261226c";
-import { drawPicture, initBoard, updateBoard, showBlankPicker } from "./board.js?v=20261226c";
+import ScrabbleWebSocket from "./websocket.js?v=20261226d";
+import { initBoard, updateBoard, showBlankPicker } from "./board.js?v=20261226d";
 import {
   initRack,
   updateRack,
@@ -17,8 +17,8 @@ import {
   resetRackOrder,
   shuffleRack,
   localToServerIdx,
-} from "./rack.js?v=20261226c";
-import { addMessage, addStoryMove, atEnd, colourClass } from "./talk.js?v=20261226c";
+} from "./rack.js?v=20261226d";
+import { addMessage, addStoryMove, atEnd, colourClass } from "./talk.js?v=20261226d";
 
 /* ------------------------------------------------------------------ */
 /*  State                                                              */
@@ -1943,7 +1943,6 @@ function _resetClientState() {
 /*  Initialize                                                         */
 /* ------------------------------------------------------------------ */
 
-drawPicture(document.getElementById("first-picture"));
 showView(lobbyView);
 
 /* Auto-fill room code from URL parameter (e.g. ?join=ABCD) */
