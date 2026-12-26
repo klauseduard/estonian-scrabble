@@ -14,11 +14,11 @@
 
 /* ---- The materials ---- */
 
-.table[data-surface="rag"] .surface__top { background: #35475a url("../img/rag.webp") 50% 0; }
-.table[data-surface="knit"] .surface__top { background: #2c3e50 url("../img/knit.webp") 50% 0; }
-.table[data-surface="plaid"] .surface__top { background: #26384a url("../img/plaid.webp") 50% 50%; }
-.table[data-surface="check"] .surface__top { background: #33475a url("../img/check.webp") 50% 50%; }
-.table[data-surface="wood"] .surface__top,
+.table[data-surface="rag"] :is(.surface__top, .cloth, .cloth i) { background: #35475a url("../img/rag.webp") 50% 0; }
+.table[data-surface="knit"] :is(.surface__top, .cloth, .cloth i) { background: #2c3e50 url("../img/knit.webp") 50% 0; }
+.table[data-surface="plaid"] :is(.surface__top, .cloth, .cloth i) { background: #26384a url("../img/plaid.webp") 50% 50%; }
+.table[data-surface="check"] :is(.surface__top, .cloth, .cloth i) { background: #33475a url("../img/check.webp") 50% 50%; }
+.table[data-surface="wood"] :is(.surface__top, .cloth, .cloth i),
 .surface__end i { background: #43372e url("../img/wood.webp"); background-blend-mode: soft-light; }
 
 /* ---- Candlelight ----

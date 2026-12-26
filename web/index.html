@@ -14,14 +14,15 @@
   <link rel="preconnect" href="https://fonts.googleapis.com">
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
   <link href="https://fonts.googleapis.com/css2?family=JetBrains+Mono:wght@700&family=Noto+Sans:wght@400;600;700&display=swap" rel="stylesheet">
-  <link rel="stylesheet" href="css/style.css?v=20261226j">
-  <link rel="stylesheet" href="css/board.css?v=20261226j">
-  <link rel="stylesheet" href="css/table.css?v=20261226j">
-  <link rel="stylesheet" href="css/surface.css?v=20261226j">
-  <link rel="stylesheet" href="css/talk.css?v=20261226j">
-  <link rel="stylesheet" href="css/candle.css?v=20261226j">
-  <link rel="stylesheet" href="css/first.css?v=20261226j">
-  <link rel="stylesheet" href="css/responsive.css?v=20261226j">
+  <link rel="stylesheet" href="css/style.css?v=20261226k">
+  <link rel="stylesheet" href="css/board.css?v=20261226k">
+  <link rel="stylesheet" href="css/table.css?v=20261226k">
+  <link rel="stylesheet" href="css/surface.css?v=20261226k">
+  <link rel="stylesheet" href="css/talk.css?v=20261226k">
+  <link rel="stylesheet" href="css/candle.css?v=20261226k">
+  <link rel="stylesheet" href="css/view3d.css?v=20261226k">
+  <link rel="stylesheet" href="css/first.css?v=20261226k">
+  <link rel="stylesheet" href="css/responsive.css?v=20261226k">
 </head>
 <body>
 
@@ -115,7 +116,7 @@
   </div>
 
   <!-- ===== GAME VIEW ===== -->
-  <div id="game-view" class="table hidden" data-surface="rag" data-board="candle" data-talk="story">
+  <div id="game-view" class="table hidden" data-surface="rag" data-board="candle" data-view="3d" data-talk="story">
     <!-- What the board lies on (surface.css): the material, the edge of the table,
          the candlelight, and a glow of it over everything -->
     <div class="surface" aria-hidden="true">
@@ -136,7 +137,11 @@
         <button id="table-leave-btn" class="leave on-desktop">Lahku mängust</button>
       </div>
     </section>
-    <main id="board-container" class="table__board"></main>
+    <div class="table__board">
+      <!-- The table top of the 3D view; it turns together with the board -->
+      <div class="cloth" aria-hidden="true"><i></i></div>
+      <main id="board-container"></main>
+    </div>
 
     <!-- Messages and moves: a sheet over the board on a phone; otherwise in the
          column beside the board, and in a wide window the messages on their own -->
@@ -229,6 +234,13 @@
           <button type="button" class="key" role="radio" data-board="candle">Küünlavalgel</button>
           <button type="button" class="key" role="radio" data-board="plain">Tavaline</button>
         </div>
+        <div class="view3d-choice">
+          <h3 id="view-label">3D-vaade</h3>
+          <div id="view-row" class="choice" role="radiogroup" aria-labelledby="view-label">
+            <button type="button" class="key" role="radio" data-view="3d">Sees</button>
+            <button type="button" class="key" role="radio" data-view="flat">Väljas</button>
+          </div>
+        </div>
         <h3 id="surface-label">Mängulaua taust</h3>
         <div id="surface-row" class="surfaces" role="radiogroup" aria-labelledby="surface-label">
           <button type="button" role="radio" data-surface="rag" aria-label="Kaltsuvaip"></button>
@@ -302,6 +314,6 @@
     </div>
   </div>
 
-  <script type="module" src="js/app.js?v=20261226j"></script>
+  <script type="module" src="js/app.js?v=20261226k"></script>
 </body>
 </html>
