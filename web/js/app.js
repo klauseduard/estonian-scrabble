@@ -3,8 +3,8 @@
  * Handles view routing (lobby <-> game) and orchestrates all modules.
  */
 
-import ScrabbleWebSocket from "./websocket.js?v=20261226d";
-import { initBoard, updateBoard, showBlankPicker } from "./board.js?v=20261226d";
+import ScrabbleWebSocket from "./websocket.js?v=20261226e";
+import { initBoard, updateBoard, showBlankPicker } from "./board.js?v=20261226e";
 import {
   initRack,
   updateRack,
@@ -17,8 +17,8 @@ import {
   resetRackOrder,
   shuffleRack,
   localToServerIdx,
-} from "./rack.js?v=20261226d";
-import { addMessage, addStoryMove, atEnd, colourClass } from "./talk.js?v=20261226d";
+} from "./rack.js?v=20261226e";
+import { addMessage, addStoryMove, atEnd, colourClass } from "./talk.js?v=20261226e";
 
 /* ------------------------------------------------------------------ */
 /*  State                                                              */
