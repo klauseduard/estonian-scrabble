@@ -9,7 +9,7 @@
  * bar over the rack shows only the forms that fit.
  */
 
-import { CASE_PARTS, VERB_PARTS, getLetterPoints } from "./constants.js?v=20261226zd";
+import { CASE_PARTS, VERB_PARTS, getLetterPoints } from "./constants.js?v=20261227b";
 
 /** The four letters in the order of their places. */
 const FOREIGN_LETTERS = ["f", "š", "z", "ž"];
@@ -48,7 +48,7 @@ let barEl = null;
 /** @type {string|null} The letter of the supply that the next tap on the board will lay. */
 let selected = null;
 
-/** @type {(caseCode: string) => void} */
+/** @type {(code: string) => void} */
 let onChoose = () => {};
 /** @type {() => void} */
 let onSelect = () => {};

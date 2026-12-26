@@ -4,7 +4,7 @@
  * (constants.js). A test sees to it that no code of the game lacks a name.
  */
 
-import { CASE_PARTS } from "./constants.js?v=20261226zd";
+import { CASE_PARTS } from "./constants.js?v=20261227b";
 
 const FORM_NAMES = {
   adt: "lühike sisseütlev",
@@ -97,7 +97,7 @@ function _mergePersons(names) {
  * @param {string[]} codes - in the order of game/forms.py
  * @returns {string}
  */
-export function describeForms(codes) {
+function describeForms(codes) {
   const casesIn = (number) =>
     codes.filter((code) => code.startsWith(`${number} `)).map((code) => CASE_NAMES[code.slice(3)]);
   const [one, many] = [casesIn("sg"), casesIn("pl")];

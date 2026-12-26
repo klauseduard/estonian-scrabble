@@ -553,7 +553,7 @@ def find_all_moves(
 ) -> List[Move]:
     """Find valid moves for the given rack on the current board.
 
-    *supply* holds the foreign letters beside the board of a case game: a move
+    *supply* holds the foreign letters beside the board of a form game: a move
     may use one of them besides the rack. Only the search with a DAWG does.
 
     When the wordlist exposes a DAWG, the search is exhaustive and
@@ -796,7 +796,7 @@ def select_move(
     No move forms a word of *avoid*, also not as a cross-word: a player has
     challenged those words.
 
-    In a case game, *supply* holds the foreign letters beside the board, and
+    In a form game, *supply* holds the foreign letters beside the board, and
     *claim_points* tells what the best claim for the words of a move is worth.
     Only "strong" plays for the claims. "easy" would avoid them instead: they
     lift a word above the middle range that it picks from.

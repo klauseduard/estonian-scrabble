@@ -103,6 +103,13 @@ class TestSwitch(_FormScenario):
                 room.open_rematch()
                 self.assertEqual(room.form_game, switch)
 
+    def test_the_first_page_learns_which_games_this_server_has(self):
+        """Without the file of the forms it must not offer a game that cannot start."""
+        with patch("server.app._shared_form_index", return_value=INDEX):
+            self.assertEqual(self._run(app_module.public_lobby())["kinds"], ["classic", "forms"])
+        with patch("server.app._shared_form_index", side_effect=FormIndexUnavailableError("x")):
+            self.assertEqual(self._run(app_module.public_lobby())["kinds"], ["classic"])
+
     def test_without_the_file_of_the_cases_the_player_reads_why(self):
         app_module.room_manager.rooms.clear()
         ws = _make_ws()

@@ -3,8 +3,8 @@
  * Handles view routing (lobby <-> game) and orchestrates all modules.
  */
 
-import ScrabbleWebSocket from "./websocket.js?v=20261226zd";
-import { initBoard, updateBoard, dropTile, showBlankPicker } from "./board.js?v=20261226zd";
+import ScrabbleWebSocket from "./websocket.js?v=20261227b";
+import { initBoard, updateBoard, dropTile, showBlankPicker } from "./board.js?v=20261227b";
 import {
   fieldName,
   fieldOf,
@@ -16,10 +16,10 @@ import {
   isFromSupply,
   showCards,
   updateCard,
-} from "./card.js?v=20261226zd";
-import { eitherOf } from "./forms.js?v=20261226zd";
-import { finishLaying, firstMoveOnTheWay, initLaying, layMove, squaresOnTheWay, startLaying } from "./laying.js?v=20261226zd";
-import { BAG_TIME, playArrival, playBag, playSignal, playTile, playTyping, setSound } from "./sound.js?v=20261226zd";
+} from "./card.js?v=20261227b";
+import { eitherOf } from "./forms.js?v=20261227b";
+import { finishLaying, firstMoveOnTheWay, initLaying, layMove, squaresOnTheWay, startLaying } from "./laying.js?v=20261227b";
+import { BAG_TIME, playArrival, playBag, playSignal, playTile, playTyping, setSound } from "./sound.js?v=20261227b";
 import {
   initRack,
   updateRack,
@@ -33,9 +33,9 @@ import {
   resetRackOrder,
   shuffleRack,
   localToServerIdx,
-} from "./rack.js?v=20261226zd";
-import { hideSlip, isSlipOpen, learnForms, toggleSlip } from "./slip.js?v=20261226zd";
-import { addMessage, addStoryMove, atEnd, colourClass, linkWords, typeMessage, typingTimes } from "./talk.js?v=20261226zd";
+} from "./rack.js?v=20261227b";
+import { hideSlip, isSlipOpen, learnForms, toggleSlip } from "./slip.js?v=20261227b";
+import { addMessage, addStoryMove, atEnd, colourClass, linkWords, typeMessage, typingTimes } from "./talk.js?v=20261227b";
 
 /* ------------------------------------------------------------------ */
 /*  State                                                              */
@@ -1835,6 +1835,15 @@ try {
   _chooseKind(localStorage.getItem(KIND_KEY));
 } catch { /* no storage: the classic game */ }
 
+/** Offer only the games that this server can start; what the browser remembers stays for another day. */
+function _offerKinds(kinds) {
+  const choices = [...kindRow.querySelectorAll("[role=radio]")];
+  for (const choice of choices) choice.classList.toggle("hidden", !kinds.includes(choice.dataset.kind));
+  kindRow.parentElement.classList.toggle("hidden", kinds.length < 2);
+  const chosen = choices.find((choice) => choice.getAttribute("aria-checked") === "true");
+  if (!kinds.includes(chosen.dataset.kind)) _chooseKind("classic");
+}
+
 /** The chosen time limits: [per turn, per game]; at most one is set. */
 function _timeLimits() {
   return [timerMode === "turn" ? timerSeconds : null, timerMode === "game" ? timerSeconds : null];
@@ -2386,12 +2395,13 @@ const publicRoomsList = document.getElementById("public-rooms-list");
 
 /** The public games, when there are any; an empty list would only take room. */
 async function _refreshPublicRooms() {
-  let rooms;
+  let rooms, kinds;
   try {
-    rooms = (await (await fetch("lobby")).json()).rooms;
+    ({ rooms, kinds } = await (await fetch("lobby")).json());
   } catch {
     return;  /* no answer: keep what is there */
   }
+  _offerKinds(kinds);
   /* A new list would take the button away from under a finger */
   const look = JSON.stringify(rooms);
   if (publicRoomsList.dataset.look === look || lobbyView.classList.contains("lobby--busy")) return;

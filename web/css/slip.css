@@ -17,6 +17,7 @@
   line-height: 1.45;
   box-shadow: 0 1px 0 rgba(255, 255, 255, 0.5) inset, 1px 2px 3px rgba(0, 0, 0, 0.45), 6px 12px 26px rgba(0, 0, 0, 0.5);
 }
+.slip:empty { display: none; }   /* a browser without popovers shows the element, and never fills it */
 .slip__word { color: #4A4739; font-size: 12px; font-weight: 600; letter-spacing: 0.08em; }
 .slip ul { list-style: none; }
 .slip li + li { margin-top: 5px; }

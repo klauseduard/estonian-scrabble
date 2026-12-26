@@ -44,6 +44,15 @@ def _shared_form_index() -> FormIndex:
     return FormIndex.load()
 
 
+def _playable_kinds() -> List[str]:
+    """The kinds of games that this server can start; Vormimäng needs the index of forms."""
+    try:
+        _shared_form_index()
+    except FormIndexUnavailableError:
+        return ["classic"]
+    return ["classic", "forms"]
+
+
 def _forms_of(word: str) -> List[Dict[str, str]]:
     """The readings of a played word. Without the index the page links to Sõnaveeb only."""
     try:
@@ -169,7 +178,7 @@ _register_types()
 
 @app.get("/lobby")
 async def public_lobby():
-    """List public rooms waiting for players."""
+    """List public rooms waiting for players, and the kinds of games on offer."""
     rooms = []
     for room in room_manager.rooms.values():
         if (
@@ -186,7 +195,7 @@ async def public_lobby():
                     "form_game": room.form_game,
                 }
             )
-    return {"rooms": rooms}
+    return {"rooms": rooms, "kinds": _playable_kinds()}
 
 
 @app.post("/seat")
