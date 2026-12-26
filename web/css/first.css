@@ -1,45 +1,61 @@
 /* ================================================================
-   The first page
-   A board by candlelight, with Estonian words on it, says what game this
-   is. On a phone it lies above the form. In a wide window it is the ground
-   of the whole page, and the form stands in its dark part.
-   img/first.webp is 3:2; first-small.webp is its left part, for phones.
+   The first page and the waiting room
+   A board by candlelight says what game this is, and what one can do stands on
+   its dark side. There are two shapes to press: a light tile starts a game, and
+   everything else has a fine line around it. A kind of game is shown by the
+   piece that it is played with, and the letters of a code lie down as tiles.
+   img/first.webp is 3:2; first-phone.webp is its left part, for phones.
    ================================================================ */
 
 .first {
-  --floor: #0D0B0B;
-  --line: #75695A;            /* the borders of fields and buttons */
-  --chosen: #E8C58A;
-  color-scheme: dark;         /* an empty checkbox must not be the brightest thing here */
-  --text-muted: #D0C6B8;
-  --panel-border: rgba(255, 220, 170, 0.2);
+  --floor: #0D0B0A;
+  --line: #75695A;                       /* around fields and quiet buttons */
+  --hair: rgba(255, 226, 184, 0.15);     /* between two groups */
+  --veil: rgba(255, 236, 206, 0.065);    /* a surface that carries something */
+  --lit: rgba(255, 206, 130, 0.17);      /* the same surface where the candle shines */
+  --light: #F3EBDD;
+  --muted: #C9BEAE;
+  --gold: #EFC57F;
+  --ink: #1F1710;
+  --tile: linear-gradient(165deg, #FBF0D6, #EFDBB1);
+  --control: 50px;
+  --round: 8px;
+
+  --picture: 132vw;                      /* the width of the whole photo */
+  --shift: -3vw;
+
+  position: relative;
   min-height: var(--screen);
-  display: flex;
-  flex-direction: column;
   background: var(--floor);
+  color: var(--light);
+  color-scheme: dark;
+  font-size: 15px;
+  line-height: 1.4;
+  -webkit-font-smoothing: antialiased;
 }
 
+/* ---- The photo ---- */
+
 .first__picture {
-  position: relative;
-  flex: none;
-  height: 91vw;
-  max-height: calc(var(--screen) * 0.56);
-  background: var(--floor) url("../img/first-small.webp") 50% 0 / 100% auto no-repeat;
+  position: absolute;
+  inset: 0 0 auto;
+  height: 67vw;                          /* the flame, EESTI and SÕNAMÄNG */
+  overflow: hidden;
+  background: url("../img/first-phone.webp") var(--shift) 0 / calc(var(--picture) * 0.78125) auto no-repeat;
 }
 .first__picture::after {
   content: "";
   position: absolute;
-  inset: auto 0 0;
-  height: 22%;
-  background: linear-gradient(transparent, var(--floor) 94%);
+  inset: 0;
+  background: linear-gradient(transparent 70%, rgba(13, 11, 10, 0.72) 88%, var(--floor) 99%);
 }
 /* Over the flame; it moves with the steps of the candle in surface.css */
 .first__glow {
   position: absolute;
-  left: 43%;
-  top: 7%;
-  width: 62vw;
-  height: 62vw;
+  left: calc(var(--picture) * 0.2885 + var(--shift));
+  top: calc(var(--picture) * 0.038);
+  width: calc(var(--picture) * 0.36);
+  aspect-ratio: 1;
   border-radius: 50%;
   background: radial-gradient(closest-side, rgba(255, 196, 110, 0.34), rgba(255, 160, 70, 0.1) 45%, transparent);
   transform: translate(-50%, -50%);
@@ -60,215 +76,262 @@
   81% { opacity: 0.97; }
   90% { opacity: 0.8; }
 }
-@media (prefers-reduced-motion: reduce) {
-  .first__glow { animation: none; }
-}
 
-.first .field { border-color: var(--line); background: rgba(8, 8, 10, 0.62); }
-.first .key:not(.key--main):not([aria-checked="true"]) { border-color: var(--line); background: rgba(50, 42, 36, 0.72); }
-/* What starts a game looks like a letter tile of the picture */
-.first .key--main:not(:disabled) {
-  border: 0;
-  background: linear-gradient(#F3E1BB, #E6CB98);
-  color: #1F1710;
-  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.6), 0 3px 0 #B4945F, 0 7px 12px rgba(0, 0, 0, 0.55);
-}
-.first .key--main:active:not(:disabled) { transform: translateY(2px); box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.6), 0 1px 0 #B4945F, 0 3px 6px rgba(0, 0, 0, 0.55); }
+/* ---- The column ---- */
 
-.first__page {
-  width: 100%;
-  max-width: 470px;
-  margin: -16px auto 0;      /* the title begins on the lower edge of the picture */
-  padding: 0 20px 24px;
-  position: relative;
-}
-
-.first__title { font-size: 26px; font-weight: 700; line-height: 1.2; color: #F7EAD2; text-shadow: 0 1px 8px #000000; }
-.first__sub { color: var(--text-muted); margin-bottom: 12px; }
-.first__label { display: block; font-weight: 600; margin-bottom: 4px; }
-.first__quiet { color: var(--text-muted); margin-bottom: 4px; }
-.first__error { color: var(--refused); font-size: 14px; }
-.first__error:not(:empty) { margin-top: 6px; }
-.first__note { margin-top: 20px; font-size: 13px; color: var(--text-muted); }
-
-/* The way back to a game comes before everything else */
-.first__open { margin-bottom: 18px; padding: 12px 14px 15px; border: 1px solid var(--line); border-radius: 10px; background: rgba(50, 42, 36, 0.72); }
-.first__open p { margin-bottom: 10px; }
-.first__open .key { width: 100%; min-height: 48px; }
-.first .first__open { margin-top: 0; }
+.first__page { position: relative; max-width: 480px; margin: 0 auto; padding: 60vw 20px 24px; }
+.first__title { font-size: 30px; font-weight: 600; line-height: 1.15; letter-spacing: -0.015em; color: #FBF1DE; text-shadow: 0 1px 12px #000000; }
+.first__sub { margin-top: 3px; color: var(--muted); }
+.first h2 { margin-bottom: 10px; font-size: 1em; font-weight: 600; line-height: 1.3; }
+.first__group { margin-top: 26px; }
+.first__note { margin-top: 20px; color: var(--muted); font-size: 0.87em; }
+.first__error { color: var(--refused); font-size: 0.93em; }
+.first__error:not(:empty) { margin-top: 8px; }
 .first__away { display: flex; flex-wrap: wrap; gap: 8px; }
 .first__away:not(:empty) { margin-top: 10px; }
-.first__away .key { min-width: 88px; min-height: 44px; }
 
-.first h2 { font-size: 1em; font-weight: 700; margin-bottom: 8px; }
-.first section { margin-top: 16px; }
-.first section + section { margin-top: 20px; padding-top: 16px; border-top: 1px solid var(--panel-border); }
+/* ---- The two shapes ---- */
 
-.first__pair { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; align-items: center; }
-.first__create > .key { width: 100%; min-height: 48px; }
-
-/* Most games need none of the settings, so they wait behind one line */
-.first__settings { margin-top: 6px; }
-.first__settings summary {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  min-height: 44px;
-  color: var(--text-muted);
-  cursor: pointer;
-  list-style: none;
-}
-.first__settings summary::-webkit-details-marker { display: none; }
-.first__settings summary::after {
-  content: "";
-  width: 0.5em;
-  height: 0.5em;
-  margin-right: 0.3em;
-  border: solid currentColor;
-  border-width: 0 2px 2px 0;
-  transform: translateY(-0.15em) rotate(45deg);
-}
-.first__settings[open] summary::after { transform: translateY(0.1em) rotate(225deg); }
-.first__settings summary:focus-visible { outline: 2px solid var(--chosen); outline-offset: 2px; border-radius: 4px; }
-.first__settings .first__pair { margin-top: 4px; }
-.first__pair .key { min-height: 48px; }
-
-/* One of several: the chosen one has a bright edge, like the chosen surface */
-.choice { display: grid; grid-auto-flow: column; grid-auto-columns: 1fr; gap: 6px; }
-.choice + .choice { margin-top: 6px; }
-.choice .key { padding: 0 4px; font-weight: 400; color: var(--text-muted); }
-.choice .key[aria-checked="true"] {
-  border-color: var(--chosen, var(--text-gold));
-  background: rgba(240, 200, 130, 0.14);
-  color: var(--text-light);
+.first .key {
+  min-height: var(--control);
+  padding: 4px 16px;
+  border: 1px solid var(--line);
+  border-radius: var(--round);
+  background: var(--veil);
+  color: var(--light);
   font-weight: 600;
-  box-shadow: inset 0 0 0 1px var(--chosen, var(--text-gold));
+  line-height: 1.25;
+  transition: background-color 0.15s, transform 0.1s;
 }
+.first .key:hover:not(:disabled) { filter: none; background-color: rgba(255, 236, 206, 0.13); }
+.first .key:active:not(:disabled) { transform: translateY(1px); }
+.first .key--main:not(:disabled) {
+  border: 0;
+  background: var(--tile);
+  color: var(--ink);
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.7), 0 2px 0 #B99B67, 0 8px 18px rgba(0, 0, 0, 0.4);
+}
+.first .key--main:hover:not(:disabled) { background: linear-gradient(165deg, #FFF7E4, #F6E4BE); }
+.first .key--main:active:not(:disabled) { box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.7), 0 1px 0 #B99B67; }
+.first .key:disabled { border-color: var(--hair); background: none; color: var(--muted); opacity: 1; }
+.first .key--wide { width: 100%; }
+.first__pair { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; }
 
-.check { display: flex; align-items: center; gap: 10px; min-height: 48px; cursor: pointer; }
-.check input { width: 22px; height: 22px; accent-color: var(--chosen); }
+.first .field { height: var(--control); border-color: var(--line); border-radius: var(--round); background: rgba(0, 0, 0, 0.35); }
+.first .field::placeholder { color: var(--muted); }
+.first .field[aria-invalid="true"] { border-color: var(--refused); }
 
-/* Somebody waits: a panel, so that it is seen before the form */
-.first .first__rooms { margin: 14px 0 18px; padding: 12px 14px 8px; border: 1px solid var(--line); border-radius: 10px; background: rgba(50, 42, 36, 0.72); }
-.first .first__rooms h2 { margin-bottom: 2px; }
-.first__rooms ul { list-style: none; }
-.first__rooms li { display: flex; align-items: center; gap: 8px; padding: 4px 0; }
-.first__rooms li + li { border-top: 1px solid var(--panel-border); }
-.first__rooms span { flex: 1; min-width: 0; overflow-wrap: anywhere; }
-.first__rooms .key { min-width: 88px; }
+.first :is(.key, summary, .kind):focus-visible,
+.first .check:has(input:focus-visible),
+.first .code:focus-within { outline: 2px solid #FFD98F; outline-offset: 2px; }
+.first .field:focus { border-color: #FFD98F; box-shadow: 0 0 0 1px #FFD98F; }
+
+/* ---- A letter tile ---- */
+
+.piece {
+  position: relative;
+  display: inline-grid;
+  place-items: center;
+  width: 1em;
+  height: 1em;
+  border-radius: 0.11em;
+  background: var(--tile);
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.8), inset 0 -0.06em 0 #D3B784, 0 0.1em 0.22em rgba(0, 0, 0, 0.55);
+  color: var(--ink);
+  font-size: var(--piece, 40px);
+  font-style: normal;
+  line-height: 1;
+}
+.piece b { font-size: 0.54em; font-weight: 700; transform: translateY(-4%); }
+.piece small { position: absolute; right: 0.36em; bottom: 0.48em; font-size: 0.23em; color: #55483A; }
+/* Doomino: two letters on one tile, in its darker wood */
+.piece--pair { width: 1.9em; grid-template-columns: 1fr 1fr; background: linear-gradient(165deg, #F3D5A0, #DFB877); }
+.piece--pair span { position: relative; display: grid; place-items: center; width: 100%; height: 100%; }
+.piece--pair span + span { box-shadow: -1px 0 0 rgba(90, 55, 15, 0.35); }
+/* Vormimäng: a field of its paper card, taken with the blue pen */
+.piece--card { width: 1.5em; border-radius: 0.05em; background: linear-gradient(170deg, #F4ECD9, #DCD0B5); box-shadow: 0 0.1em 0.22em rgba(0, 0, 0, 0.55); }
+.piece--card b { padding: 0.12em 0.34em 0.2em; border: 2px solid #1D4F86; border-radius: 1em; font-size: 0.42em; transform: none; }
+
+/* ---- The kinds of game ---- */
+
+.kinds { margin-top: 20px; }
+.kinds__row { display: grid; grid-auto-flow: column; grid-auto-columns: 1fr; gap: 4px; padding: 4px; border-radius: calc(var(--round) + 4px); background: var(--veil); }
+.kind {
+  display: grid;
+  justify-items: center;
+  align-content: center;
+  gap: 9px;
+  min-height: 92px;
+  padding: 10px 2px 9px;
+  border: 0;
+  border-radius: var(--round);
+  background: none;
+  color: var(--muted);
+  font: inherit;
+  cursor: pointer;
+  touch-action: manipulation;
+  transition: background-color 0.15s, color 0.15s;
+}
+.kind:hover { color: var(--light); }
+.kind .piece { transition: transform 0.18s ease-out; }
+.kind[aria-checked="true"] { background: var(--lit); box-shadow: inset 0 0 0 1px rgba(239, 197, 127, 0.75); color: var(--light); font-weight: 600; }
+.kind[aria-checked="true"] .piece { transform: translateY(-2px); }
+/* One short line for each, so that a choice never moves the buttons below it */
+.kinds .kind-note { min-height: 1.4em; margin-top: 10px; font-size: 0.93em; }
+.first .kind-note { color: var(--muted); }
+
+/* ---- A game with others ---- */
+
+.panel { padding: 13px 14px 14px; border-radius: var(--round); background: var(--lit); }
+.panel h2, .panel p { margin-bottom: 10px; }
+.first__open { margin-top: 20px; }
+
+.rooms { margin-top: 10px; }
+.rooms h2 { margin-bottom: 4px; font-weight: 400; color: var(--light); }
+.rooms ul { list-style: none; }
+.rooms li { display: flex; align-items: center; gap: 12px; }
+.rooms li + li { margin-top: 8px; padding-top: 8px; border-top: 1px solid var(--hair); }
+.rooms span { flex: 1; min-width: 0; overflow-wrap: anywhere; font-weight: 600; }
+.rooms .key { min-width: 88px; min-height: 44px; }
+
+.first__create { margin-top: 10px; }
+.first .check { display: flex; align-items: center; gap: 12px; min-height: 46px; border-radius: 4px; cursor: pointer; }
+.first .check input {
+  flex: none;
+  appearance: none;
+  display: grid;
+  place-items: center;
+  width: 22px;
+  height: 22px;
+  border: 1px solid var(--line);
+  border-radius: 5px;
+  outline: 0;
+  background: rgba(0, 0, 0, 0.35);
+  cursor: pointer;
+}
+.first .check input:checked { border-color: transparent; background: var(--tile); }
+.first .check input:checked::before { content: ""; width: 6px; height: 11px; margin-top: -3px; border: solid var(--ink); border-width: 0 2px 2px 0; transform: rotate(45deg); }
+.first__create > .check { margin-top: 6px; }
+
+/* Most games need none of the settings, so they wait behind one line, which tells what holds */
+.settings { border-top: 1px solid var(--hair); border-bottom: 1px solid var(--hair); }
+.settings summary { display: flex; align-items: center; gap: 12px; min-height: 48px; border-radius: 4px; cursor: pointer; list-style: none; }
+.settings summary::-webkit-details-marker { display: none; }
+.settings summary::after { content: ""; flex: none; width: 8px; height: 8px; margin: -5px 3px 0 0; border: solid var(--muted); border-width: 0 1.5px 1.5px 0; transform: rotate(45deg); }
+.settings[open] summary::after { margin-top: 4px; transform: rotate(225deg); }
+.settings__now { flex: 1; text-align: right; color: var(--muted); }
+.settings[open] { padding-bottom: 8px; }
+.first .choice { display: grid; grid-auto-flow: column; grid-auto-columns: 1fr; gap: 4px; padding: 4px; border-radius: calc(var(--round) + 4px); background: var(--veil); }
+.first .choice + .choice { margin-top: 8px; }
+.first .choice .key { min-width: 0; min-height: 44px; padding: 0 4px; border: 0; background: none; color: var(--muted); font-weight: 400; }
+.first .choice .key[aria-checked="true"] { background: var(--lit); box-shadow: inset 0 0 0 1px rgba(239, 197, 127, 0.75); color: var(--light); font-weight: 600; }
+
+.join { display: flex; align-items: center; gap: 12px; margin-top: 16px; }
+.join label { flex: 1; line-height: 1.25; }
+.code { --piece: 38px; position: relative; display: flex; gap: 5px; border-radius: 4px; }
+.code .piece:empty { background: rgba(0, 0, 0, 0.35); box-shadow: inset 0 0 0 1px var(--line); }
+.code input { position: absolute; inset: -6px 0; width: 100%; border: 0; outline: 0; background: none; color: transparent; caret-color: transparent; font-size: 16px; text-transform: uppercase; cursor: text; }
+.code input::selection { background: none; }
+.code:focus-within .piece--next { box-shadow: inset 0 0 0 2px #FFD98F; }
 
 /* A game is being set up: no other tap counts */
 .lobby--busy { cursor: progress; }
 
-/* Opened from an invitation: the friend only enters a name and joins */
-.lobby--invited .first__kind,
-.lobby--invited .first__solo,
-.lobby--invited .first__create,
-.lobby--invited .first__rooms { display: none; }
-.lobby--invited .first__join { border-top: none; padding-top: 0; }
+/* Opened from an invitation: the code is there already, so a name is enough */
+.lobby--invited :is(.kinds, .first__solo, .first__others > h2, .rooms, .first__create, .first__note) { display: none; }
+.lobby--invited .join { flex-wrap: wrap; margin-top: 14px; }
+.lobby--invited .join .key { flex: 1 0 100%; }
 
-/* A tablet held upright: the whole picture, or the words would lie under the title */
-@media (min-width: 560px) {
-  .first__picture { height: 66.6vw; background-image: url("../img/first.webp"); }
-  .first__glow { left: 28.85%; top: 5.7%; width: 40vw; height: 40vw; }
+/* ---- The waiting room ---- */
+
+.waiting .first__head { display: flex; align-items: center; justify-content: space-between; gap: 16px; }
+.waiting .first__head .key { min-height: 44px; font-weight: 400; background: rgba(13, 11, 10, 0.6); }
+.waiting #waiting-kind { margin-top: 12px; font-size: 0.93em; }
+.waiting__code { --piece: 46px; display: flex; align-items: center; justify-content: space-between; gap: 12px; margin: 16px 0 14px; color: var(--muted); }
+.waiting__tiles { display: flex; gap: 5px; }
+.waiting .check { margin-top: 6px; }
+.waiting__public, .waiting__status { margin-top: 12px; color: var(--muted); font-size: 0.93em; }
+
+/* Four seats: who sits there has the tile with the first letter of the name */
+.seats { --piece: 34px; display: grid; grid-template-columns: 1fr 1fr; gap: 8px; list-style: none; }
+.seat { display: grid; grid-template-columns: auto 1fr; align-items: center; column-gap: 12px; min-width: 0; min-height: 60px; padding: 8px 12px; border-radius: var(--round); background: var(--veil); }
+.seat .piece { grid-row: 1 / 3; }
+/* Two lines: "Arvuti (lihtne)" and "Arvuti (tugev)" differ only at their end */
+.seat__name { display: -webkit-box; overflow: hidden; align-self: end; font-weight: 600; line-height: 1.25; overflow-wrap: anywhere; -webkit-box-orient: vertical; -webkit-line-clamp: 2; }
+.seat__name:last-child { grid-row: 1 / 3; align-self: center; }
+.seat__role { align-self: start; color: var(--muted); font-size: 0.87em; line-height: 1.3; }
+.seat--you { background: var(--lit); }
+.seat--computer .piece { background: linear-gradient(165deg, #2F7E97, #1C5A6E); box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.3), 0 0.1em 0.22em rgba(0, 0, 0, 0.55); color: #FFFFFF; }
+.seat--free { background: none; box-shadow: inset 0 0 0 1px var(--hair); }
+.seat--free .piece { background: none; box-shadow: inset 0 0 0 1px var(--hair); }
+.waiting__computers { margin-top: 10px; }
+.waiting__computers .key { padding: 4px 8px; font-weight: 400; }
+.waiting__start { margin-top: 24px; }
+
+/* ---- Phones: little stands on these two pages, or everything must fit ---- */
+
+@media (max-width: 559px) {
+  .lobby--invited { --picture: 152vw; --shift: -10vw; }
+  .lobby--invited .first__picture { height: 77vw; }
+  .lobby--invited .first__page { padding-top: 70vw; }
+  .waiting { --picture: 150vw; --shift: -9vw; }
+  .waiting .first__picture { height: 34vw; }
+  .waiting .first__page { padding-top: 27vw; }
+}
+@media (max-width: 374px) {
+  .first { --control: 48px; }
+  .first__title { font-size: 27px; }
+  .first__page { padding-inline: 16px; }
+  .code { --piece: 34px; }
+  .join { gap: 9px; }
 }
 
-/* The picture is the page, and the form stands at its dark side */
+/* ---- A tablet held upright ---- */
+
+@media (min-width: 560px) {
+  .first { --picture: 100vw; --shift: 0px; }
+  .first__picture { height: 51vw; background: url("../img/first.webp") 0 0 / 100% auto no-repeat; }
+  .first__page { padding-top: 47vw; }
+}
+
+/* ---- A wide window: the photo is the page, and the column stands on its dark side ---- */
+
 @media (min-aspect-ratio: 5/4) and (min-width: 560px) {
   .first {
-    --text: clamp(14px, calc(var(--screen) * 0.0145), 19px);
     --picture: max(100vw, calc(var(--screen) * 1.5));
-    --shift: calc(var(--picture) * -0.025);   /* of the rug beside the board, for more room at the form */
-    flex-direction: row;
-    font-size: var(--text);
+    --shift: calc(var(--picture) * -0.03);
+    --column: clamp(300px, 29vw, 520px);
+    --margin: clamp(20px, 4.4vw, 110px);
+    --edge: calc(100% - var(--column) - var(--margin));
+    --control: clamp(44px, calc(var(--screen) * 0.056), 58px);
+    font-size: clamp(14px, calc(var(--screen) * 0.0172), 19px);
   }
   /* A layer of its own and not a fixed background: iPhones scroll those */
-  .first__picture { position: fixed; inset: 0; height: auto; max-height: none; background-position: var(--shift) 0; background-size: var(--picture) auto; }
-  .first__picture::after { content: none; }
-  .first__glow { left: calc(var(--picture) * 0.2885 + var(--shift)); top: calc(var(--picture) * 0.038); width: 34vw; height: 34vw; }
-  .first__page {
-    flex: 0 0 clamp(340px, 39vw, 600px);
-    display: flex;
-    flex-direction: column;
-    justify-content: center;
-    max-width: none;
-    margin: 0 0 0 auto;
-    padding: 14px clamp(20px, 2.6vw, 48px) 14px clamp(40px, 5vw, 96px);  /* a calm dark strip before the text */
-    background: linear-gradient(90deg, rgba(12, 10, 10, 0), rgba(12, 10, 10, 0.86) 8%, rgba(12, 10, 10, 0.95) 16%);
-  }
+  .first__picture { position: fixed; inset: 0; height: auto; background-position: var(--shift) 0; background-size: var(--picture) auto; }
+  /* The table fades out of the light, without an edge between the photo and the column */
+  .first__picture::after { background: linear-gradient(90deg, transparent calc(var(--edge) - 20%), rgba(13, 11, 10, 0.5) calc(var(--edge) - 8%), rgba(13, 11, 10, 0.9) var(--edge), rgba(13, 11, 10, 0.96) calc(var(--edge) + 9%)); }
+  /* It begins at the top and does not stand in the middle: opened settings must not move the buttons */
+  .first__page { width: var(--column); max-width: none; margin: 0 var(--margin) 0 auto; padding: clamp(14px, calc(var(--screen) * 0.075), 110px) 0 20px; }
+  .first__title { font-size: 2.35em; }
+  .first__group { margin-top: 1.9em; }
+  .kinds { margin-top: 1.5em; }
+  .kinds__row { --piece: 2.9em; }
+  .kind { min-height: 6.4em; }
+  .waiting__code { --piece: 3.3em; }
+  .code { --piece: 2.6em; }
+  .seats { --piece: 2.4em; }
+}
+/* A phone on its side */
+@media (min-aspect-ratio: 5/4) and (min-width: 560px) and (max-height: 519px) {
+  .first { --column: clamp(300px, 46vw, 420px); }
 }
 
-@media (min-aspect-ratio: 5/4) and (min-width: 800px) {
-  .first__title { font-size: 2.1em; }
-  .first__sub { margin-bottom: 0.6em; }
-  .first section { margin-top: 0.9em; }
-  .first section + section { margin-top: 1em; padding-top: 0.9em; }
-  .first__note { margin-top: 0.8em; font-size: 0.9em; }
-  .first .key, .first .field, .first .check { min-height: 44px; height: 44px; }
-
-  /* What a field is stands on the left, the field on the right */
-  .first__row { display: grid; grid-template-columns: 7.4em 1fr; align-items: center; }
-  .first__row > * { margin-bottom: 0; }
-  .first__row .choice + .choice { grid-column: 2; }
-  .first__error { padding-left: 7.4em; }
-  .first .choice .key { padding: 0; }
+@media (prefers-reduced-motion: reduce) {
+  .first__glow { animation: none; }
+  .kind, .kind .piece, .first .key { transition: none; }
 }
-
-/* ================================================================
-   The waiting room: the same page, with the players instead of the form
-   ================================================================ */
-
-.waiting__code-row { display: flex; align-items: center; gap: 12px; margin: 8px 0 12px; color: var(--text-muted); }
-.waiting__code { display: flex; gap: 4px; }
-.waiting__tile {
-  display: grid;
-  place-items: center;
-  width: 42px;
-  height: 42px;
-  border-radius: 5px;
-  background: linear-gradient(160deg, #FBEFD2, #EFD9AC);
-  color: var(--tile-letter);
-  font-size: 23px;
-  font-weight: 700;
-  line-height: 1;
-  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.75), inset 0 -3px 0 #CDAF79, 1px 2px 0 #8C6E42, 3px 6px 7px rgba(10, 6, 4, 0.55);
-}
-.waiting__wide { width: 100%; min-height: 48px; }
-.waiting__public { margin-top: 10px; color: var(--text-muted); font-size: 0.9em; }
-.waiting h2 { margin: 16px 0 6px; }
-
-.waiting__players { list-style: none; }
-.waiting__players li,
-.waiting__add-ai {
-  display: flex;
-  align-items: center;
-  gap: 8px;
-  width: 100%;
-  min-height: 44px;
-  margin-bottom: 6px;
-  padding: 0 12px;
-  border: 1px solid transparent;
-  border-radius: 6px;
-}
-.waiting__players li { background: rgba(255, 240, 215, 0.09); }
-.waiting__name { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-/* A free seat that a computer can take */
-.waiting__add-ai { border: 1px dashed var(--line); background: none; color: var(--text-muted); font: inherit; text-align: left; cursor: pointer; }
-.waiting__add-ai:hover { border-color: var(--chosen); color: var(--text-light); }
-.waiting__add-ai:focus-visible { outline: 2px solid var(--chosen); outline-offset: 2px; }
-
-.badge { flex: none; padding: 2px 8px; border: 1px solid var(--line); border-radius: 10px; color: var(--text-muted); font-size: 11px; font-weight: 600; text-transform: uppercase; }
-.badge--you { border-color: transparent; background: #E6CB98; color: #1F1710; }
-.badge--ai { border-color: transparent; background: #1C6076; color: #FFFFFF; }
-
-.waiting__start { margin-top: 10px; }
-.waiting__start:disabled { border: 1px solid var(--line); }
-.waiting__status { min-height: 1.4em; margin: 10px 0; color: var(--text-muted); font-size: 0.9em; }
-.waiting__status:empty { min-height: 0; margin: 18px 0 0; }  /* or a tap meant for the start leaves the room */
-.waiting .first__note { margin-top: 12px; }
-.waiting .first__note a { color: var(--chosen); }
-
-/* On a phone only the candle, so that all seats and the start fit on the screen */
-@media not all and (min-aspect-ratio: 5/4) and (min-width: 560px) {
-  .waiting .first__picture { height: 34vw; }
+/* The browser draws no backgrounds here, so the typed code must be seen itself */
+@media (forced-colors: active) {
+  .code input { color: CanvasText; letter-spacing: 1.4em; }
+  .kind[aria-checked="true"], .first .choice .key[aria-checked="true"] { outline: 3px solid Highlight; }
 }

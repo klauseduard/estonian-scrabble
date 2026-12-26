@@ -4,7 +4,7 @@
  * (constants.js). A test sees to it that no code of the game lacks a name.
  */
 
-import { CASE_PARTS } from "./constants.js?v=20261227i";
+import { CASE_PARTS } from "./constants.js?v=20261227j";
 
 const FORM_NAMES = {
   adt: "lühike sisseütlev",
