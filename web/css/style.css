@@ -524,11 +524,15 @@ body {
   font-size: 13px;
   line-height: 1.6;
 }
-.two-letter-words summary {
+.two-letter-words summary,
+.looks summary {
   font-size: 14px;
   font-weight: 700;
   color: var(--text-gold);
   cursor: pointer;
+  /* A finger needs more than the line is high; the text stays where it was */
+  padding: 12px 0;
+  margin: -12px 0;
 }
 .two-letter-words dt {
   margin-top: 8px;
