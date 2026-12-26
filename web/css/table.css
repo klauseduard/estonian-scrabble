@@ -73,6 +73,22 @@
 .bag { min-width: 36px; display: flex; flex-direction: column; align-items: center; font-size: 14px; font-weight: 700; line-height: 1.2; }
 .bag svg { width: 18px; height: 18px; color: var(--text-muted); }
 .bag__label, .room { display: none; }
+.leave {
+  position: relative;
+  padding: 0.15em 0.7em;
+  border: 1px solid var(--quiet-border);
+  border-radius: 5px;
+  background: none;
+  color: var(--text-light);
+  font: inherit;
+  font-size: 0.93em;
+  white-space: nowrap;
+  cursor: pointer;
+}
+/* A finger needs more than the line is high */
+.leave::before { content: ""; position: absolute; inset: -9px 0; }
+.leave:hover { border-color: var(--text-gold); }
+.leave:focus-visible { outline: 2px solid var(--text-gold); outline-offset: 2px; }
 
 /* ---- The line above the rack ---- */
 
@@ -261,7 +277,7 @@
   .player__clock { font-size: 1em; }
   .player__last { display: block; font-size: 0.9em; line-height: 1.35; color: var(--text-muted); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
   .player__last:empty::before { content: "\00a0"; }  /* the cells keep one height */
-  .scores__meta { grid-column: 1 / -1; justify-content: space-between; color: var(--text-muted); }
+  .scores__meta { grid-column: 1 / -1; justify-content: space-between; gap: 8px; color: var(--text-muted); white-space: nowrap; }
   .bag { min-width: 0; font-size: 1em; font-weight: 400; }
   .bag svg, .bag__count { display: none; }
   .bag__label, .room { display: inline; }
@@ -359,7 +375,12 @@
   .table { gap: 6px 10px; --col: clamp(290px, 28em, 46vw); --rack-tile-size: calc((var(--col) - 36px) / 7); }
   .player { padding: 1px 8px; }
   .player__score { font-size: 1.2em; }
-  .player__last, .scores__meta { display: none; }
+  .player__last { display: none; }
+  /* The column may need more height than the board has */
+  .table { height: var(--screen); }
+  .bag { flex-direction: row; gap: 5px; }
+  .bag svg, .bag__count { display: inline; }
+  .bag__label { display: none; }
   .talk { visibility: hidden; }
   #arrange-btn, #submit-btn { grid-column: span 3; order: -1; }
   #talk-btn { display: inline-flex !important; }
@@ -367,4 +388,9 @@
   .controls--exchange > #talk-btn { display: none !important; }
   .talk--open { visibility: visible; grid-area: scores / scores / controls / controls; z-index: 30; background: var(--page-bg); }
   .talk__close { display: block; }
+}
+
+/* The smallest phones on their side, with four players */
+@media (min-aspect-ratio: 5/4) and (min-width: 560px) and (max-height: 345px) {
+  .table { row-gap: 4px; padding: 6px 8px; grid-template-rows: auto minmax(0, 1fr) minmax(30px, auto) auto auto; }
 }
