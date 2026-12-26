@@ -6,7 +6,7 @@
  * attribute of the table, so changing it does not touch the items.
  */
 
-import { getLetterPoints } from "./constants.js?v=20261226s";
+import { getLetterPoints } from "./constants.js?v=20261226u";
 
 /** @type {Map<string, number>} The colour of each player, 1 to 4, by the order of appearance. */
 const colours = new Map();
@@ -81,38 +81,57 @@ export function addMessage(list, name, text) {
   return item;
 }
 
-/* In milliseconds. The whole message is there after this time at the latest,
-   because a reader is faster than a typist. */
-const LONGEST_TYPING = 1100;
+/**
+ * When each symbol of a message is typed, in milliseconds: uneven, with a short
+ * pause between words, at about ten symbols a second, as a fast typist does it.
+ * Only the longest messages come a little faster, at about thirteen.
+ * @param {string} text
+ * @returns {number[]}
+ */
+export function typingTimes(text) {
+  const symbols = [...text];
+  const long = Math.min(1, Math.max(0, (symbols.length - 20) / 80));
+  const pace = 95 - 25 * long;
+  let at = 0;
+  return symbols.map((symbol) => {
+    const time = at;
+    at += pace * (0.6 + 0.8 * Math.random()) * (symbol === " " ? 1.5 : 1);
+    return time;
+  });
+}
 
 /**
- * Let the text of a message appear letter by letter. The whole text keeps its
+ * Let the text of a message appear symbol by symbol. The whole text keeps its
  * place from the start, so that no line jumps.
  * @param {HTMLElement} item - as addMessage returned it
- * @returns {number} how long it takes, in milliseconds
+ * @param {number[]} times - when each symbol appears
+ * @returns {() => void} shows the whole text at once
  */
-export function typeMessage(item) {
+export function typeMessage(item, times) {
+  if (matchMedia("(prefers-reduced-motion: reduce)").matches) return () => {};
   const box = item.querySelector(".msg__text");
-  const letters = [...box.textContent];
-  const time = Math.min(LONGEST_TYPING, 90 + 38 * letters.length);
-  if (matchMedia("(prefers-reduced-motion: reduce)").matches) return time;
-
+  const text = box.textContent;
+  const symbols = [...text];
   const written = document.createTextNode("");
   const rest = _element("span", "msg__rest");
   box.replaceChildren(written, rest);
   const start = performance.now();
+  let count = 0;
   const step = (now) => {
-    const count = Math.ceil(letters.length * Math.max(0, now - start) / time);
-    if (count >= letters.length) {
-      box.textContent = letters.join("");
+    while (count < symbols.length && times[count] <= now - start) count++;
+    if (count === symbols.length) {
+      box.textContent = text;
       return;
     }
-    written.data = letters.slice(0, count).join("");
-    rest.textContent = letters.slice(count).join("");
+    written.data = symbols.slice(0, count).join("");
+    rest.textContent = symbols.slice(count).join("");
     requestAnimationFrame(step);
   };
   step(start);
-  return time;
+  return () => {
+    count = symbols.length;
+    box.textContent = text;
+  };
 }
 
 /**

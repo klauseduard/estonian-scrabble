@@ -6,7 +6,7 @@
  * nothing in the game waits for them. finishLaying() ends the show at any time.
  */
 
-import { playSignal, playTile } from "./sound.js?v=20261226s";
+import { playSignal, playTile } from "./sound.js?v=20261226u";
 
 /* In milliseconds */
 const AFTER_SIGNAL = 620;
@@ -33,18 +33,26 @@ export function initLaying(callbacks) {
 }
 
 /**
- * Lay a move after those that are on their way already.
+ * Let a move wait behind those that are on their way already.
  * @param {number} index - its place in the history of the game
  * @param {Square[]} tiles
  */
 export function layMove(index, tiles) {
   const squares = [...tiles].sort((a, b) => a.row - b.row || a.col - b.col);
-  const idle = queue.length === 0;
-  queue.push({ index, squares, signalled: document.hidden });
+  queue.push({ index, squares, signalled: false });
+}
+
+/**
+ * Start with the moves in the queue, unless that has happened already.
+ * @param {number} delay - in milliseconds
+ */
+export function startLaying(delay) {
   if (document.hidden) {
-    playSignal();  /* it calls the player back; the tiles wait until somebody sees them */
-  } else if (idle) {
-    _step();
+    /* The signal calls the player back; the tiles wait until somebody sees them */
+    if (queue.some((move) => !move.signalled)) playSignal(delay / 1000);
+    for (const move of queue) move.signalled = true;
+  } else if (timer === null) {
+    _wait(delay);
   }
 }
 

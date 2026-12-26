@@ -3,13 +3,14 @@
  * Handles view routing (lobby <-> game) and orchestrates all modules.
  */
 
-import ScrabbleWebSocket from "./websocket.js?v=20261226s";
-import { initBoard, updateBoard, dropTile, showBlankPicker } from "./board.js?v=20261226s";
-import { finishLaying, firstMoveOnTheWay, initLaying, layMove, squaresOnTheWay } from "./laying.js?v=20261226s";
-import { playChime, playSignal, playTile, playTyping, setSound } from "./sound.js?v=20261226s";
+import ScrabbleWebSocket from "./websocket.js?v=20261226u";
+import { initBoard, updateBoard, dropTile, showBlankPicker } from "./board.js?v=20261226u";
+import { finishLaying, firstMoveOnTheWay, initLaying, layMove, squaresOnTheWay, startLaying } from "./laying.js?v=20261226u";
+import { BAG_TIME, playBag, playChime, playSignal, playTile, playTyping, setSound } from "./sound.js?v=20261226u";
 import {
   initRack,
   updateRack,
+  dropRackTiles,
   getSelectedTileIdx,
   getSelectedTileLetter,
   clearSelection,
@@ -19,8 +20,8 @@ import {
   resetRackOrder,
   shuffleRack,
   localToServerIdx,
-} from "./rack.js?v=20261226s";
-import { addMessage, addStoryMove, atEnd, linkWords, typeMessage } from "./talk.js?v=20261226s";
+} from "./rack.js?v=20261226u";
+import { addMessage, addStoryMove, atEnd, linkWords, typeMessage, typingTimes } from "./talk.js?v=20261226u";
 
 /* ------------------------------------------------------------------ */
 /*  State                                                              */
@@ -575,7 +576,6 @@ function _clearLastGame() {
 
 function _onGameStarted() {
   _clearLastGame();
-  playChime();
 }
 
 function _onGameState(msg) {
@@ -660,8 +660,9 @@ function _getMyName() {
   return null;
 }
 
-/** How long the keys sound for a message that is not in sight, in milliseconds. */
-const UNSEEN_TYPING = 400;
+/** Show the whole message that is being typed. The next message does it, and a tap on the list. */
+let finishTyping = () => {};
+chatMessages.addEventListener("click", () => finishTyping());
 
 function _onChat(msg) {
   if (msg.about_move) return;  /* the moves come with the state of the game */
@@ -678,8 +679,16 @@ function _onChat(msg) {
     _renderUnread();
   }
   if (follow) chatMessages.scrollTop = chatMessages.scrollHeight;
-  /* Where nobody sees the letters come, a few keys tell that there is a message */
-  if (!msg.system && !isMine) playTyping(seen ? typeMessage(item) : UNSEEN_TYPING);
+  if (!msg.system && !isMine) {
+    finishTyping();
+    const times = typingTimes(msg.text);
+    const silence = playTyping(msg.text, times);
+    const showAll = seen ? typeMessage(item, times) : () => {};
+    finishTyping = () => {
+      silence();
+      showAll();
+    };
+  }
 }
 
 /* ------------------------------------------------------------------ */
@@ -869,14 +878,27 @@ function _renderGame() {
   /* The time can run out while the player chooses tiles to exchange */
   if (!isMyTurn && isExchangeMode()) setExchangeMode(false);
 
+  const isNewGame = !gameHasStarted;
   const turnStarts = _handleTurnChange(isMyTurn);
-  const theyLay = _noticeMoves();
-  if (turnStarts && !theyLay) playSignal();
+  const { theyLay, exchanged, played } = _noticeMoves();
 
   _drawBoard();
+  const firstLook = ownTiles === null && !isNewGame;
   _dropOwnTiles();
 
-  updateRack(gameState.rack || [], (gameState.current_turn_tiles || []).length);
+  const drawn = updateRack(gameState.rack || [], (gameState.current_turn_tiles || []).length, played);
+
+  /* One after another, in milliseconds: the bag is shaken, for the first tiles
+     and when somebody exchanges some; the new tiles come to the rack; and then
+     the others knock on the table */
+  let time = 0;
+  if (isNewGame || exchanged) {
+    playBag();
+    time = BAG_TIME;
+  }
+  if (drawn.length > 0 && !firstLook) time = dropRackTiles(drawn, time + 100) + 200;
+  if (theyLay) startLaying(time);
+  else if (turnStarts) playSignal(time / 1000);
   _renderNews();
   _renderControlsNow();
 }
@@ -921,8 +943,9 @@ initLaying({
 });
 
 /**
- * Start to lay the new moves of the others.
- * @returns {boolean} whether there are any
+ * See what is new in the history, and start to lay the new moves of the others.
+ * @returns {{theyLay: boolean, exchanged: boolean, played: boolean}} whether others
+ *   lay tiles now, somebody exchanged tiles, and this player has played a word
  */
 function _noticeMoves() {
   const history = gameState.move_history || [];
@@ -930,6 +953,7 @@ function _noticeMoves() {
   knownMoves = history.length;
   const mine = (move) => move.player_name === _getMyName();
   const fresh = history.slice(before);
+  const exchanged = fresh.some((move) => move.action === "exchange");
 
   /* What the player does must not wait, and a move that was taken back is gone */
   if (
@@ -937,11 +961,11 @@ function _noticeMoves() {
     fresh.some((move) => mine(move) || move.action === "challenge_accepted")
   ) {
     finishLaying();
-    return false;
+    return { theyLay: false, exchanged, played: fresh.some((move) => mine(move) && move.action === "word") };
   }
   const theirs = fresh.filter((move) => move.action === "word");
   theirs.forEach((move) => layMove(history.indexOf(move), move.tiles));
-  return theirs.length > 0;
+  return { theyLay: theirs.length > 0, exchanged, played: false };
 }
 
 /** The player's own tiles fall one by one too; there are several after a hint. */
@@ -1915,6 +1939,7 @@ function _showNewest() {
 
 talkBtn.addEventListener("click", () => {
   _setSheets({ talkOpen: true });
+  finishTyping();
   _showNewest();
 });
 menuBtn.addEventListener("click", () => {
@@ -2033,6 +2058,7 @@ function _resetClientState() {
   }
 
   /* Reset chat, sheets and clocks */
+  finishTyping();
   chatMessages.replaceChildren();
   toldMoves = 0;
   finishLaying();
