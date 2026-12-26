@@ -3,8 +3,8 @@
  * Handles view routing (lobby <-> game) and orchestrates all modules.
  */
 
-import ScrabbleWebSocket from "./websocket.js?v=20261226i";
-import { initBoard, updateBoard, showBlankPicker } from "./board.js?v=20261226i";
+import ScrabbleWebSocket from "./websocket.js?v=20261226j";
+import { initBoard, updateBoard, showBlankPicker } from "./board.js?v=20261226j";
 import {
   initRack,
   updateRack,
@@ -17,8 +17,8 @@ import {
   resetRackOrder,
   shuffleRack,
   localToServerIdx,
-} from "./rack.js?v=20261226i";
-import { addMessage, addStoryMove, atEnd, colourClass, nameTile } from "./talk.js?v=20261226i";
+} from "./rack.js?v=20261226j";
+import { addMessage, addStoryMove, atEnd, colourClass, nameTile } from "./talk.js?v=20261226j";
 
 /* ------------------------------------------------------------------ */
 /*  State                                                              */
@@ -1391,6 +1391,8 @@ function _ask(question, yes, no, isFinal = true) {
 function showError(message) {
   if (!lobbyView.classList.contains("hidden")) {
     _lobbyError(message);
+  } else if (!waitingView.classList.contains("hidden")) {
+    waitingStatus.textContent = message;  /* the box for errors belongs to the table */
   } else {
     toast.show(message, true);
   }
