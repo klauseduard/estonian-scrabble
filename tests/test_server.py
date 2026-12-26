@@ -1,13 +1,17 @@
 """Tests for the FastAPI WebSocket server."""
 
+import ast
 import asyncio
+import re
 import unittest
+from pathlib import Path
 from unittest.mock import ANY, AsyncMock, MagicMock, patch
 
 from fastapi import WebSocketDisconnect
 
 from game.ai_player import Move
 from game.state import GameState
+from server import app as app_module
 from server.room import Room, RoomManager, _generate_room_code
 from server.serialization import serialize_game_over, serialize_game_state
 
@@ -333,7 +337,7 @@ class TestWebSocketFlow(unittest.TestCase):
         self._run(self.pass_turn(ws2, room))
         msg = ws2.send_json.call_args[0][0]
         self.assertEqual(msg["type"], "error")
-        self.assertIn("Not your turn", msg["message"])
+        self.assertEqual(msg["message"], app_module._ERR_NOT_YOUR_TURN)
 
 
 class TestMoveHistory(unittest.TestCase):
@@ -2020,6 +2024,49 @@ class TestDeadSocket(_RoomScenario):
                 self._run(room.broadcast({"type": "chat"}))
                 self._run(room.broadcast_game_state())
                 self.assertEqual(ws["Bob"].send_json.call_count, 2)
+
+
+class TestErrorMessages(unittest.TestCase):
+    """Players read the errors, so all of them are in Estonian."""
+
+    _ENGLISH = re.compile(
+        r"\b(the|is|are|not|no|to|a|you|your|only|at|can|cannot|must|be|game|room|player|players"
+        r"|tile|turn|hints|invalid|missing|unknown|message|request|join)\b",
+        re.IGNORECASE,
+    )
+
+    @staticmethod
+    def _sent_texts():
+        """The text of every message given to _send_error, by its line in app.py."""
+        tree = ast.parse(Path(app_module.__file__).read_text(encoding="utf-8"))
+        for node in ast.walk(tree):
+            if not (isinstance(node, ast.Call) and getattr(node.func, "id", "") == "_send_error"):
+                continue
+            message = node.args[1]
+            if isinstance(message, ast.Name) and message.id.startswith("_ERR_"):
+                yield node.lineno, getattr(app_module, message.id)
+            elif isinstance(message, ast.JoinedStr):
+                yield node.lineno, "".join(
+                    part.value for part in message.values if isinstance(part, ast.Constant)
+                )
+            elif isinstance(message, ast.Constant):
+                yield node.lineno, message.value
+
+    def test_every_error_is_in_estonian(self):
+        texts = list(self._sent_texts())
+        self.assertGreater(len(texts), 40)
+        english = [(line, text) for line, text in texts if self._ENGLISH.search(text)]
+        self.assertEqual(english, [])
+
+    def test_a_faulty_request_tells_the_player_and_the_developer(self):
+        ws = AsyncMock()
+        loop = asyncio.new_event_loop()  # asyncio.run() would take the loop of the other tests away
+        self.addCleanup(loop.close)
+        loop.run_until_complete(app_module._send_bad_request(ws, "Missing or invalid row or col"))
+        frame = ws.send_json.call_args[0][0]
+        self.assertEqual(frame["type"], "error")
+        self.assertEqual(frame["message"], app_module._ERR_BAD_REQUEST)
+        self.assertEqual(frame["detail"], "Missing or invalid row or col")
 
 
 class TestStaticFiles(unittest.TestCase):

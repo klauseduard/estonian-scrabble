@@ -60,6 +60,8 @@ _GAME_TIME_LIMITS = frozenset({300, 900, 1500})
 _EMPTY_GAME_SECONDS = 30 * 60
 _EMPTY_WAITING_SECONDS = 10 * 60
 
+# What a player reads when the server refuses something. The texts are short,
+# because most of them are seen for a few seconds in a small box.
 _ERR_GAME_RUNNING = (
     "See mäng juba käib, uued mängijad enam liituda ei saa. "
     "Kui olid juba mängus, sisesta sama nimi mis enne."
@@ -70,6 +72,30 @@ _ERR_ROOM_FULL = "See tuba on juba täis, aga võid ise luua uue mängu."
 _ERR_AWAITING_FORCE_ACKS = (
     "Oota, kuni kõik mängijad on programmi arvates lubamatu sõna heaks kiitnud"
 )
+_ERR_NO_GAME = "Mäng praegu ei käi"
+_ERR_NOT_YOUR_TURN = "Praegu ei ole sinu käik"
+_ERR_ALREADY_STARTED = "Mäng juba käib"
+_ERR_HOST_STARTS = "Mängu saab alustada ainult toa looja"
+_ERR_TOO_FEW_PLAYERS = "Alustada saab, kui mängijaid on vähemalt kaks"
+_ERR_HOST_ADDS_AI = "Arvutivastase saab lisada ainult toa looja"
+_ERR_SEATS_TAKEN = "Tuba on täis, neli mängijat on juba koos"
+_ERR_SQUARE_TAKEN = "Sellele ruudule ei saa tähte panna"
+_ERR_NOTHING_TO_REMOVE = "Sellelt ruudult ei ole midagi tagasi võtta"
+_ERR_NO_HINTS = "Selles mängus ei saa vihjeid küsida"
+_ERR_NO_TILES_PLACED = "Pane kõigepealt tähed lauale"
+_ERR_BAG_TOO_EMPTY = "Kotis on vahetamiseks liiga vähe tähti"
+_ERR_NO_BLANK_THERE = "Sellel ruudul ei ole tühja klotsi"
+_ERR_NOT_CHALLENGEABLE = "Viimast käiku ei saa vaidlustada"
+_ERR_NOT_IN_ROOM = "Sa ei mängi selles mängus kaasa"
+_ERR_OWN_MOVE = "Oma käiku ei saa vaidlustada"
+_ERR_CHALLENGE_PENDING = "See käik on juba vaidlustatud"
+_ERR_CHALLENGE_OVER = "See vaidlus on juba lõppenud"
+_ERR_NOT_CHALLENGED = "Vastata saab ainult see, kelle käik vaidlustati"
+_ERR_CANNOT_UNDO = "Seda käiku ei saa enam tagasi võtta"
+_ERR_NO_ROOM = "Loo kõigepealt mäng või liitu mõne mänguga"
+_ERR_AGAINST_AI_ONLY = "Arvuti vastu ei saa sõnastikuväliseid sõnu mängida"
+# The player did nothing wrong: the page sent something that the server cannot read
+_ERR_BAD_REQUEST = "Programmis tekkis viga. Laadi leht uuesti."
 
 # A player more than 10 minutes into chess-clock overtime gets auto-passed
 _MAX_OVERTIME = 600
@@ -286,6 +312,14 @@ async def _send_error(ws: WebSocket, message: str, code: Optional[str] = None):
     if code is not None:
         frame["code"] = code
     await ws.send_json(frame)
+
+
+async def _send_bad_request(ws: WebSocket, detail: str):
+    """Answer a request that the page should never have sent.
+
+    The player gets a text that helps; *detail* is for whoever looks for the fault.
+    """
+    await ws.send_json({"type": "error", "message": _ERR_BAD_REQUEST, "detail": detail})
 
 
 def _get_int(data: Dict[str, Any], key: str) -> Optional[int]:
@@ -543,7 +577,7 @@ async def _handle_create_room(ws: WebSocket, data: Dict[str, Any]) -> Optional[R
     """Handle the ``create_room`` action and return the new Room."""
     player_name = _clean_player_name(data, "Player 1")
     if player_name is None:
-        await _send_error(ws, "Invalid player name")
+        await _send_bad_request(ws, "Invalid player name")
         return None
     room = room_manager.create_room()
     room.public = bool(data.get("public", False))
@@ -612,7 +646,7 @@ async def _handle_join_room(ws: WebSocket, data: Dict[str, Any]) -> Room | None:
     room_code = data.get("room_code", "")
     player_name = _clean_player_name(data, "Player")
     if not isinstance(room_code, str) or player_name is None:
-        await _send_error(ws, "Invalid room code or player name")
+        await _send_bad_request(ws, "Invalid room code or player name")
         return None
     room = room_manager.get_room(room_code)
 
@@ -685,17 +719,17 @@ async def _handle_join_room(ws: WebSocket, data: Dict[str, Any]) -> Room | None:
 async def _handle_start_game(ws: WebSocket, room: Room):
     """Start the game in the room (host only, with enough players)."""
     if room.started:
-        await _send_error(ws, "Game already started")
+        await _send_error(ws, _ERR_ALREADY_STARTED)
         return
 
     # Only the host (first player) can start — the client only shows the
     # button to the host, but the action must be enforced server-side too
     if room.get_player_index(ws) != 0:
-        await _send_error(ws, "Only the host can start the game")
+        await _send_error(ws, _ERR_HOST_STARTS)
         return
 
     if room.player_count < 2:
-        await _send_error(ws, "Need at least 2 players to start")
+        await _send_error(ws, _ERR_TOO_FEW_PLAYERS)
         return
 
     await _start_game(room)
@@ -786,17 +820,17 @@ async def _handle_play_again(ws: WebSocket, room: Room):
 async def _handle_add_ai(ws: WebSocket, room: Room, data: Dict[str, Any]):
     """Add an AI player to the room (host only, before game starts)."""
     if room.started:
-        await _send_error(ws, "Game already started")
+        await _send_error(ws, _ERR_ALREADY_STARTED)
         return
 
     # Only the host (first player) can add AI players
     host_idx = room.get_player_index(ws)
     if host_idx != 0:
-        await _send_error(ws, "Only the host can add AI players")
+        await _send_error(ws, _ERR_HOST_ADDS_AI)
         return
 
     if room.player_count >= 4:
-        await _send_error(ws, "Room is full")
+        await _send_error(ws, _ERR_SEATS_TAKEN)
         return
 
     difficulty = data.get("difficulty", "easy")
@@ -823,24 +857,24 @@ async def _handle_place_tile(ws: WebSocket, room: Room, data: Dict[str, Any]):
     """Place a tile on the board."""
     game = room.game
     if game is None or game.game_over:
-        await _send_error(ws, "Game not active")
+        await _send_error(ws, _ERR_NO_GAME)
         return
 
     player_index = room.get_player_index(ws)
     if player_index != game.current_player_idx:
-        await _send_error(ws, "Not your turn")
+        await _send_error(ws, _ERR_NOT_YOUR_TURN)
         return
 
     pos = _get_board_position(game, data)
     tile_idx = _get_int(data, "tile_idx")
 
     if pos is None or tile_idx is None:
-        await _send_error(ws, "Missing or invalid row, col, or tile_idx")
+        await _send_bad_request(ws, "Missing or invalid row, col, or tile_idx")
         return
     row, col = pos
 
     if not 0 <= tile_idx < len(game.current_player.rack):
-        await _send_error(ws, "Invalid tile_idx")
+        await _send_bad_request(ws, "Invalid tile_idx")
         return
 
     designated_letter = data.get("designated_letter")
@@ -849,7 +883,7 @@ async def _handle_place_tile(ws: WebSocket, room: Room, data: Dict[str, Any]):
             not isinstance(designated_letter, str)
             or designated_letter.lower() not in _VALID_LETTERS
         ):
-            await _send_error(ws, "Invalid designated_letter")
+            await _send_bad_request(ws, "Invalid designated_letter")
             return
 
     if room.force_pending:
@@ -860,7 +894,7 @@ async def _handle_place_tile(ws: WebSocket, room: Room, data: Dict[str, Any]):
 
     success = game.place_tile(row, col, tile_idx, designated_letter=designated_letter)
     if not success:
-        await _send_error(ws, "Invalid tile placement")
+        await _send_error(ws, _ERR_SQUARE_TAKEN)
         return
 
     game.validate_current_placement()
@@ -871,23 +905,23 @@ async def _handle_remove_tile(ws: WebSocket, room: Room, data: Dict[str, Any]):
     """Remove a previously placed tile from the board."""
     game = room.game
     if game is None or game.game_over:
-        await _send_error(ws, "Game not active")
+        await _send_error(ws, _ERR_NO_GAME)
         return
 
     player_index = room.get_player_index(ws)
     if player_index != game.current_player_idx:
-        await _send_error(ws, "Not your turn")
+        await _send_error(ws, _ERR_NOT_YOUR_TURN)
         return
 
     pos = _get_board_position(game, data)
     if pos is None:
-        await _send_error(ws, "Missing or invalid row or col")
+        await _send_bad_request(ws, "Missing or invalid row or col")
         return
     row, col = pos
 
     success = game.remove_tile(row, col)
     if not success:
-        await _send_error(ws, "Cannot remove tile")
+        await _send_error(ws, _ERR_NOTHING_TO_REMOVE)
         return
 
     game.validate_current_placement()
@@ -920,10 +954,10 @@ async def _handle_recall_tiles(ws: WebSocket, room: Room):
     """Return all tiles placed this turn to the player's rack."""
     game = room.game
     if game is None or game.game_over:
-        await _send_error(ws, "Game not active")
+        await _send_error(ws, _ERR_NO_GAME)
         return
     if room.get_player_index(ws) != game.current_player_idx:
-        await _send_error(ws, "Not your turn")
+        await _send_error(ws, _ERR_NOT_YOUR_TURN)
         return
     _take_back_tiles(game)
     await room.broadcast_game_state()
@@ -945,16 +979,16 @@ async def _handle_hint(ws: WebSocket, room: Room):
     """
     game = room.game
     if game is None or game.game_over:
-        await _send_error(ws, "Game not active")
+        await _send_error(ws, _ERR_NO_GAME)
         return
     if room.get_player_index(ws) != game.current_player_idx:
-        await _send_error(ws, "Not your turn")
+        await _send_error(ws, _ERR_NOT_YOUR_TURN)
         return
     if room.force_pending:
         await _send_error(ws, _ERR_AWAITING_FORCE_ACKS)
         return
     if not room.hints:
-        await _send_error(ws, "Hints are off in this game")
+        await _send_error(ws, _ERR_NO_HINTS)
         return
 
     _take_back_tiles(game)
@@ -981,12 +1015,12 @@ async def _do_commit(ws: WebSocket, room: Room, force: bool = False):
     """Shared commit logic for normal and forced commits."""
     game = room.game
     if game is None or game.game_over:
-        await _send_error(ws, "Game not active")
+        await _send_error(ws, _ERR_NO_GAME)
         return
 
     player_index = room.get_player_index(ws)
     if player_index != game.current_player_idx:
-        await _send_error(ws, "Not your turn")
+        await _send_error(ws, _ERR_NOT_YOUR_TURN)
         return
 
     if game.current_turn_tiles:
@@ -1014,7 +1048,7 @@ async def _do_commit(ws: WebSocket, room: Room, force: bool = False):
     success = game.commit_turn(force=force, defer_draw=True)
     if not success:
         room.clear_challenge()
-        await _send_error(ws, "Invalid placement — cannot commit")
+        await _send_error(ws, _ERR_NO_TILES_PLACED)
         return
 
     room.record_move(
@@ -1065,7 +1099,7 @@ async def _handle_force_commit(ws: WebSocket, room: Room):
     unopposed, so force-commit is rejected outright (see issue #37).
     """
     if not _has_human_opponent(room, room.get_player_index(ws)):
-        await _send_error(ws, "Arvuti vastu ei saa sõnastikuväliseid sõnu mängida")
+        await _send_error(ws, _ERR_AGAINST_AI_ONLY)
         return
     await _do_commit(ws, room, force=True)
 
@@ -1074,12 +1108,12 @@ async def _handle_pass_turn(ws: WebSocket, room: Room):
     """Pass (forfeit) the current turn."""
     game = room.game
     if game is None or game.game_over:
-        await _send_error(ws, "Game not active")
+        await _send_error(ws, _ERR_NO_GAME)
         return
 
     player_index = room.get_player_index(ws)
     if player_index != game.current_player_idx:
-        await _send_error(ws, "Not your turn")
+        await _send_error(ws, _ERR_NOT_YOUR_TURN)
         return
 
     if room.force_pending:
@@ -1111,12 +1145,12 @@ async def _handle_exchange_tiles(ws: WebSocket, room: Room, data: Dict[str, Any]
     """Exchange selected tiles with the bag."""
     game = room.game
     if game is None or game.game_over:
-        await _send_error(ws, "Game not active")
+        await _send_error(ws, _ERR_NO_GAME)
         return
 
     player_index = room.get_player_index(ws)
     if player_index != game.current_player_idx:
-        await _send_error(ws, "Not your turn")
+        await _send_error(ws, _ERR_NOT_YOUR_TURN)
         return
 
     tile_indices = data.get("tile_indices")
@@ -1125,7 +1159,7 @@ async def _handle_exchange_tiles(ws: WebSocket, room: Room, data: Dict[str, Any]
         or len(tile_indices) > 7
         or not all(isinstance(i, int) and not isinstance(i, bool) for i in tile_indices)
     ):
-        await _send_error(ws, "Missing or invalid tile_indices")
+        await _send_bad_request(ws, "Missing or invalid tile_indices")
         return
 
     if room.force_pending:
@@ -1138,7 +1172,7 @@ async def _handle_exchange_tiles(ws: WebSocket, room: Room, data: Dict[str, Any]
 
     success = game.exchange_tiles(tile_indices)
     if not success:
-        await _send_error(ws, "Cannot exchange tiles")
+        await _send_error(ws, _ERR_BAG_TOO_EMPTY)
         return
 
     room.record_move(
@@ -1168,24 +1202,24 @@ async def _handle_designate_blank(ws: WebSocket, room: Room, data: Dict[str, Any
     """
     game = room.game
     if game is None or game.game_over:
-        await _send_error(ws, "Game not active")
+        await _send_error(ws, _ERR_NO_GAME)
         return
 
     player_index = room.get_player_index(ws)
     if player_index != game.current_player_idx:
-        await _send_error(ws, "Not your turn")
+        await _send_error(ws, _ERR_NOT_YOUR_TURN)
         return
 
     pos = _get_board_position(game, data)
     letter = data.get("letter")
 
     if pos is None or not isinstance(letter, str) or letter.lower() not in _VALID_LETTERS:
-        await _send_error(ws, "Missing or invalid row, col, or letter")
+        await _send_bad_request(ws, "Missing or invalid row, col, or letter")
         return
     row, col = pos
 
     if pos not in game.current_turn_tiles or pos not in game.blank_designations:
-        await _send_error(ws, "No blank tile at that position")
+        await _send_error(ws, _ERR_NO_BLANK_THERE)
         return
 
     game.board[row][col] = letter.lower()
@@ -1271,27 +1305,27 @@ async def _handle_challenge(ws: WebSocket, room: Room):
     """A player challenges the last committed word. Asks the challenged player to undo."""
     game = room.game
     if game is None or game.game_over:
-        await _send_error(ws, "Game not active")
+        await _send_error(ws, _ERR_NO_GAME)
         return
 
     if room._challengeable_player is None or room._pre_commit_snapshot is None:
-        await _send_error(ws, "Nothing to challenge")
+        await _send_error(ws, _ERR_NOT_CHALLENGEABLE)
         return
 
     challenger_index = room.get_player_index(ws)
     if challenger_index is None:
-        await _send_error(ws, "You are not in this room")
+        await _send_error(ws, _ERR_NOT_IN_ROOM)
         return
     challenger_name = room.players[challenger_index]["name"]
 
     # Can't challenge your own move
     if challenger_name == room._challengeable_player:
-        await _send_error(ws, "You cannot challenge your own move")
+        await _send_error(ws, _ERR_OWN_MOVE)
         return
 
     # Already a pending challenge
     if room._challenge_pending is not None:
-        await _send_error(ws, "A challenge is already pending")
+        await _send_error(ws, _ERR_CHALLENGE_PENDING)
         return
 
     room._challenge_pending = {
@@ -1314,24 +1348,24 @@ async def _handle_challenge(ws: WebSocket, room: Room):
 async def _handle_challenge_accept(ws: WebSocket, room: Room):
     """The challenged player accepts — undo their last move."""
     if room._challenge_pending is None:
-        await _send_error(ws, "No pending challenge")
+        await _send_error(ws, _ERR_CHALLENGE_OVER)
         return
 
     player_index = room.get_player_index(ws)
     if player_index is None:
-        await _send_error(ws, "You are not in this room")
+        await _send_error(ws, _ERR_NOT_IN_ROOM)
         return
     player_name = room.players[player_index]["name"]
 
     if player_name != room._challenge_pending["challenged"]:
-        await _send_error(ws, "Only the challenged player can accept")
+        await _send_error(ws, _ERR_NOT_CHALLENGED)
         return
 
     challenger = room._challenge_pending["challenger"]
     challenged = room._challenge_pending["challenged"]
 
     if not room.restore_snapshot():
-        await _send_error(ws, "Cannot undo — no snapshot available")
+        await _send_error(ws, _ERR_CANNOT_UNDO)
         return
 
     room.record_move(
@@ -1359,17 +1393,17 @@ async def _handle_challenge_accept(ws: WebSocket, room: Room):
 async def _handle_challenge_refuse(ws: WebSocket, room: Room):
     """The challenged player refuses — game continues as-is."""
     if room._challenge_pending is None:
-        await _send_error(ws, "No pending challenge")
+        await _send_error(ws, _ERR_CHALLENGE_OVER)
         return
 
     player_index = room.get_player_index(ws)
     if player_index is None:
-        await _send_error(ws, "You are not in this room")
+        await _send_error(ws, _ERR_NOT_IN_ROOM)
         return
     player_name = room.players[player_index]["name"]
 
     if player_name != room._challenge_pending["challenged"]:
-        await _send_error(ws, "Only the challenged player can refuse")
+        await _send_error(ws, _ERR_NOT_CHALLENGED)
         return
 
     challenger = room._challenge_pending["challenger"]
@@ -1409,7 +1443,7 @@ async def _dispatch(ws: WebSocket, room: Room | None, data: Dict[str, Any]) -> R
         return entered
 
     elif room is None:
-        await _send_error(ws, "Join or create a room first")
+        await _send_error(ws, _ERR_NO_ROOM)
 
     elif action == "start_game":
         await _handle_start_game(ws, room)
@@ -1467,7 +1501,7 @@ async def _dispatch(ws: WebSocket, room: Room | None, data: Dict[str, Any]) -> R
         await _handle_challenge_refuse(ws, room)
 
     else:
-        await _send_error(ws, f"Unknown action: {action}")
+        await _send_bad_request(ws, f"Unknown action: {action}")
 
     return room
 
@@ -1572,11 +1606,11 @@ async def websocket_endpoint(ws: WebSocket):
                 raise
             except Exception:
                 # Not JSON / binary frame
-                await _send_error(ws, "Message must be a JSON object")
+                await _send_bad_request(ws, "Message must be a JSON object")
                 continue
 
             if not isinstance(data, dict):
-                await _send_error(ws, "Message must be a JSON object")
+                await _send_bad_request(ws, "Message must be a JSON object")
                 continue
 
             try:
@@ -1585,7 +1619,7 @@ async def websocket_endpoint(ws: WebSocket):
                 raise
             except Exception:
                 logger.exception("Unhandled error for action %r", data.get("action"))
-                await _send_error(ws, f"Invalid request: {data.get('action')!r}")
+                await _send_bad_request(ws, f"Invalid request: {data.get('action')!r}")
 
     except WebSocketDisconnect:
         pass
