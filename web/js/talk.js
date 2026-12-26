@@ -1,0 +1,83 @@
+/**
+ * What stands in the message window: messages, and the moves between them.
+ *
+ * Every item carries all that any of the three looks needs (talk.css): the
+ * speaker's letter tile, the name, the text. Which look applies is only an
+ * attribute of the table, so changing it does not touch the items.
+ */
+
+import { getLetterPoints } from "./constants.js?v=20261226c";
+
+/** @type {Map<string, number>} The colour of each player, 1 to 4, by the order of appearance. */
+const colours = new Map();
+
+/** The class that gives a player's colour. It stays the same through a rematch. */
+export function colourClass(name) {
+  if (!colours.has(name)) colours.set(name, (colours.size % 4) + 1);
+  return `who-${colours.get(name)}`;
+}
+
+function _element(tag, className, text) {
+  const element = document.createElement(tag);
+  element.className = className;
+  if (text !== undefined) element.textContent = text;
+  return element;
+}
+
+function _tile(letter) {
+  const tile = _element("span", "mini-tile", letter.toUpperCase());
+  tile.setAttribute("aria-hidden", "true");
+  return tile;
+}
+
+/** Add a message of a player, or of the game when *name* is null. */
+export function addMessage(list, name, text) {
+  if (name === null) {
+    list.append(_element("li", "by-game", text));
+    return list.lastElementChild;
+  }
+  /* Several messages in a row belong together: the name stands at the first */
+  const previous = [...list.children].reverse().find((item) => !item.classList.contains("story-move"));
+  const item = _element("li", `msg ${colourClass(name)}`);
+  if (previous?.dataset.name === name) {
+    item.classList.add("msg--more");
+    if (previous !== list.lastElementChild) item.classList.add("msg--after-move");
+  }
+  item.dataset.name = name;
+  const tile = _tile(name[0]);
+  const points = getLetterPoints(name[0].toLowerCase());
+  if (points) tile.append(_element("sub", "", String(points)));
+  item.append(tile, _element("b", "msg__name", name), _element("span", "msg__text", text));
+  list.append(item);
+  return item;
+}
+
+/**
+ * Add a move to the story: the word in small tiles, what else came of it, the score.
+ * @param {{name: string, word?: string, more?: string, score?: number}} move
+ */
+export function addStoryMove(list, { name, word, more, score }) {
+  const item = _element("li", `story-move ${colourClass(name)}`);
+  item.append(_element("b", "", name));
+  if (word) {
+    const tiles = _element("span", "story-move__word");
+    tiles.setAttribute("role", "img");
+    tiles.setAttribute("aria-label", word.toUpperCase());
+    /* A long word in smaller tiles, so that it stays in one line */
+    const size = word.length > 10 ? 13 : word.length > 8 ? 15 : word.length > 6 ? 17 : 21;
+    tiles.style.setProperty("--size", `${size}px`);
+    tiles.append(...[...word].map(_tile));
+    item.append(tiles);
+    list.querySelector(".story-move--last")?.classList.remove("story-move--last");
+    item.classList.add("story-move--last");
+    item.classList.toggle("story-move--long", word.length > 10);
+  }
+  if (more) item.append(_element("span", "story-move__more", more));
+  if (score !== undefined) item.append(_element("em", "", String(score)));
+  list.append(item);
+}
+
+/** Whether the end of the list is in sight, so that it may move on with a new item. */
+export function atEnd(list) {
+  return list.scrollHeight - list.scrollTop - list.clientHeight < 40;
+}

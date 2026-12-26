@@ -3,6 +3,7 @@
 import asyncio
 import functools
 import logging
+import mimetypes
 import os
 import random
 from contextlib import asynccontextmanager
@@ -94,6 +95,14 @@ async def health_check():
 
 
 _WEB_DIR = Path(__file__).resolve().parent.parent / "web"
+
+
+def _register_types():
+    """Name the types that a slim system does not list, for the files of the page."""
+    mimetypes.add_type("image/webp", ".webp")
+
+
+_register_types()
 
 
 @app.get("/lobby")

@@ -2022,6 +2022,18 @@ class TestDeadSocket(_RoomScenario):
                 self.assertEqual(ws["Bob"].send_json.call_count, 2)
 
 
+class TestStaticFiles(unittest.TestCase):
+    def test_pictures_have_their_type(self):
+        """The slim image of Python does not know .webp and called it a stream of bytes."""
+        import mimetypes
+
+        import server.app  # noqa: F401  (registers the type)
+
+        with patch.object(mimetypes, "_db", None), patch.object(mimetypes, "knownfiles", []):
+            server.app._register_types()
+            self.assertEqual(mimetypes.guess_type("rag.webp")[0], "image/webp")
+
+
 class TestSharedWordList(unittest.TestCase):
     def test_games_share_one_word_list(self):
         """Loading it takes seconds on a small server and stops everybody's game."""

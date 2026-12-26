@@ -390,6 +390,7 @@ web/
     board.css         -- board and tile styling
     table.css         -- the game table: one layout for phones and wide screens
     surface.css       -- what the board lies on: material, table edge, candlelight
+    talk.css          -- the three looks of the message window
     first.css         -- the first page with its piece of the board
     responsive.css    -- phones: the waiting room and the windows over the game
   js/
