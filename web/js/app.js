@@ -3,8 +3,8 @@
  * Handles view routing (lobby <-> game) and orchestrates all modules.
  */
 
-import ScrabbleWebSocket from "./websocket.js?v=20261226b";
-import { drawPicture, initBoard, updateBoard, showBlankPicker } from "./board.js?v=20261226b";
+import ScrabbleWebSocket from "./websocket.js?v=20261226c";
+import { drawPicture, initBoard, updateBoard, showBlankPicker } from "./board.js?v=20261226c";
 import {
   initRack,
   updateRack,
@@ -17,7 +17,8 @@ import {
   resetRackOrder,
   shuffleRack,
   localToServerIdx,
-} from "./rack.js?v=20261226b";
+} from "./rack.js?v=20261226c";
+import { addMessage, addStoryMove, atEnd, colourClass } from "./talk.js?v=20261226c";
 
 /* ------------------------------------------------------------------ */
 /*  State                                                              */
@@ -117,6 +118,7 @@ const TEXT = {
   chooseTiles: "Vali tähed, mille tahad vahetada.",
   exchangeSome: (n) => `Vaheta ${n} täh${n === 1 ? "t" : "te"}`,
   passed: "jättis vahele",
+  tookBack: "võttis käigu tagasi",
   exchanged: (n) => `vahetas ${n === 1 ? "ühe tähe" : `${n} tähte`}`,
   hintPending: "Mäng otsib sõna...",
   noHint: "Sobivat sõna ei leidunud. Vaheta tähti või jäta käik vahele.",
@@ -663,22 +665,15 @@ function _onChat(msg) {
   const seen = _chatIsVisible();
   if (seen) _forgetNewMarks();
 
-  const item = document.createElement("li");
-  if (msg.system) {
-    item.className = "by-game";
-    item.textContent = msg.text;
-  } else {
-    const name = document.createElement("b");
-    name.textContent = `${msg.player_name}:`;
-    item.append(name, msg.text);
-    if (!seen && msg.player_name !== _getMyName()) {
-      item.className = "is-new";
-      unread++;
-      _renderUnread();
-    }
+  const isMine = msg.player_name === _getMyName();
+  const follow = isMine || atEnd(chatMessages);
+  const item = addMessage(chatMessages, msg.system ? null : msg.player_name, msg.text);
+  if (!seen && !msg.system && !isMine) {
+    item.classList.add("is-new");
+    unread++;
+    _renderUnread();
   }
-  chatMessages.appendChild(item);
-  chatMessages.scrollTop = chatMessages.scrollHeight;
+  if (follow) chatMessages.scrollTop = chatMessages.scrollHeight;
 }
 
 /* ------------------------------------------------------------------ */
@@ -1664,39 +1659,43 @@ infoModal.addEventListener("click", (e) => {
   if (e.target === infoModal) infoModal.classList.add("hidden");
 });
 
-/* ---- What the board lies on: the player's own choice, kept in this browser ---- */
+/* ---- The player's own choices of looks, kept in this browser ---- */
 
-const SURFACE_KEY = "scrabble-surface";
-const surfaceButtons = [...document.querySelectorAll("#surface-row button")];
-
-function _showSurface(name) {
-  const chosen = surfaceButtons.find((button) => button.dataset.surface === name);
-  if (!chosen) return;  /* nothing saved yet, or a surface that no longer exists */
-  gameView.dataset.surface = name;
-  _markSurface();
-}
-
-function _markSurface() {
-  for (const button of surfaceButtons) {
-    const isChosen = button.dataset.surface === gameView.dataset.surface;
-    button.setAttribute("aria-checked", String(isChosen));
-    if (isChosen) document.getElementById("surface-name").textContent = button.getAttribute("aria-label");
+/**
+ * A row of radio buttons that sets a data attribute of the table.
+ * @param {string} attribute - the name in dataset, on the table and on the buttons
+ * @param {(button: HTMLElement) => void} [onChange] - also called at the start
+ */
+function _keepChoice(row, attribute, storageKey, onChange = () => {}) {
+  const buttons = [...row.querySelectorAll("[role=radio]")];
+  const choose = (value) => {
+    const chosen = buttons.find((button) => button.dataset[attribute] === value);
+    if (!chosen) return;  /* nothing saved yet, or a look that no longer exists */
+    gameView.dataset[attribute] = value;
+    buttons.forEach((button) => button.setAttribute("aria-checked", String(button === chosen)));
+    onChange(chosen);
+  };
+  for (const button of buttons) {
+    button.addEventListener("click", () => {
+      choose(button.dataset[attribute]);
+      try {
+        localStorage.setItem(storageKey, button.dataset[attribute]);
+      } catch { /* no storage: the choice lasts until the page closes */ }
+    });
   }
+  choose(gameView.dataset[attribute]);
+  try {
+    choose(localStorage.getItem(storageKey));
+  } catch { /* no storage: the first look stays */ }
 }
 
-for (const button of surfaceButtons) {
-  button.title = button.getAttribute("aria-label");
-  button.addEventListener("click", () => {
-    _showSurface(button.dataset.surface);
-    try {
-      localStorage.setItem(SURFACE_KEY, button.dataset.surface);
-    } catch { /* no storage: the choice lasts until the page closes */ }
-  });
-}
-_markSurface();
-try {
-  _showSurface(localStorage.getItem(SURFACE_KEY));
-} catch { /* no storage: the first surface stays */ }
+const surfaceRow = document.getElementById("surface-row");
+surfaceRow.querySelectorAll("button").forEach((button) => { button.title = button.getAttribute("aria-label"); });
+_keepChoice(surfaceRow, "surface", "scrabble-surface", (button) => {
+  document.getElementById("surface-name").textContent = button.title;
+});
+/* The story has the moves in it, so the tab that shows them must not stay chosen */
+_keepChoice(document.getElementById("talk-look-row"), "talk", "scrabble-talk", () => _showMoves(false));
 
 /* Force uppercase on room code input */
 roomCodeInput.addEventListener("input", () => {
@@ -1816,6 +1815,7 @@ function _renderMoveHistory(history) {
   const look = JSON.stringify(history);
   if (moveHistoryEl.dataset.look === look) return;
   moveHistoryEl.dataset.look = look;
+  _tellMoves(history);
 
   if (history.length === 0) {
     const empty = document.createElement("li");
@@ -1829,9 +1829,52 @@ function _renderMoveHistory(history) {
   moveHistoryEl.scrollTop = moveHistoryEl.scrollHeight;
 }
 
+/** @type {number} How many moves of this game the story holds already. */
+let toldMoves = 0;
+
+/**
+ * Add the new moves to the message window, where the look "Mängu lugu" shows
+ * them. They arrive in the same order as the messages, so each stands where it
+ * happened; after a reload the server sends the moves, but no old messages.
+ */
+function _tellMoves(history) {
+  const follow = atEnd(chatMessages);
+  if (history.length < toldMoves) {
+    chatMessages.querySelectorAll(".story-move").forEach((item) => item.remove());  /* a new game */
+    toldMoves = 0;
+  }
+  history.slice(toldMoves).forEach((move) => addStoryMove(chatMessages, _storyOf(move)));
+  toldMoves = history.length;
+  if (follow) chatMessages.scrollTop = chatMessages.scrollHeight;
+}
+
+function _storyOf(move) {
+  const hint = move.hint ? `(${TEXT.askedHint})` : "";
+  if (move.action !== "word") {
+    const what = move.action === "challenge_accepted" ? TEXT.tookBack : _eventText(move);
+    return { name: move.challenged || move.player_name, more: `${what} ${hint}`.trim() };
+  }
+  /* The longest word is the one that the player meant; the others came of it */
+  const words = move.words.map((entry) => entry.word);
+  const main = words.reduce((best, word) => (word.length > best.length ? word : best));
+  words.splice(words.indexOf(main), 1);
+  const more = [
+    ...(words.length ? [`+ ${words.join(", ").toUpperCase()}`] : []),
+    ...(move.bonus ? [`+${move.bonus}`] : []),
+    ...(move.forced ? ["⚠"] : []),
+    hint,
+  ].filter(Boolean).join(" ");
+  return { name: move.player_name, word: main, more, score: move.total_score };
+}
+
+/** A pass or an exchange, for a list where the name stands before it. */
+function _eventText(move) {
+  return _shortMoveText(move) + (move.timeout ? " (aeg sai otsa)" : "");
+}
+
 function _moveItem(move) {
   const item = document.createElement("li");
-  item.className = "move";
+  item.className = `move ${colourClass(move.challenged || move.player_name)}`;
   const name = document.createElement("b");
   const what = document.createElement("span");
   item.append(name, what);
@@ -1839,7 +1882,7 @@ function _moveItem(move) {
 
   if (move.action === "challenge_accepted") {
     name.textContent = move.challenged;
-    what.textContent = "võttis käigu tagasi";
+    what.textContent = TEXT.tookBack;
   } else if (move.action === "word") {
     what.textContent = _wordsOf(move);
     if (move.bonus) {
@@ -1854,8 +1897,7 @@ function _moveItem(move) {
     score.textContent = `${move.total_score}\u00a0p`;
     item.append(score);
   } else {
-    what.textContent = _shortMoveText(move);
-    if (move.timeout) what.textContent += " (aeg sai otsa)";
+    what.textContent = _eventText(move);
   }
   if (move.hint) what.textContent += ` (${TEXT.askedHint})`;
   return item;
@@ -1888,6 +1930,8 @@ function _resetClientState() {
 
   /* Reset chat, sheets and clocks */
   chatMessages.replaceChildren();
+  toldMoves = 0;
+  delete moveHistoryEl.dataset.look;
   unread = 0;
   _renderUnread();
   _closeSheets();
