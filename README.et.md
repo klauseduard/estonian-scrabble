@@ -45,7 +45,7 @@ Kui mõni mängija ei ole sinuga samas võrgus, peab serveril olema avalik HTTPS
 
 ### Docker
 
-Dockeris kasutab mäng sõnastikku `generated`, mida siin hoidlas ei ole. Seepärast katkeb `docker build` värskelt alla laaditud koopias. Koosta kõigepealt failid `generated_forms.txt`, `generated_no_clitic.txt` ja `attested_forms.txt`; need peavad olema kaustas `dict/`. Juhised on failis [CLAUDE.md](CLAUDE.md) lõigus „Generated lexicon“ (inglise keeles). Seejärel käivita:
+Dockeris kasutab mäng sõnastikku `generated`, mida siin hoidlas ei ole. Seepärast katkeb `docker build` värskelt alla laaditud koopias. Koosta kõigepealt failid `generated_forms.txt`, `generated_no_clitic.txt`, `attested_forms.txt` ja `cases.marshal`; need peavad olema kaustas `dict/`. Juhised on failis [CLAUDE.md](CLAUDE.md) lõigus „Generated lexicon“ (inglise keeles). Seejärel käivita:
 
 ```bash
 docker compose up --build
