@@ -2,6 +2,7 @@
 
 import asyncio
 import functools
+import html
 import logging
 import mimetypes
 import os
@@ -12,6 +13,7 @@ from pathlib import Path
 from typing import Any, Dict, List, Optional
 
 from fastapi import FastAPI, WebSocket, WebSocketDisconnect
+from fastapi.responses import HTMLResponse
 from fastapi.staticfiles import StaticFiles
 
 from game.ai_player import Move, select_move
@@ -210,6 +212,24 @@ async def server_stats():
 
 
 app.include_router(create_router(room_manager))
+
+# Where the public finds the game, such as https://example.org/scrabble/
+_PUBLIC_URL_ENV = "SCRABBLE_PUBLIC_URL"
+
+
+@app.api_route("/", methods=["GET", "HEAD"], response_class=HTMLResponse)
+async def first_page():
+    """The page of the game, with a full address for the picture of a shared link.
+
+    The networks that show the picture ignore a relative address. The server
+    stands behind a proxy and cannot know its own, so it has to be told.
+    """
+    page = (_WEB_DIR / "index.html").read_text(encoding="utf-8")
+    public_url = os.environ.get(_PUBLIC_URL_ENV, "")
+    if public_url:
+        base = html.escape(public_url.rstrip("/"))
+        page = page.replace('content="img/share.jpg', f'content="{base}/img/share.jpg')
+    return HTMLResponse(page)
 
 
 async def _announce(room: Room, text: str, about_move: bool = False):

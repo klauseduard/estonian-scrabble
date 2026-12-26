@@ -2415,6 +2415,44 @@ class TestStaticFiles(unittest.TestCase):
             self.assertEqual(mimetypes.guess_type("rag.webp")[0], "image/webp")
 
 
+class TestSharedLink(unittest.TestCase):
+    """What a network shows when somebody shares the address of the game or an invitation."""
+
+    def _page(self, public_url):
+        from server.app import first_page
+
+        with patch.dict("os.environ", {"SCRABBLE_PUBLIC_URL": public_url}):
+            response = asyncio.get_event_loop().run_until_complete(first_page())
+        return response.body.decode()
+
+    def _content(self, page, name):
+        return re.search(rf'<meta (?:property|name)="{name}" content="([^"]*)"', page).group(1)
+
+    def test_picture_has_a_full_address(self):
+        for url in ("https://example.org/scrabble", "https://example.org/scrabble/"):
+            with self.subTest(url=url):
+                picture = self._content(self._page(url), "og:image")
+                self.assertRegex(picture, r"^https://example\.org/scrabble/img/share\.jpg(\?|$)")
+
+    def test_without_a_public_address_the_page_stays_as_it_is(self):
+        page = Path(app_module.__file__).parent.parent / "web" / "index.html"
+        self.assertEqual(self._page(""), page.read_text(encoding="utf-8"))
+
+    def test_page_names_no_address_of_its_own(self):
+        """The preview of an invitation would lead there, and lose the code of the room."""
+        page = self._page("https://example.org/scrabble/")
+        for tag in ('property="og:url"', 'rel="canonical"'):
+            self.assertFalse(tag in page, tag)
+
+    def test_every_picture_that_the_page_names_exists(self):
+        web = Path(app_module.__file__).parent.parent / "web"
+        head = self._page("").split("</head>")[0]
+        pictures = set(re.findall(r'"(img/[^"?]+)', head))
+        self.assertLessEqual({"img/icon.svg", "img/icon-180.png", "img/share.jpg"}, pictures)
+        for picture in pictures:
+            self.assertTrue((web / picture).is_file(), picture)
+
+
 class TestSharedWordList(unittest.TestCase):
     def test_games_share_one_word_list(self):
         """Loading it takes seconds on a small server and stops everybody's game."""
