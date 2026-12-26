@@ -61,6 +61,7 @@ The game is at http://localhost:8080.
 | Variable | Meaning |
 |---|---|
 | `SCRABBLE_LEXICON` | `hunspell` (default) or `generated` |
+| `SCRABBLE_PUBLIC_URL` | the public address of the game, such as `https://example.org/scrabble/`; networks need it to show the picture of a shared link |
 | `SCRABBLE_ADMIN_PASSWORD` | turns on the page `/admin`, which shows who plays and since when |
 | `SCRABBLE_WORD_LOG` | a file that collects the words that the game refused, without names |
 

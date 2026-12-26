@@ -60,6 +60,7 @@ Serverit saab seadistada keskkonnamuutujatega.
 | Muutuja | Tähendus |
 |---|---|
 | `SCRABBLE_LEXICON` | sõnastik: `hunspell` (vaikimisi) või `generated` |
+| `SCRABBLE_PUBLIC_URL` | mängu avalik aadress, näiteks `https://example.org/scrabble/`; seda on vaja, et suhtlusvõrgustikud näitaksid jagatud lingi juures pilti (ilma selleta mäng töötab, aga pilt võib eelvaatest puududa) |
 | `SCRABBLE_ADMIN_PASSWORD` | lehe `/admin` parool (ilma selleta on leht välja lülitatud); lehel on näha, kes mängib ja mis ajast saadik |
 | `SCRABBLE_WORD_LOG` | fail, kuhu server kogub sõnad, mida mäng ei tundnud (ilma mängijate nimedeta) |
 
