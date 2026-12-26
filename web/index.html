@@ -26,20 +26,20 @@
   <link rel="preconnect" href="https://fonts.googleapis.com">
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
   <link href="https://fonts.googleapis.com/css2?family=JetBrains+Mono:wght@700&family=Noto+Sans:wght@400;600;700&display=swap" rel="stylesheet">
-  <link rel="stylesheet" href="css/style.css?v=20261227h">
-  <link rel="stylesheet" href="css/board.css?v=20261227h">
-  <link rel="stylesheet" href="css/table.css?v=20261227h">
-  <link rel="stylesheet" href="css/surface.css?v=20261227h">
-  <link rel="stylesheet" href="css/card.css?v=20261227h">
-  <link rel="stylesheet" href="css/domino.css?v=20261227h">
-  <link rel="stylesheet" href="css/talk.css?v=20261227h">
-  <link rel="stylesheet" href="css/slip.css?v=20261227h">
-  <link rel="stylesheet" href="css/candle.css?v=20261227h">
-  <link rel="stylesheet" href="css/view3d.css?v=20261227h">
-  <link rel="stylesheet" href="css/first.css?v=20261227h">
-  <link rel="stylesheet" href="css/responsive.css?v=20261227h">
-  <link rel="stylesheet" href="css/help.css?v=20261227h">
-  <link rel="stylesheet" href="css/looks.css?v=20261227h">
+  <link rel="stylesheet" href="css/style.css?v=20261227i">
+  <link rel="stylesheet" href="css/board.css?v=20261227i">
+  <link rel="stylesheet" href="css/table.css?v=20261227i">
+  <link rel="stylesheet" href="css/surface.css?v=20261227i">
+  <link rel="stylesheet" href="css/card.css?v=20261227i">
+  <link rel="stylesheet" href="css/domino.css?v=20261227i">
+  <link rel="stylesheet" href="css/talk.css?v=20261227i">
+  <link rel="stylesheet" href="css/slip.css?v=20261227i">
+  <link rel="stylesheet" href="css/candle.css?v=20261227i">
+  <link rel="stylesheet" href="css/view3d.css?v=20261227i">
+  <link rel="stylesheet" href="css/first.css?v=20261227i">
+  <link rel="stylesheet" href="css/responsive.css?v=20261227i">
+  <link rel="stylesheet" href="css/help.css?v=20261227i">
+  <link rel="stylesheet" href="css/looks.css?v=20261227i">
 </head>
 <body>
 
@@ -67,6 +67,12 @@
       <p id="lobby-error" class="first__error" aria-live="polite"></p>
       <div id="away-players" class="first__away"></div>
 
+      <!-- Who waits for players comes before everything that starts another game -->
+      <section id="public-rooms" class="first__rooms hidden">
+        <h2>Liitu avaliku mänguga</h2>
+        <ul id="public-rooms-list"></ul>
+      </section>
+
       <!-- Which game: for the computers as well as for the others -->
       <div class="first__row first__kind">
         <p id="kind-label" class="first__label">Mäng</p>
@@ -90,6 +96,7 @@
       <section class="first__create">
         <h2>Mängi teistega</h2>
         <button id="create-btn" class="key key--main">Loo mäng</button>
+        <label class="check"><input type="checkbox" id="public-toggle"> Avalik mäng: liituda võib igaüks</label>
         <details class="first__settings">
           <summary>Mängu seaded</summary>
           <div class="first__row">
@@ -102,7 +109,6 @@
             <div class="choice hidden" id="timer-value-row" role="radiogroup" aria-label="Ajapiirang"></div>
           </div>
           <div class="first__pair">
-            <label class="check"><input type="checkbox" id="public-toggle"> Avalik</label>
             <label class="check" title="Kes hätta jääb, saab oma käigu ajal vihjet küsida"><input type="checkbox" id="hints-toggle" checked> Vihjed</label>
           </div>
         </details>
@@ -116,11 +122,6 @@
             <button id="join-btn" class="key">Liitu</button>
           </div>
         </div>
-      </section>
-
-      <section id="public-rooms" class="first__rooms hidden">
-        <h2>Avalikud mängud</h2>
-        <ul id="public-rooms-list"></ul>
       </section>
 
       <p class="first__note">See on hobiprojekt, nii et juhuslikke mängukaaslasi leiab siit harva. Loo mäng ja saada link neile, kellega tahad mängida, või mängi arvuti vastu.</p>
@@ -142,6 +143,8 @@
         <p class="kind-note hidden" data-kind="domino">Siin mängitakse Doominot. Mõnel klotsil on kaks tähte: KA + TU + S = KATUS. Kui tähed on kõrvuti, saad selle klotsiga laduda sõna ainult vasakult paremale, kui teineteise all, siis ainult ülalt alla.</p>
       </div>
       <button id="invite-btn" class="key waiting__wide"></button>
+      <label id="waiting-public" class="check hidden"><input type="checkbox" id="waiting-public-toggle"> Avalik mäng: avalehelt võib liituda igaüks</label>
+      <p id="waiting-public-note" class="waiting__public hidden">See mäng on avalik: avalehelt võib liituda igaüks.</p>
 
       <h2>Mängijad</h2>
       <ul id="waiting-player-list" class="waiting__players"></ul>
@@ -434,6 +437,6 @@
     </div>
   </div>
 
-  <script type="module" src="js/app.js?v=20261227h"></script>
+  <script type="module" src="js/app.js?v=20261227i"></script>
 </body>
 </html>

@@ -3,8 +3,8 @@
  * Handles view routing (lobby <-> game) and orchestrates all modules.
  */
 
-import ScrabbleWebSocket from "./websocket.js?v=20261227h";
-import { initBoard, updateBoard, dropTile, showBlankPicker } from "./board.js?v=20261227h";
+import ScrabbleWebSocket from "./websocket.js?v=20261227i";
+import { initBoard, updateBoard, dropTile, showBlankPicker } from "./board.js?v=20261227i";
 import {
   fieldName,
   fieldOf,
@@ -16,11 +16,11 @@ import {
   isFromSupply,
   showCards,
   updateCard,
-} from "./card.js?v=20261227h";
-import { eitherOf } from "./forms.js?v=20261227h";
-import { finishLaying, firstMoveOnTheWay, initLaying, layMove, squaresOnTheWay, startLaying } from "./laying.js?v=20261227h";
-import { BAG_TIME, playArrival, playBag, playSignal, playTile, playTyping, setSound } from "./sound.js?v=20261227h";
-import { sortOf, squaresOf, stands } from "./pairs.js?v=20261227h";
+} from "./card.js?v=20261227i";
+import { eitherOf } from "./forms.js?v=20261227i";
+import { finishLaying, firstMoveOnTheWay, initLaying, layMove, squaresOnTheWay, startLaying } from "./laying.js?v=20261227i";
+import { BAG_TIME, playArrival, playBag, playSignal, playTile, playTyping, setSound } from "./sound.js?v=20261227i";
+import { sortOf, squaresOf, stands } from "./pairs.js?v=20261227i";
 import {
   initRack,
   setRackOfPairs,
@@ -35,9 +35,9 @@ import {
   resetRackOrder,
   shuffleRack,
   localToServerIdx,
-} from "./rack.js?v=20261227h";
-import { hideSlip, isSlipOpen, learnForms, toggleSlip } from "./slip.js?v=20261227h";
-import { addMessage, addStoryMove, atEnd, colourClass, linkWords, typeMessage, typingTimes } from "./talk.js?v=20261227h";
+} from "./rack.js?v=20261227i";
+import { hideSlip, isSlipOpen, learnForms, toggleSlip } from "./slip.js?v=20261227i";
+import { addMessage, addStoryMove, atEnd, colourClass, linkWords, typeMessage, typingTimes } from "./talk.js?v=20261227i";
 
 /* ------------------------------------------------------------------ */
 /*  State                                                              */
@@ -54,6 +54,8 @@ let roomCode = null;
 
 /** @type {boolean} Whether we are the host (first player). */
 let isHost = false;
+/** Whether strangers see the waiting game on the first page. */
+let isPublic = false;
 
 /** @type {object|null} Latest game state from the server. */
 let gameState = null;
@@ -100,6 +102,9 @@ function listOf(names) {
 
 /** Texts that code inserts in more than one place or chooses between. */
 const TEXT = {
+  tooFew: (isPublic) => "Alustada saab, kui mängijaid on vähemalt kaks. " + (isPublic
+    ? "Ehk liitub keegi avalehelt, aga kindlam on saata teistele link või lisada arvutivastane."
+    : "Saada teistele link või lisa arvutivastane."),
   reconnecting: "Ühendus on katkenud. Oota veidi, püüame seda taastada.",
   roomGone: "Pooleli jäänud mängu ei saa enam jätkata: mängutuba on kustutatud.",
   rejoinGaveUp: "Ühendust ei õnnestunud taastada. Kui ühendus jälle töötab, saad siit edasi mängida.",
@@ -549,6 +554,11 @@ function handleServerMessage(msg) {
     case "seat_moved":
       _onSeatMoved();
       break;
+    case "visibility":
+      isPublic = msg.public;
+      _renderVisibility();
+      _renderWaitingPlayers();
+      break;
     case "player_joined":
       _onPlayerJoined(msg);
       break;
@@ -647,6 +657,7 @@ function _onConnectionLost() {
 function _onRoomCreated(msg) {
   roomCode = msg.room_code;
   _showNote(waitingKind, msg.kind);
+  isPublic = msg.public;
   myPlayerIndex = msg.player_index;
   isHost = true;
   waitingPlayers = msg.players;
@@ -663,6 +674,7 @@ function _onRoomCreated(msg) {
 function _onRoomJoined(msg) {
   roomCode = msg.room_code;
   _showNote(waitingKind, msg.kind);
+  isPublic = msg.public;
   myPlayerIndex = msg.player_index;
   isHost = msg.is_host;
   waitingPlayers = msg.players;
@@ -869,7 +881,15 @@ function _showWaitingRoom() {
   startGameBtn.classList.toggle("hidden", !isHost);
   addAiBtn.classList.toggle("hidden", !isHost);
   addAiStrongBtn.classList.toggle("hidden", !isHost);
+  _renderVisibility();
   _renderWaitingPlayers();
+}
+
+/** Whether strangers see this game on the first page; only its creator can change that. */
+function _renderVisibility() {
+  waitingPublicToggle.checked = isPublic;
+  document.getElementById("waiting-public").classList.toggle("hidden", !isHost);
+  document.getElementById("waiting-public-note").classList.toggle("hidden", isHost || !isPublic);
 }
 
 function _renderWaitingPlayers() {
@@ -913,9 +933,7 @@ function _renderWaitingPlayers() {
     addAiStrongBtn.classList.toggle("hidden", waitingPlayers.length >= 4);
     /* Explain why the start button is disabled */
     waitingStatus.textContent =
-      waitingPlayers.length < 2
-        ? "Alustada saab, kui mängijaid on vähemalt kaks. Saada teistele link või lisa arvutivastane."
-        : "";
+      waitingPlayers.length < 2 ? TEXT.tooFew(isPublic) : "";
   } else {
     inviteBtn.classList.remove("key--main");
     waitingStatus.textContent = "Mängu alustab toa looja.";
@@ -1809,6 +1827,8 @@ function _requiredName() {
 /* ------------------------------------------------------------------ */
 
 const publicToggle = document.getElementById("public-toggle");
+const waitingPublicToggle = document.getElementById("waiting-public-toggle");
+waitingPublicToggle.addEventListener("change", () => ws.setPublic(waitingPublicToggle.checked));
 const hintsToggle = document.getElementById("hints-toggle");
 
 /* --- Time control: the mode, then the value --- */
@@ -2449,6 +2469,12 @@ if (savedSeat && (!joinCode || joinCode === savedSeat.code)) {
 const publicRooms = document.getElementById("public-rooms");
 const publicRoomsList = document.getElementById("public-rooms-list");
 
+/** When a finger or a mouse last moved over the first page, in milliseconds. */
+let lastPointed = 0;
+for (const event of ["pointerdown", "pointermove"]) {
+  document.getElementById("lobby-view").addEventListener(event, () => { lastPointed = Date.now(); }, { passive: true });
+}
+
 /** The public games, when there are any; an empty list would only take room. */
 async function _refreshPublicRooms() {
   let rooms, kinds;
@@ -2458,9 +2484,10 @@ async function _refreshPublicRooms() {
     return;  /* no answer: keep what is there */
   }
   _offerKinds(kinds);
-  /* A new list would take the button away from under a finger */
   const look = JSON.stringify(rooms);
   if (publicRoomsList.dataset.look === look || lobbyView.classList.contains("lobby--busy")) return;
+  /* The list moves the form below it, so it waits while somebody points at a button there */
+  if (Date.now() - lastPointed < 1500) return;
   publicRoomsList.dataset.look = look;
   publicRooms.classList.toggle("hidden", rooms.length === 0);
   publicRoomsList.replaceChildren(...rooms.map(_publicRoomItem));

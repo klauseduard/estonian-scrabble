@@ -641,6 +641,7 @@ async def _handle_create_room(ws: WebSocket, data: Dict[str, Any]) -> Optional[R
             "player_index": player_index,
             "players": [p["name"] for p in room.players],
             "kind": room.kind,
+            "public": room.public,
             "seat_token": room.players[player_index]["token"],
         }
     )
@@ -658,6 +659,7 @@ async def _send_room_joined(ws: WebSocket, room: Room, player_index: int):
             "players": [p["name"] for p in room.players],
             "ai_players": [room.players[i]["name"] for i in sorted(room.ai_players)],
             "kind": room.kind,
+            "public": room.public,
             "seat_token": room.players[player_index]["token"],
         }
     )
@@ -870,6 +872,17 @@ async def _handle_play_again(ws: WebSocket, room: Room):
     await _send_room_joined(ws, room, player_index)
     await _announce_player(room, player_index)
     await _go_on_with_rematch(room, enough=room.player_count >= 2)
+
+
+async def _handle_set_public(ws: WebSocket, room: Room, data: Dict[str, Any]):
+    """Show the waiting game on the first page of everybody, or hide it again."""
+    public = data.get("public")
+    # The page offers this to the creator only, and only in the waiting room
+    if room.started or room.get_player_index(ws) != 0 or not isinstance(public, bool):
+        await _send_bad_request(ws, "Only the host can do this, before the game")
+        return
+    room.public = public
+    await room.broadcast({"type": "visibility", "public": public})
 
 
 async def _handle_add_ai(ws: WebSocket, room: Room, data: Dict[str, Any]):
@@ -1552,6 +1565,9 @@ async def _dispatch(ws: WebSocket, room: Room | None, data: Dict[str, Any]) -> R
 
     elif action == "play_again":
         await _handle_play_again(ws, room)
+
+    elif action == "set_public":
+        await _handle_set_public(ws, room, data)
 
     elif action == "add_ai":
         await _handle_add_ai(ws, room, data)

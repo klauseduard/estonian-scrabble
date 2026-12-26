@@ -1116,6 +1116,12 @@ class _RoomScenario(unittest.TestCase):
     def _last_state(self, ws):
         return self._frames(ws, "game_state")[-1]
 
+    def _waiting(self, *names):
+        room, ws = self._start(*names)
+        room.started = False
+        room.game = None
+        return room, ws
+
     def _start(self, *names, **create_payload):
         """Seat the names in this order; a name that starts with "AI" is a computer player."""
         from server.app import _handle_create_room, _handle_join_room, room_manager
@@ -1334,12 +1340,6 @@ class TestRoomSurvivesDisconnect(_RoomScenario):
 class TestWaitingRoomSurvivesDisconnect(_RoomScenario):
     """The host often leaves the page to send the code to a friend."""
 
-    def _waiting(self, *names):
-        room, ws = self._start(*names)
-        room.started = False
-        room.game = None
-        return room, ws
-
     def test_host_returns_as_the_host(self):
         room, ws = self._waiting("Alice", "AI")
         self._leave(room, ws["Alice"])
@@ -1390,6 +1390,41 @@ class TestWaitingRoomSurvivesDisconnect(_RoomScenario):
         self.assertEqual(len(self._run(public_lobby())["rooms"]), 1)
         self._leave(room, ws["Alice"])
         self.assertEqual(self._run(public_lobby())["rooms"], [])
+
+
+class TestPublicRoom(_RoomScenario):
+    """The creator decides whether strangers see the game, also while the room waits."""
+
+    def _set(self, room, ws, public):
+        message = {"action": "set_public", "public": public}
+        self._run(app_module._dispatch(ws, room, message))
+
+    def test_the_creator_can_show_the_waiting_game_and_hide_it_again(self):
+        room, ws = self._waiting("Alice", "Bob")
+        for public in (True, False):
+            self._set(room, ws["Alice"], public)
+            self.assertIs(room.public, public)
+            for name in ("Alice", "Bob"):
+                self.assertIs(self._frames(ws[name], "visibility")[-1]["public"], public)
+
+    def test_nobody_else_can_and_not_after_the_start(self):
+        room, ws = self._waiting("Alice", "Bob")
+        self._set(room, ws["Bob"], True)
+        self._set(room, ws["Alice"], "yes")
+        self.assertFalse(room.public)
+        room.started = True
+        self._set(room, ws["Alice"], True)
+        self.assertFalse(room.public)
+        self.assertEqual(self._frames(ws["Alice"], "visibility"), [])
+
+    def test_whoever_enters_the_waiting_room_learns_it(self):
+        ws, guest = _make_ws(), _make_ws()
+        payload = {"player_name": "Alice", "public": True}
+        room = self._run(app_module._handle_create_room(ws, payload))
+        self.assertIs(self._frames(ws, "room_created")[0]["public"], True)
+        payload = {"player_name": "Bob", "room_code": room.code}
+        self._run(app_module._handle_join_room(guest, payload))
+        self.assertIs(self._frames(guest, "room_joined")[0]["public"], True)
 
 
 class TestSeatToken(_RoomScenario):
