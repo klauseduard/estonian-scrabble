@@ -87,6 +87,11 @@
   .card__case { font-size: 12px; }
   .table .supply .rack-tile__letter { font-size: 13px; }
   .table .supply .rack-tile__points { display: none; }
+  /* All players in one row, and the line no higher than its text */
+  .table--cases { row-gap: 4px; grid-template-rows: auto minmax(0, 1fr) minmax(30px, auto) auto auto; }
+  .table--cases .scores { display: flex; flex-wrap: wrap; gap: 4px; }
+  .table--cases .player { flex: 1 1 0; padding: 1px 6px; }
+  .table--cases .scores__meta { flex: 1 0 100%; }
 }
 
 /* ---- The first page and the waiting room ---- */
