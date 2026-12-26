@@ -79,7 +79,7 @@
   width: 100%;
   max-width: 470px;
   margin: -16px auto 0;      /* the title begins on the lower edge of the picture */
-  padding: 0 16px 24px;
+  padding: 0 20px 24px;
   position: relative;
 }
 
@@ -166,22 +166,23 @@
   .first {
     --text: clamp(14px, calc(var(--screen) * 0.0145), 19px);
     --picture: max(100vw, calc(var(--screen) * 1.5));
+    --shift: calc(var(--picture) * -0.025);   /* of the rug beside the board, for more room at the form */
     flex-direction: row;
     font-size: var(--text);
   }
   /* A layer of its own and not a fixed background: iPhones scroll those */
-  .first__picture { position: fixed; inset: 0; height: auto; max-height: none; background-position: 0 0; background-size: var(--picture) auto; }
+  .first__picture { position: fixed; inset: 0; height: auto; max-height: none; background-position: var(--shift) 0; background-size: var(--picture) auto; }
   .first__picture::after { content: none; }
-  .first__glow { left: calc(var(--picture) * 0.2885); top: calc(var(--picture) * 0.038); width: 34vw; height: 34vw; }
+  .first__glow { left: calc(var(--picture) * 0.2885 + var(--shift)); top: calc(var(--picture) * 0.038); width: 34vw; height: 34vw; }
   .first__page {
-    flex: 0 0 clamp(330px, 38vw, 560px);
+    flex: 0 0 clamp(340px, 39vw, 600px);
     display: flex;
     flex-direction: column;
     justify-content: center;
     max-width: none;
     margin: 0 0 0 auto;
-    padding: 14px clamp(20px, 2.6vw, 48px);
-    background: linear-gradient(90deg, rgba(12, 10, 10, 0), rgba(12, 10, 10, 0.82) 7%, rgba(12, 10, 10, 0.92) 30%);
+    padding: 14px clamp(20px, 2.6vw, 48px) 14px clamp(40px, 5vw, 96px);  /* a calm dark strip before the text */
+    background: linear-gradient(90deg, rgba(12, 10, 10, 0), rgba(12, 10, 10, 0.86) 8%, rgba(12, 10, 10, 0.95) 16%);
   }
 }
 
@@ -250,7 +251,7 @@
 .waiting__start { margin-top: 10px; }
 .waiting__start:disabled { border: 1px solid var(--line); }
 .waiting__status { min-height: 1.4em; margin: 10px 0; color: var(--text-muted); font-size: 0.9em; }
-.waiting__status:empty { min-height: 0; margin: 6px 0; }
+.waiting__status:empty { min-height: 0; margin: 18px 0 0; }  /* or a tap meant for the start leaves the room */
 .waiting .first__note { margin-top: 12px; }
 .waiting .first__note a { color: var(--chosen); }
 

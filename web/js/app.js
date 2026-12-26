@@ -3,8 +3,8 @@
  * Handles view routing (lobby <-> game) and orchestrates all modules.
  */
 
-import ScrabbleWebSocket from "./websocket.js?v=20261226h";
-import { initBoard, updateBoard, showBlankPicker } from "./board.js?v=20261226h";
+import ScrabbleWebSocket from "./websocket.js?v=20261226i";
+import { initBoard, updateBoard, showBlankPicker } from "./board.js?v=20261226i";
 import {
   initRack,
   updateRack,
@@ -17,8 +17,8 @@ import {
   resetRackOrder,
   shuffleRack,
   localToServerIdx,
-} from "./rack.js?v=20261226h";
-import { addMessage, addStoryMove, atEnd, colourClass, nameTile } from "./talk.js?v=20261226h";
+} from "./rack.js?v=20261226i";
+import { addMessage, addStoryMove, atEnd, colourClass, nameTile } from "./talk.js?v=20261226i";
 
 /* ------------------------------------------------------------------ */
 /*  State                                                              */
@@ -209,7 +209,6 @@ const infoClose = document.getElementById("info-close");
 const playAgainBtn = document.getElementById("play-again-btn");
 const leaveBtn = document.getElementById("leave-btn");
 const leaveWaitingBtn = document.getElementById("leave-waiting-btn");
-const leaveGameBtn = document.getElementById("leave-game-btn");
 const rematchLine = document.getElementById("rematch-line");
 const askDialog = document.getElementById("ask-dialog");
 const connectionBanner = document.getElementById("connection-banner");
@@ -968,7 +967,9 @@ function _renderScores(isMyTurn) {
     cell.append(name, nums, _span("player__last", move ? _shortMoveText(move) : ""));
     return cell;
   });
-  scorePanel.replaceChildren(...cells, scoreMeta);
+  /* The line below stays in its place, or a button in it would lose the focus */
+  scorePanel.querySelectorAll(".player").forEach((cell) => cell.remove());
+  scorePanel.prepend(...cells);
   /* Against computers alone nobody would read a message */
   gameView.classList.toggle("table--solo", gameState.players.every((_, i) => i === myPlayerIndex || computers.has(i)));
 
@@ -1648,7 +1649,7 @@ leaveWaitingBtn.addEventListener("click", _backToLobby);
 async function _askToLeave() {
   if (await _ask(TEXT.leaveGame(roomCode), TEXT.leaveGameYes, TEXT.leaveGameNo)) _backToLobby();
 }
-leaveGameBtn.addEventListener("click", _askToLeave);
+document.getElementById("table-leave-btn").addEventListener("click", _askToLeave);
 document.getElementById("menu-leave-btn").addEventListener("click", _askToLeave);
 
 /* Test tab — opens second window with room code pre-filled */
