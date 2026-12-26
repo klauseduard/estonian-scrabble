@@ -23,7 +23,7 @@ import time
 from typing import Dict, List, Optional, Tuple
 
 from game.ai_player import Move, _calculate_move_score, find_all_moves, select_move
-from game.case_card import CASE_GROUPS, FOREIGN_LETTERS, offers_for
+from game.case_card import FOREIGN_LETTERS, offers_for
 from game.forms import CASES, FormIndex
 from game.state import GameState
 from wordlist import make_wordlist
@@ -45,10 +45,10 @@ def _claim_points(game: GameState):
     """What the best claim for the words of a move is worth to the current player."""
     if game.case_index is None:
         return None
-    card = game.current_player.card
+    taken = frozenset(game.case_card)
 
     def points(words) -> int:
-        return max((offer.total for offer in offers_for(words, card, game.case_index)), default=0)
+        return max((offer.points for offer in offers_for(words, taken, game.case_index)), default=0)
 
     return points
 
@@ -105,8 +105,7 @@ def play(job: Tuple[int, List[str]]) -> List[Dict]:
         assert game.commit_turn(claim=offers[0].case if offers else None)
         if offers:
             claims[i].append(offers[0].case)
-            stat["card_points"] += offers[0].total
-            stat["groups"] += offers[0].group is not None
+            stat["card_points"] += offers[0].points
         # A last move also changes the score by the tiles that are left
         stat["last"] += game.game_over
         stat["points"] += game.players[i].score - before if not game.game_over else 0
@@ -142,7 +141,6 @@ def report(results: List[List[Dict]], case_rules: bool) -> List[str]:
         return lines
     line("supply tiles used", lambda r: _mean(r, "supply"), "{:.2f}")
     line("cases claimed", lambda r: sum(len(x["claims"]) for x in r) / len(r))
-    line("groups completed", lambda r: _mean(r, "groups"), "{:.2f}")
     line("points of the card in a game", lambda r: _mean(r, "card_points"))
     line(
         "share of the points from the card",
@@ -162,7 +160,6 @@ def report(results: List[List[Dict]], case_rules: bool) -> List[str]:
     lines.append("claimed in a game, share of the players:")
     for case in CASES:
         line(f"  {case}", lambda r, c=case: sum(c in x["claims"] for x in r) / len(r), "{:.0%}")
-    lines.append("groups: " + ", ".join(f"{g.key} {g.needed}/{len(g.cases)}" for g in CASE_GROUPS))
     return lines
 
 

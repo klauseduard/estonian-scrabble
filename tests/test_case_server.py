@@ -3,7 +3,7 @@
 import unittest
 from unittest.mock import AsyncMock, patch
 
-from game.case_card import CASE_GROUPS, CASE_POINTS
+from game.case_card import CASE_POINTS, Claim
 from game.dawg import Dawg
 from game.forms import CASES, FormIndex, FormIndexUnavailableError, Reading
 from game.state import GameState
@@ -123,15 +123,16 @@ class TestState(_CaseScenario):
         state = self._last_state(ws["Alice"])
         self.assertFalse(state["case_game"])
         self.assertEqual((state["supply"], state["case_offers"]), ([], []))
+        self.assertEqual(state["case_card"], {})
 
-    def test_everybody_sees_the_supply_and_the_cards(self):
+    def test_everybody_sees_the_supply_and_the_common_card(self):
         room, ws = self._case_game("Alice", "Bob")
-        room.game.players[1].card["kom"] = "majaga"
+        room.game.case_card["kom"] = Claim(1, "majaga")
         self._run(room.broadcast_game_state())
         for name in ("Alice", "Bob"):
             state = self._last_state(ws[name])
             self.assertEqual(state["supply"], ["f", "š", "z", "ž"])
-            self.assertEqual([p["card"] for p in state["players"]], [{}, {"kom": "majaga"}])
+            self.assertEqual(state["case_card"], {"kom": {"player": 1, "word": "MAJAGA"}})
 
     def test_only_the_player_who_lays_sees_the_offers(self):
         room, ws = self._case_game("Alice", "Bob", racks=["majaga"])
@@ -140,8 +141,6 @@ class TestState(_CaseScenario):
             "case": "kom",
             "word": "MAJAGA",
             "points": 15,
-            "group": None,
-            "group_points": 0,
             "lemmas": [],
         }
         self.assertEqual(self._last_state(ws["Alice"])["case_offers"], [offer])
@@ -268,8 +267,6 @@ class TestClaim(_CaseScenario):
                 "case": "kom",
                 "word": "MAJAGA",
                 "points": 15,
-                "group": None,
-                "group_points": 0,
                 "lemmas": [],
             },
         )
@@ -282,7 +279,7 @@ class TestClaim(_CaseScenario):
     def test_a_move_without_a_claim_says_so(self):
         room, _ws = self._play(claim=None)
         self.assertIsNone(room.last_move["claim"])
-        self.assertEqual(room.game.players[0].card, {})
+        self.assertEqual(room.game.case_card, {})
 
     def test_a_case_that_the_word_does_not_have_is_refused_and_the_turn_goes_on(self):
         for claim in ("in", "xyz", 7, ["kom"]):
@@ -295,10 +292,10 @@ class TestClaim(_CaseScenario):
         room, ws = self._case_game("Alice", "Bob", racks=["okk"])
         self._lay(ws["Alice"], room, "šokk")
         self._send(ws["Alice"], room, action="commit_turn", claim="n")
-        self.assertEqual(room.game.players[0].card, {"n": "šokk"})
+        self.assertEqual(room.game.case_card, {"n": Claim(0, "šokk")})
         self._send(ws["Bob"], room, action="challenge")
         self._send(ws["Alice"], room, action="challenge_accept")
-        self.assertEqual(room.game.players[0].card, {})
+        self.assertEqual(room.game.case_card, {})
         self.assertEqual((room.game.players[0].score, room.game.players[0].card_points), (0, 0))
         self.assertEqual(len(room.game.current_turn_tiles), 4)  # they lie as before the move
         self._send(ws["Alice"], room, action="recall_tiles")
@@ -326,7 +323,7 @@ class TestClaim(_CaseScenario):
         self._leave(room, ws["Alice"])
         again, _room = self._join(room, "Alice")
         state = self._last_state(again)
-        self.assertEqual(state["players"][0]["card"], {"kom": "majaga"})
+        self.assertEqual(state["case_card"], {"kom": {"player": 0, "word": "MAJAGA"}})
         self.assertEqual(state["supply"], ["f", "z", "ž"])
 
 
@@ -343,7 +340,7 @@ class TestComputer(_CaseScenario):
     def test_it_claims_a_case(self):
         room, _ws = self._computer_moves(["majaga"], "majagao")
         self.assertEqual(room.last_move["claim"]["case"], "kom")
-        self.assertEqual(room.game.players[0].card, {"kom": "majaga"})
+        self.assertEqual(room.game.case_card, {"kom": Claim(0, "majaga")})
         self.assertEqual(room.game.players[0].score, room.last_move["total_score"])
 
     def test_it_uses_the_supply(self):
@@ -356,7 +353,7 @@ class TestComputer(_CaseScenario):
         room, ws = self._computer_moves(["šokk"], "okk")
         self._send(ws["Alice"], room, action="challenge")
         self.assertEqual(room.game.supply, ["f", "š", "z", "ž"])
-        self.assertEqual(room.game.players[0].card, {})
+        self.assertEqual(room.game.case_card, {})
         self.assertEqual(all_tiles(room.game), FULL_SET)
 
     def test_a_hint_can_use_the_supply(self):
@@ -371,24 +368,17 @@ class TestComputer(_CaseScenario):
 class TestNumbersOfThePage(unittest.TestCase):
     """The page draws the card by itself, so its numbers must be those of the game."""
 
-    def test_the_card_of_the_page_has_the_cases_groups_and_points_of_the_game(self):
+    def test_the_card_of_the_page_has_the_cases_and_points_of_the_game(self):
         import json
         import re
         from pathlib import Path
 
         script = (Path(__file__).parent.parent / "web" / "js" / "constants.js").read_text("utf-8")
-        text = re.search(r"export const CASE_GROUPS = (\[.*?\]);", script, re.S).group(1)
+        text = re.search(r"export const CASE_ROWS = (\[.*?\n\]);", script, re.S).group(1)
         text = re.sub(r"(\w+):", r'"\1":', re.sub(r",(\s*[\]}])", r"\1", text))
-        groups = json.loads(text)
-        self.assertEqual(
-            [(g["key"], g["needed"], g["points"]) for g in groups],
-            [(g.key, g.needed, g.points) for g in CASE_GROUPS],
-        )
-        cases = {c["case"]: c["points"] for g in groups for c in g["cases"]}
-        self.assertEqual(cases, CASE_POINTS)
-        self.assertEqual(set(cases), set(CASES))
-        for group, of_page in zip(CASE_GROUPS, groups):
-            self.assertEqual({c["case"] for c in of_page["cases"]}, set(group.cases))
+        fields = [entry for row in json.loads(text) for entry in row]
+        self.assertEqual([entry["case"] for entry in fields], list(CASES))
+        self.assertEqual({entry["case"]: entry["points"] for entry in fields}, CASE_POINTS)
 
 
 if __name__ == "__main__":

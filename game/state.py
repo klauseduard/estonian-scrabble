@@ -1,10 +1,10 @@
 import random
-from dataclasses import dataclass, field
+from dataclasses import dataclass
 from typing import TYPE_CHECKING, Dict, List, Optional, Set, Tuple
 
 from wordlist import make_wordlist
 
-from .case_card import FOREIGN_LETTERS, Offer, offers_for
+from .case_card import FOREIGN_LETTERS, Claim, Offer, offers_for
 from .constants import (
     ALL_TILES_BONUS,
     DOUBLE_LETTER_SCORE,
@@ -26,9 +26,7 @@ class Player:
     name: str
     score: int = 0
     rack: List[str] = None
-    # In a case game: each claimed case and the word that brought it
-    card: Dict[str, str] = field(default_factory=dict)
-    card_points: int = 0
+    card_points: int = 0  # in a case game: what the claimed cases brought
 
     def __post_init__(self):
         if self.rack is None:
@@ -71,6 +69,8 @@ class GameState:
         self.wordlist = wordlist if wordlist is not None else make_wordlist()
         self.word_validator = WordValidator(self.wordlist)
         self.case_index = case_index
+        # The claimed cases of a case game; the card is common to all players
+        self.case_card: Dict[str, Claim] = {}
         # The foreign letters that still lie beside the board
         self.supply: List[str] = [] if case_index is None else list(FOREIGN_LETTERS)
         self.tile_bag = self._create_tile_bag()
@@ -256,7 +256,7 @@ class GameState:
         if not self.word_validator.is_placement_valid():
             return []
         words = self.word_validator.words_of_turn(self.board, self.current_turn_tiles)
-        return offers_for([word for word, _ in words], self.current_player.card, self.case_index)
+        return offers_for([word for word, _ in words], self.case_card, self.case_index)
 
     def calculate_turn_score(self) -> List[Tuple[str, int]]:
         """Score each word of the current placement without committing.
@@ -314,9 +314,9 @@ class GameState:
             offer = next((offer for offer in self.case_offers() if offer.case == claim), None)
             if offer is None:
                 return False
-            self.current_player.card[offer.case] = offer.word
-            self.current_player.card_points += offer.total
-            turn_score += offer.total
+            self.case_card[offer.case] = Claim(self.current_player_idx, offer.word)
+            self.current_player.card_points += offer.points
+            turn_score += offer.points
 
         # Update player's score
         self.current_player.score += turn_score

@@ -26,19 +26,19 @@
   <link rel="preconnect" href="https://fonts.googleapis.com">
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
   <link href="https://fonts.googleapis.com/css2?family=JetBrains+Mono:wght@700&family=Noto+Sans:wght@400;600;700&display=swap" rel="stylesheet">
-  <link rel="stylesheet" href="css/style.css?v=20261226za">
-  <link rel="stylesheet" href="css/board.css?v=20261226za">
-  <link rel="stylesheet" href="css/table.css?v=20261226za">
-  <link rel="stylesheet" href="css/surface.css?v=20261226za">
-  <link rel="stylesheet" href="css/cases.css?v=20261226za">
-  <link rel="stylesheet" href="css/talk.css?v=20261226za">
-  <link rel="stylesheet" href="css/slip.css?v=20261226za">
-  <link rel="stylesheet" href="css/candle.css?v=20261226za">
-  <link rel="stylesheet" href="css/view3d.css?v=20261226za">
-  <link rel="stylesheet" href="css/first.css?v=20261226za">
-  <link rel="stylesheet" href="css/responsive.css?v=20261226za">
-  <link rel="stylesheet" href="css/help.css?v=20261226za">
-  <link rel="stylesheet" href="css/looks.css?v=20261226za">
+  <link rel="stylesheet" href="css/style.css?v=20261226zb">
+  <link rel="stylesheet" href="css/board.css?v=20261226zb">
+  <link rel="stylesheet" href="css/table.css?v=20261226zb">
+  <link rel="stylesheet" href="css/surface.css?v=20261226zb">
+  <link rel="stylesheet" href="css/cases.css?v=20261226zb">
+  <link rel="stylesheet" href="css/talk.css?v=20261226zb">
+  <link rel="stylesheet" href="css/slip.css?v=20261226zb">
+  <link rel="stylesheet" href="css/candle.css?v=20261226zb">
+  <link rel="stylesheet" href="css/view3d.css?v=20261226zb">
+  <link rel="stylesheet" href="css/first.css?v=20261226zb">
+  <link rel="stylesheet" href="css/responsive.css?v=20261226zb">
+  <link rel="stylesheet" href="css/help.css?v=20261226zb">
+  <link rel="stylesheet" href="css/looks.css?v=20261226zb">
 </head>
 <body>
 
@@ -73,7 +73,7 @@
           <button type="button" class="key" role="radio" aria-checked="true" data-kind="classic">Tavaline</button>
           <button type="button" class="key" role="radio" aria-checked="false" data-kind="cases">Käändemäng</button>
         </div>
-        <p id="kind-note" class="kind-note hidden">Lisapunkte saad ka käänete eest, iga käände eest ühe korra. Võõrtähed F, Š, Z ja Ž on laua kõrval ja neid võib võtta igaüks.</p>
+        <p id="kind-note" class="kind-note hidden">Lisapunkte saad ka iga käände eest, mille jõuad enne teisi märkida. Võõrtähed F, Š, Z ja Ž on laua kõrval ja neid võib võtta igaüks.</p>
       </div>
 
       <section class="first__solo">
@@ -134,7 +134,7 @@
         <span>Toa kood:</span>
         <span id="waiting-room-code" class="waiting__code"></span>
       </div>
-      <p id="waiting-kind" class="kind-note hidden">See on käändemäng. Lisapunkte saad ka käänete eest, iga käände eest ühe korra. Võõrtähed F, Š, Z ja Ž on laua kõrval ja neid võib võtta igaüks.</p>
+      <p id="waiting-kind" class="kind-note hidden">See on käändemäng. Lisapunkte saad ka iga käände eest, mille jõuad enne teisi märkida. Võõrtähed F, Š, Z ja Ž on laua kõrval ja neid võib võtta igaüks.</p>
       <button id="invite-btn" class="key waiting__wide"></button>
 
       <h2>Mängijad</h2>
@@ -351,15 +351,14 @@
           <section id="help-cases" class="help__part hidden" role="tabpanel" aria-labelledby="help-tab-cases">
             <p>Reeglid on samad mis tavalises mängus, aga lisapunkte saad ka käänete eest ja võõrtähed on laua kõrval, kust neid võib võtta igaüks. Arvuti mängib samade reeglite järgi.</p>
             <h3>Käändekaart</h3>
-            <p>Riiuli kohal on kaart, kus igal käändel on oma lahter. Kui laod uue sõna või pikendad vana, ilmub sinine ring ümber iga käände, mida saad selle käiguga märkida. Arvesse lähevad ka ristuvad sõnad.</p>
+            <p>Riiuli kohal on kõigi ühine kaart, kus igal käändel on oma lahter. Iga käänet saab mängus märkida ainult ühe korra: kes jõuab enne teisi, see saab lisapunktid.</p>
+            <p>Kui laod uue sõna või pikendad vana, ilmub sinine ring ümber iga vaba käände, mida saad selle käiguga märkida. Arvesse lähevad ka ristuvad sõnad.</p>
             <ul>
-              <li>Ühe käiguga saad märkida ühe käände, sama käänet teist korda ei saa.</li>
-              <li>Kääne, mis annab kõige rohkem punkte, on juba valitud ja selle lahter on üleni sinine. Kui tahad märkida mõne teise, vajuta selle lahtrile. Kui sa ei taha märkida ühtegi, vajuta valitud lahtrile.</li>
-              <li>Sõna võib olla ainsuses või mitmuses. Kui võimalikke käändeid on mitu, vali ise. MAJA võib olla nimetav, omastav või osastav. VÄIL võib olla sõna VÄIL nimetav või sõna VÄI (väimees) alalütlev. Tegu- ja määrsõnadel käänet ei ole.</li>
-              <li>Kui sul on samast rühmast kolm käänet, ilmub rühma alla punane joon ja sa saad veel lisapunkte, iga rühma eest ühe korra.</li>
-              <li>Kui käik võetakse tagasi, saad selle käände hiljem uuesti märkida.</li>
+              <li>Ühe käiguga saad märkida ühe käände. Kääne, mis annab kõige rohkem punkte, on juba valitud ja selle lahter üleni sinine. Kui tahad mõnda teist, vajuta selle lahtrile. Kui sa ei taha ühtegi, vajuta valitud lahtrile.</li>
+              <li>Sõna võib olla ainsuses või mitmuses. Vahel on võimalikke käändeid mitu: MAJA võib olla nimetav, omastav või osastav, VÄIL aga sõna VÄIL nimetav või sõna VÄI (väimees) alalütlev. Tegu- ja määrsõnadel käänet ei ole.</li>
+              <li>Märgitud käände lahtris on klots mängija nime esitähega, sama värvi kui nimi käikude loendis.</li>
+              <li>Kui vaidlustatud käik võetakse tagasi, on sellega märgitud kääne jälle vaba.</li>
             </ul>
-            <p>Iga mängija skoori juures on näha, mitu käänet ta on märkinud.</p>
             <h3>Võõrtähed</h3>
             <p>F, Š, Z ja Ž ei ole kotis, vaid laua kõrval, igaüht üks. Oma käigu ajal võid ühe neist sõnasse panna. Kui oled käigu kinnitanud, ei saa teised seda tähte enam võtta. Kui võtad tähed tagasi, läheb võõrtäht laua kõrvale tagasi.</p>
             <p>50 lisapunkti saad siis, kui laod ühe käiguga lauale kõik seitse tähte oma riiulilt. Laua kõrvalt võetud täht nende hulka ei lähe. Tühi klots võib olla ka võõrtäht. Võtmata jäänud võõrtähtede eest kelleltki punkte maha ei võeta.</p>
@@ -413,6 +412,6 @@
     </div>
   </div>
 
-  <script type="module" src="js/app.js?v=20261226za"></script>
+  <script type="module" src="js/app.js?v=20261226zb"></script>
 </body>
 </html>

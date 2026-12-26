@@ -24,11 +24,16 @@ def serialize_score_preview(game: GameState) -> List[Dict[str, Any]]:
 
 
 def serialize_players(game: GameState) -> List[Dict[str, Any]]:
-    """Return public player info (name, score, claimed cases) for all players."""
-    return [
-        {"name": player.name, "score": player.score, "card": dict(player.card)}
-        for player in game.players
-    ]
+    """Return public player info (name, score) for all players."""
+    return [{"name": player.name, "score": player.score} for player in game.players]
+
+
+def serialize_case_card(game: GameState) -> Dict[str, Dict[str, Any]]:
+    """Return who has claimed which case, and with which word."""
+    return {
+        case: {"player": claim.player, "word": claim.word.upper()}
+        for case, claim in game.case_card.items()
+    }
 
 
 def serialize_offer(game: GameState, offer: Offer) -> Dict[str, Any]:
@@ -60,6 +65,7 @@ def serialize_game_state(
         "pass_ends_game": game.pass_ends_game,
         "case_game": game.case_index is not None,
         "supply": list(game.supply),
+        "case_card": serialize_case_card(game),
         "blanks": [{"row": row, "col": col} for row, col in sorted(game.blank_designations)],
     }
 

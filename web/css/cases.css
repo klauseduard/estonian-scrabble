@@ -18,7 +18,7 @@
   width: 100%;
 }
 
-/* ---- The card: two rows, a small gap between the groups ---- */
+/* ---- The card: two rows, a small gap between its parts ---- */
 
 .card {
   display: flex;
@@ -33,21 +33,10 @@
 #game-view[data-board="candle"] .card { background: radial-gradient(ellipse 90% 130% at 18% 0, rgba(255, 210, 140, 0.4), transparent 62%), linear-gradient(172deg, #EBE1C8, #D3C6A8); }
 
 /* Three and three in the first row, three and five in the second */
-.card__group { position: relative; display: flex; gap: 3px; flex: 1 1 0; }
-.card__group:nth-child(-n + 2) { flex-basis: calc(50% - 6px); }
-.card__group:nth-child(3) { flex-basis: calc(37.5% - 6px); }
-.card__group:nth-child(4) { flex-basis: calc(62.5% - 6px); }
-/* A complete group is underlined with the red pen */
-.card__group--whole::after {
-  content: "";
-  position: absolute;
-  inset: auto 1px -4px;
-  height: 3px;
-  border-radius: 2px;
-  background: #A5322A;
-  transform: rotate(-0.4deg);
-}
-
+.card__part { position: relative; display: flex; gap: 3px; flex: 1 1 0; }
+.card__part:nth-child(-n + 2) { flex-basis: calc(50% - 6px); }
+.card__part:nth-child(3) { flex-basis: calc(37.5% - 6px); }
+.card__part:nth-child(4) { flex-basis: calc(62.5% - 6px); }
 .card__case {
   flex: 1 1 0;
   min-width: 0;
@@ -64,14 +53,17 @@
   box-shadow: inset 0 -1px 0 rgba(90, 70, 40, 0.42);   /* the printed line to write on */
   cursor: default;
 }
-/* A claimed case: a small letter tile lies on its field */
-.card__case--marked {
+/* A taken case: the tile of the player who took it, in the colour that the name has
+   in the list of moves. The ending stands where a tile has its points */
+.card__case--taken {
+  position: relative;
   border-radius: 3px;
-  background: linear-gradient(160deg, #FFF7E2, #EFD9AC);
+  background: linear-gradient(160deg, rgba(255, 255, 255, 0.55), rgba(255, 255, 255, 0) 60%), var(--p, #EFD9AC);
   color: var(--tile-letter);
-  font-weight: 700;
-  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.8), inset 0 -2px 0 #CDAF79, 1px 1px 0 #8C6E42, 2px 3px 4px rgba(40, 20, 5, 0.5);
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.8), inset 0 -2px 0 rgba(60, 40, 15, 0.28), 1px 1px 0 rgba(60, 40, 15, 0.7), 2px 3px 4px rgba(40, 20, 5, 0.5);
 }
+.card__who { position: absolute; left: 4px; top: 3px; font-size: 13px; font-weight: 700; }
+.card__ending { position: absolute; right: 3px; bottom: 3px; font-size: 9.5px; }
 /* What the move offers is ringed with the blue pen, and the chosen one is filled */
 .card__case--offered {
   border-radius: calc(var(--field) / 2);
@@ -107,29 +99,25 @@
 .table .supply .rack-gap { border: 0; background: rgba(0, 0, 0, 0.22); }
 .supply--closed .rack-tile { cursor: default; filter: brightness(0.72); }   /* not transparent: the cloth would show through */
 
-/* Where there is height enough, the card has three rows, with the two groups of
+/* Where there is height enough, the card has three rows, with the two kinds of
    local cases side by side, and the tiles on the shelf are larger */
 @media (min-aspect-ratio: 5/4) and (min-height: 600px), (max-aspect-ratio: 5/4) and (min-height: 740px) {
   .table--cases { --cases: 104px; }
-  .card__group:nth-child(-n + 4) { flex-basis: calc(50% - 6px); }
-  .card__group:is(:nth-child(1), :nth-child(4)) { flex-basis: 100%; }
+  .card__part:nth-child(-n + 4) { flex-basis: calc(50% - 6px); }
+  .card__part:is(:nth-child(1), :nth-child(4)) { flex-basis: 100%; }
   .cases { --supply-tile: 37px; }
   .supply { --board-edge: 8px; }
   .table .supply .rack-tile__letter { font-size: 19px; }
   .table .supply .rack-tile__points { font-size: 9px; }
 }
 
-/* ---- How many cases a player has, beside the score ---- */
-
-.table--cases .player__clock:empty { display: none; }   /* or the count would stand in the middle */
-.player__cases { font-size: 11px; color: var(--text-muted); white-space: nowrap; }
-@media (min-aspect-ratio: 5/4) and (min-width: 560px) { .player__cases { font-size: 0.9em; } }
-
 /* A phone on its side has no height to spare */
 @media (min-aspect-ratio: 5/4) and (min-width: 560px) and (max-height: 519px) {
   .cases { --field: 20px; --supply-tile: 20px; }
   .card { row-gap: 3px; padding: 3px 7px 5px; }
   .card__case { font-size: 12px; }
+  .card__who { top: 2px; font-size: 11px; }
+  .card__ending { bottom: 2px; font-size: 8.5px; }
   .supply { --board-edge: 4px; }
   .table .supply .rack-tile__letter { font-size: 12px; }
   .table .supply .rack-tile__points { display: none; }
@@ -151,9 +139,7 @@
 .help__cases { width: 100%; border-collapse: collapse; margin-top: var(--square); }
 .help__cases th, .help__cases td { padding: 0 8px 0 0; text-align: left; font-weight: 400; vertical-align: top; }
 .help__cases th { color: var(--pencil); }
-.help__cases-group th { padding-top: calc(var(--square) / 2); }
-.help__cases-group b { color: var(--blue); }
-.help__cases tr:not(.help__cases-group) > :last-child { padding-right: 0; text-align: right; }
+.help__cases tr > :last-child { padding-right: 0; text-align: right; }
 
 @media (max-width: 599px) {
   /* Four tabs beside one another, and four columns */

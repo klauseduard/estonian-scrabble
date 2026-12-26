@@ -373,13 +373,13 @@ class Room:
                     "name": p.name,
                     "score": p.score,
                     "rack": p.rack[:],
-                    "card": dict(p.card),
                     "card_points": p.card_points,
                 }
                 for p in game.players
             ],
             "tile_bag": game.tile_bag[:],
             "supply": game.supply[:],
+            "case_card": dict(game.case_card),
             "current_player_idx": game.current_player_idx,
             "current_turn_tiles": set(game.current_turn_tiles),
             "blank_designations": dict(game.blank_designations),
@@ -403,10 +403,10 @@ class Room:
             game.players[i].name = pdata["name"]
             game.players[i].score = pdata["score"]
             game.players[i].rack = pdata["rack"][:]
-            game.players[i].card = dict(pdata["card"])
             game.players[i].card_points = pdata["card_points"]
         game.tile_bag = snap["tile_bag"][:]
         game.supply = snap["supply"][:]
+        game.case_card = dict(snap["case_card"])
         game.current_player_idx = snap["current_player_idx"]
         game.current_turn_tiles = set(snap["current_turn_tiles"])
         game.blank_designations = dict(snap["blank_designations"])

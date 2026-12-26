@@ -3,8 +3,8 @@
  * Handles view routing (lobby <-> game) and orchestrates all modules.
  */
 
-import ScrabbleWebSocket from "./websocket.js?v=20261226za";
-import { initBoard, updateBoard, dropTile, showBlankPicker } from "./board.js?v=20261226za";
+import ScrabbleWebSocket from "./websocket.js?v=20261226zb";
+import { initBoard, updateBoard, dropTile, showBlankPicker } from "./board.js?v=20261226zb";
 import {
   caseName,
   caseOf,
@@ -12,14 +12,13 @@ import {
   draggedSupplyLetter,
   drawCaseTable,
   getSelectedSupplyLetter,
-  groupName,
   initCases,
   isFromSupply,
   updateCases,
-} from "./cases.js?v=20261226za";
-import { eitherOf } from "./forms.js?v=20261226za";
-import { finishLaying, firstMoveOnTheWay, initLaying, layMove, squaresOnTheWay, startLaying } from "./laying.js?v=20261226za";
-import { BAG_TIME, playArrival, playBag, playSignal, playTile, playTyping, setSound } from "./sound.js?v=20261226za";
+} from "./cases.js?v=20261226zb";
+import { eitherOf } from "./forms.js?v=20261226zb";
+import { finishLaying, firstMoveOnTheWay, initLaying, layMove, squaresOnTheWay, startLaying } from "./laying.js?v=20261226zb";
+import { BAG_TIME, playArrival, playBag, playSignal, playTile, playTyping, setSound } from "./sound.js?v=20261226zb";
 import {
   initRack,
   updateRack,
@@ -33,9 +32,9 @@ import {
   resetRackOrder,
   shuffleRack,
   localToServerIdx,
-} from "./rack.js?v=20261226za";
-import { hideSlip, isSlipOpen, learnForms, toggleSlip } from "./slip.js?v=20261226za";
-import { addMessage, addStoryMove, atEnd, linkWords, typeMessage, typingTimes } from "./talk.js?v=20261226za";
+} from "./rack.js?v=20261226zb";
+import { hideSlip, isSlipOpen, learnForms, toggleSlip } from "./slip.js?v=20261226zb";
+import { addMessage, addStoryMove, atEnd, colourClass, linkWords, typeMessage, typingTimes } from "./talk.js?v=20261226zb";
 
 /* ------------------------------------------------------------------ */
 /*  State                                                              */
@@ -150,11 +149,6 @@ const TEXT = {
   bonusPart: (points) => `${points} kõigi seitsme tähe eest`,
   casePart: ({ case: code, points, lemmas }) =>
     `${points} ${caseOf(code)} käände ${lemmas.length ? `(${eitherOf(lemmas)}) ` : ""}eest`,
-  groupPart: (points) => `${points} käänderühma eest`,
-  groupComplete: "kolm samast rühmast",
-  casesOf: (n) => `${n}/14`,
-  casesWord: "käänet",
-  casesTitle: (n) => `Märgitud ${n} ${n === 1 ? "kääne" : "käänet"} 14st`,
   passed: "jättis vahele",
   tookBack: "võttis käigu tagasi",
   exchanged: (n) => `vahetas ${n === 1 ? "ühe tähe" : `${n} tähte`}`,
@@ -183,13 +177,12 @@ function _caseText({ case: code, lemmas }) {
   return caseName(code) + (lemmas.length ? ` (${eitherOf(lemmas)})` : "");
 }
 
-/** ", neist 15 kaasaütleva käände eest ja 15 käänderühma eest": what a move brought besides its words. */
+/** ", neist 50 kõigi seitsme tähe eest ja 15 kaasaütleva käände eest": what a move brought besides its words. */
 function _extraText({ bonus, claim: claimed }) {
   if (!claimed) return bonus ? `, neist ${bonus} lisapunkti` : "";
   const parts = [
     ...(bonus ? [TEXT.bonusPart(bonus)] : []),
     TEXT.casePart(claimed),
-    ...(claimed.group ? [TEXT.groupPart(claimed.group_points)] : []),
   ];
   return `, neist ${_listOf(parts)}`;
 }
@@ -1061,18 +1054,30 @@ function _isSupplyTile({ row, col }) {
 }
 
 /** The card and the supply of a case game; the classic game has neither. */
-function _renderCases(canAct) {
+function _renderCases() {
   gameView.classList.toggle("table--cases", gameState.case_game);
   casesContainer.classList.toggle("hidden", !gameState.case_game);
   _showCaseHelp(gameState.case_game);
   if (!gameState.case_game) return;
+  const canAct = _isMyTurn() && !gameState.approval;
   updateCases({
     supply: gameState.supply,
-    card: gameState.players[myPlayerIndex].card,
+    taken: _takenCases(),
     offers: refusal ? [] : gameState.case_offers,
     chosen: claim,
     canTake: canAct && !isExchangeMode() && !gameState.current_turn_tiles.some(_isSupplyTile),
   });
+}
+
+/** The claimed cases, but not yet that of a move whose tiles are still on their way. */
+function _takenCases() {
+  const untold = _untoldMoves().map((move) => move.claim?.case);
+  return Object.fromEntries(Object.entries(gameState.case_card)
+    .filter(([code]) => !untold.includes(code))
+    .map(([code, { player, word }]) => {
+      const { name } = gameState.players[player];
+      return [code, { name, word, mine: player === myPlayerIndex, colour: colourClass(name) }];
+    }));
 }
 
 /** A tap on an offered case: claim this one, or none when it was chosen already. */
@@ -1173,10 +1178,16 @@ function _toldMoves() {
   return (gameState.move_history || []).slice(0, firstMoveOnTheWay());
 }
 
+/** The moves whose tiles are still on their way. */
+function _untoldMoves() {
+  return (gameState.move_history || []).slice(_toldMoves().length);
+}
+
 /** What the others did: the list, the scores and the line tell it when the tiles lie on the board. */
 function _renderNews() {
   _tellMoves(gameState.move_history || []);
   _renderScores(_isMyTurn());
+  _renderCases();
   _renderLine(_isMyTurn());
 }
 
@@ -1202,7 +1213,7 @@ function _span(className, text) {
 function _renderScores(isMyTurn) {
   const computers = new Set(gameState.ai_players || []);
   const lastMoves = _lastMoves();
-  const untold = (gameState.move_history || []).slice(_toldMoves().length);
+  const untold = _untoldMoves();
   const cells = gameState.players.map((player, i) => {
     const cell = document.createElement("div");
     cell.className = "player";
@@ -1227,16 +1238,6 @@ function _renderScores(isMyTurn) {
     const clock = _span("player__clock", "");
     clock.dataset.player = String(i);
     nums.append(_span("player__score", String(score)));
-    if (gameState.case_game) {
-      const hidden = untold.filter((move) => move.player_name === player.name && move.claim).length;
-      const count = Object.keys(player.card).length - hidden;
-      const cases = _span("player__cases", TEXT.casesOf(count));
-      cases.title = TEXT.casesTitle(count);
-      cases.setAttribute("aria-label", cases.title);
-      /* Among three or four the cells are too narrow for the word */
-      if (gameState.players.length === 2) cases.append(_span("on-desktop", ` ${TEXT.casesWord}`));
-      nums.append(cases);
-    }
     nums.append(clock);
 
     const move = lastMoves.get(player.name);
@@ -1396,8 +1397,7 @@ function _previewText() {
   const offer = _chosenOffer();
   if (offer) {
     parts.push(`${_caseText(offer)}: ${offer.points}`);
-    if (offer.group) parts.push(`${groupName(offer.group)}: ${offer.group_points}`);
-    total += offer.points + offer.group_points;
+    total += offer.points;
   }
   return `${parts.join(" + ")} = ${total}\u00a0punkti`;
 }
@@ -1416,7 +1416,7 @@ function _hasTilesPlaced() {
 
 function _renderControls(canAct) {
   const hasTilesPlaced = _hasTilesPlaced();
-  _renderCases(canAct);
+  _renderCases();
 
   /* Open also for a move that will be refused, because the answer says what is
      wrong; the same tiles need no second answer */
@@ -2296,9 +2296,7 @@ function _storyOf(move) {
     ...(words.length ? [`+ ${words.join(", ").toUpperCase()}`] : []),
     ...(move.bonus ? [`+${move.bonus}`] : []),
   ];
-  const marked = move.claim
-    ? [_caseText(move.claim), ...(move.claim.group ? [TEXT.groupComplete] : [])].join(", ")
-    : "";
+  const marked = move.claim ? _caseText(move.claim) : "";
   const more = [
     ...came,
     marked && came.length ? `· ${marked}` : marked,

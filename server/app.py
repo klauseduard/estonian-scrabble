@@ -420,7 +420,7 @@ def _score_text(move: Dict[str, Any]) -> str:
 
 
 def _points_of(claim: Optional[Dict[str, Any]]) -> int:
-    return claim["points"] + claim["group_points"] if claim else 0
+    return claim["points"] if claim else 0
 
 
 def _describe_move(game: GameState, force: bool, claim: Optional[Offer]) -> Dict[str, Any]:
@@ -460,10 +460,10 @@ async def _choose_move(
         rack = letters + ["_"] * min(max_blanks, len(rack) - len(letters))
     first_move = game.first_move
     supply = tuple(game.supply)
-    card = dict(game.current_player.card)
+    taken = frozenset(game.case_card)
 
     def case_points(words: Sequence[str]) -> int:
-        return max((offer.total for offer in offers_for(words, card, game.case_index)), default=0)
+        return max((offer.points for offer in offers_for(words, taken, game.case_index)), default=0)
 
     return await asyncio.get_running_loop().run_in_executor(
         None,

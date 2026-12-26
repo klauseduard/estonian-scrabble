@@ -7,7 +7,7 @@ import unittest
 from collections import Counter
 
 from game.ai_player import find_all_moves, select_move
-from game.case_card import FOREIGN_LETTERS, Offer, offers_for
+from game.case_card import FOREIGN_LETTERS, Claim, Offer, offers_for
 from game.constants import ALL_TILES_BONUS, LETTER_DISTRIBUTION
 from game.dawg import Dawg
 from game.forms import FormIndex, Reading
@@ -203,23 +203,12 @@ class TestOffers(unittest.TestCase):
         self.assertEqual({o.case for o in offers}, {"n", "g", "p"})
 
     def test_a_claimed_case_is_not_offered_again(self):
-        self.assertEqual(offers_for(["majaga"], {"kom": "toaga"}, CASES), [])
+        self.assertEqual(offers_for(["majaga"], {"kom"}, CASES), [])
 
     def test_the_best_offer_comes_first(self):
         offers = offers_for(["maja", "majas", "majaga"], {}, CASES)
         self.assertEqual([o.case for o in offers][:2], ["kom", "in"])
         self.assertEqual(offers[0], Offer("kom", "majaga", 15))
-
-    def test_the_offer_that_completes_a_group_gives_both(self):
-        offers = offers_for(["majast"], {"ill": "tuppa", "in": "toas"}, CASES)
-        self.assertEqual(offers, [Offer("el", "majast", 15, "sise", 15)])
-        self.assertEqual(offers[0].total, 30)
-
-    def test_any_three_of_the_last_five_complete_their_group(self):
-        two = {"tr": "toaks", "es": "toana"}
-        self.assertEqual(offers_for(["majaga"], two, CASES)[0].group_points, 15)
-        three = {**two, "ab": "toata"}
-        self.assertEqual(offers_for(["majaga"], three, CASES)[0].group_points, 0)
 
     def test_an_unknown_word_offers_nothing(self):
         self.assertEqual(offers_for(["ja", "xyz"], {}, CASES), [])
@@ -232,15 +221,14 @@ class TestClaim(unittest.TestCase):
         points = sum(score for _, score in game.calculate_turn_score())
         self.assertTrue(game.commit_turn(claim="kom"))
         self.assertEqual(game.players[0].score, points + 15)
-        self.assertEqual(game.players[0].card, {"kom": "majaga"})
-        self.assertEqual(game.players[1].card, {})
+        self.assertEqual(game.case_card, {"kom": Claim(0, "majaga")})
 
     def test_a_move_without_a_claim_leaves_the_card_alone(self):
         game = case_game("majaga")
         lay(game, "majaga")
         points = sum(score for _, score in game.calculate_turn_score())
         game.commit_turn()
-        self.assertEqual((game.players[0].score, game.players[0].card), (points, {}))
+        self.assertEqual((game.players[0].score, game.case_card), (points, {}))
 
     def test_a_case_that_the_move_does_not_offer_is_refused(self):
         game = case_game("majaga")
@@ -255,6 +243,17 @@ class TestClaim(unittest.TestCase):
         game.commit_turn(claim="n")
         lay(game, "majaga")
         self.assertEqual([o.case for o in game.case_offers()], ["kom"])
+
+    def test_what_one_player_has_claimed_is_locked_for_the_others(self):
+        game = case_game("maja", "sab")
+        lay(game, "maja")
+        game.commit_turn(claim="n")
+        lay(game, "saba", row=4, col=8, down=True)
+        self.assertEqual({o.case for o in game.case_offers()}, {"g", "p"})
+        self.assertFalse(game.commit_turn(claim="n"))
+        self.assertTrue(game.commit_turn(claim="g"))
+        self.assertEqual(game.case_card, {"n": Claim(0, "maja"), "g": Claim(1, "saba")})
+        self.assertEqual([player.card_points for player in game.players], [5, 5])
 
     def test_a_crossing_word_offers_its_case_too(self):
         game = case_game("maja", "sab")
@@ -312,7 +311,7 @@ class TestComputer(unittest.TestCase):
         rack = list("majasg")
 
         def case_points(formed):
-            return max((o.total for o in offers_for(formed, {}, CASES)), default=0)
+            return max((o.points for o in offers_for(formed, {}, CASES)), default=0)
 
         self.assertEqual(select_move(board, rack, words, True, "strong").words_formed, ["majag"])
         move = select_move(board, rack, words, True, "strong", case_points=case_points)

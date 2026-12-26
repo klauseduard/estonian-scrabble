@@ -6,7 +6,7 @@
  * offer light up, and one of them is chosen; "Kinnita käik" claims that one.
  */
 
-import { CASE_GROUPS, getLetterPoints } from "./constants.js?v=20261226za";
+import { CASE_ROWS, getLetterPoints } from "./constants.js?v=20261226zb";
 
 /** The four letters in the order of their places. */
 const FOREIGN_LETTERS = ["f", "š", "z", "ž"];
@@ -15,29 +15,22 @@ const FOREIGN_LETTERS = ["f", "š", "z", "ž"];
 const DRAG_PREFIX = "supply:";
 
 const TEXT = {
-  card: "Sinu käändekaart",
+  card: "Ühine käändekaart",
   supply: "Võõrtähed laua kõrval",
   points: (n) => `${n} punkti`,
-  markedBy: (word) => `, märgitud sõnaga ${word.toUpperCase()}`,
+  takenBy: ({ name, mine, word }) => `${mine ? "märkisid sina" : `märkis ${name}`} sõnaga ${word}`,
   tile: (letter, points) => `Võõrtäht ${letter.toUpperCase()}, ${points} punkti`,
   head: ["Kääne", "Küsimused", "Näide", "Punkte"],
-  group: (group) =>
-    ` – ${group.cases.length > group.needed ? "ükskõik millised" : "kõik"} kolm märgitud: ` +
-    `veel ${group.points} punkti`,
 };
 
 /** Every case with its field on the card, by its code. */
-const CASES = new Map(CASE_GROUPS.flatMap((group) => group.cases.map((entry) => [entry.case, entry])));
-const GROUPS = new Map(CASE_GROUPS.map((group) => [group.key, group]));
+const CASES = new Map(CASE_ROWS.flat().map((entry) => [entry.case, entry]));
 
 /** @type {HTMLElement|null} */
 let supplyEl = null;
 
 /** @type {Map<string, HTMLButtonElement>} The field of each case. */
 let fields = new Map();
-
-/** @type {Map<string, HTMLElement>} The fields of each group, by its key. */
-let groups = new Map();
 
 /** @type {string|null} The letter of the supply that the next tap on the board will lay. */
 let selected = null;
@@ -56,10 +49,6 @@ export function caseOf(code) {
   return CASES.get(code).of;
 }
 
-export function groupName(key) {
-  return GROUPS.get(key).name;
-}
-
 function _capital(text) {
   return text[0].toUpperCase() + text.slice(1);
 }
@@ -76,17 +65,8 @@ export function drawCaseTable(table) {
     return tr;
   };
   table.replaceChildren(row("th", TEXT.head));
-  for (const group of CASE_GROUPS) {
-    const title = row("th", [""]);
-    title.className = "help__cases-group";
-    title.firstChild.colSpan = TEXT.head.length;
-    const name = document.createElement("b");
-    name.textContent = _capital(group.name);
-    title.firstChild.append(name, TEXT.group(group));
-    const cases = group.cases.map((entry) =>
-      row("td", [entry.name, entry.ask, entry.example, String(entry.points)]));
-    table.append(title, ...cases);
-  }
+  table.append(...CASE_ROWS.flat().map((entry) =>
+    row("td", [entry.name, entry.ask, entry.example, String(entry.points)])));
 }
 
 /**
@@ -100,26 +80,22 @@ export function initCases(container, callbacks) {
   ({ onChoose, onSelect } = callbacks);
   selected = null;
   fields = new Map();
-  groups = new Map();
-
   const card = document.createElement("div");
   card.className = "card";
   card.setAttribute("role", "group");
   card.setAttribute("aria-label", TEXT.card);
-  for (const group of CASE_GROUPS) {
+  for (const part of CASE_ROWS) {
     const row = document.createElement("div");
-    row.className = "card__group";
-    row.style.flexGrow = String(group.cases.length);
-    for (const entry of group.cases) {
+    row.className = "card__part";
+    row.style.flexGrow = String(part.length);
+    for (const entry of part) {
       const field = document.createElement("button");
       field.type = "button";
       field.className = "card__case";
-      field.textContent = entry.label;
       field.addEventListener("click", () => onChoose(entry.case));
       fields.set(entry.case, field);
       row.append(field);
     }
-    groups.set(group.key, row);
     card.append(row);
   }
 
@@ -134,38 +110,43 @@ export function initCases(container, callbacks) {
 /**
  * @param {object} state
  * @param {string[]} state.supply - the letters that are left
- * @param {Record<string, string>} state.card - the claimed cases with their words
- * @param {{case: string, points: number, group_points: number}[]} state.offers
+ * @param {Record<string, {name: string, mine: boolean, colour: string, word: string}>} state.taken -
+ *   who has claimed which case; the colour is a class
+ * @param {{case: string}[]} state.offers
  * @param {string|null} state.chosen - the case that will be claimed with the move
  * @param {boolean} state.canTake - whether the player may take a letter of the supply now
  */
-export function updateCases({ supply, card, offers, chosen, canTake }) {
-  const offered = new Map(offers.map((offer) => [offer.case, offer]));
+export function updateCases({ supply, taken, offers, chosen, canTake }) {
+  const offered = new Set(offers.map((offer) => offer.case));
   for (const [code, field] of fields) {
-    const { name, ask, points } = CASES.get(code);
-    const word = card[code];
+    const { label, name, ask, points } = CASES.get(code);
+    const claim = taken[code];
     const isOffered = offered.has(code);
-    field.classList.toggle("card__case--marked", Boolean(word));
+    const isChosen = isOffered && code === chosen;
+    field.className = `card__case ${claim ? `card__case--taken ${claim.colour}` : ""}`;
     field.classList.toggle("card__case--offered", isOffered);
-    field.classList.toggle("card__case--chosen", isOffered && code === chosen);
-    field.setAttribute("aria-pressed", String(Boolean(word) || (isOffered && code === chosen)));
+    field.classList.toggle("card__case--chosen", isChosen);
+    field.setAttribute("aria-pressed", String(isChosen));
     /* Not "disabled": the tooltip must work on every field */
     field.setAttribute("aria-disabled", String(!isOffered));
     field.tabIndex = isOffered ? 0 : -1;
-    field.title =
-      `${_capital(name)} (${ask}): ${TEXT.points(points)}${word ? TEXT.markedBy(word) : ""}`;
+    /* The tile of whoever took the case, with the ending where a tile has its points */
+    field.replaceChildren(...(claim ? [_part("card__who", claim.name[0].toUpperCase()), _part("card__ending", label)] : [label]));
+    field.title = `${_capital(name)} (${ask}): ${claim ? TEXT.takenBy(claim) : TEXT.points(points)}`;
     field.setAttribute("aria-label", field.title);
-  }
-
-  for (const { key, cases, needed } of CASE_GROUPS) {
-    const claimed = cases.filter((entry) => card[entry.case]).length;
-    groups.get(key).classList.toggle("card__group--whole", claimed >= needed);
   }
 
   if (!canTake || !supply.includes(selected)) selected = null;
   supplyEl.classList.toggle("supply--closed", !canTake);
   supplyEl.replaceChildren(...FOREIGN_LETTERS.map((letter) =>
     (supply.includes(letter) ? _supplyTile(letter, canTake) : _emptyPlace())));
+}
+
+function _part(className, text) {
+  const part = document.createElement("span");
+  part.className = className;
+  part.textContent = text;
+  return part;
 }
 
 function _emptyPlace() {

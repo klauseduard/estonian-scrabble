@@ -4,7 +4,7 @@
  * (constants.js). A test sees to it that no code of the game lacks a name.
  */
 
-import { CASE_GROUPS } from "./constants.js?v=20261226za";
+import { CASE_ROWS } from "./constants.js?v=20261226zb";
 
 const FORM_NAMES = {
   adt: "lühike sisseütlev",
@@ -75,7 +75,7 @@ const FORM_NAMES = {
   G: "täiendsõna",
 };
 
-const CASE_NAMES = Object.fromEntries(CASE_GROUPS.flatMap((group) => group.cases).map((entry) => [entry.case, entry.name]));
+const CASE_NAMES = Object.fromEntries(CASE_ROWS.flat().map((entry) => [entry.case, entry.name]));
 
 /** "A", "A või B", "A, B või C": the game does not know which one the player meant. */
 export function eitherOf(texts) {
