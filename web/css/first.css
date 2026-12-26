@@ -127,7 +127,6 @@
 /* One of several: the chosen one has a bright edge, like the chosen surface */
 .choice { display: grid; grid-auto-flow: column; grid-auto-columns: 1fr; gap: 6px; }
 .choice + .choice { margin-top: 6px; }
-.info-modal__card .choice .key { margin: 0; }
 .choice .key { padding: 0 4px; font-weight: 400; color: var(--text-muted); }
 .choice .key[aria-checked="true"] {
   border-color: var(--chosen, var(--text-gold));

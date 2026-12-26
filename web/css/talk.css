@@ -111,7 +111,8 @@
 
 /* ---- Paper ---- */
 
-.table[data-talk="paper"] {
+/* The sheet is defined for every look, because the help window is one too */
+.table {
   --square: 24px;
   --sheet:
     linear-gradient(rgba(70, 110, 150, 0.2) 1px, transparent 1px) 0 11px / 100% var(--square),

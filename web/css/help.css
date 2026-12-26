@@ -1,0 +1,129 @@
+/* ================================================================
+   The help window: a sheet of the same squared paper as the messages
+   (--sheet in talk.css), written with the same pens. Four parts stand
+   behind tabs, the looks first. Lines of text are one square high and all
+   distances are whole squares, so that the text stands on the lines.
+   ================================================================ */
+
+.info-modal__card {
+  --ink: #1f2a35;
+  --blue: #1d4f86;
+  --red: #96302a;
+  --pencil: #4a4739;
+  --chosen: var(--red);
+  display: flex;
+  flex-direction: column;
+  width: min(696px, calc(100vw - 24px));
+  height: min(624px, calc(var(--screen) - 24px));
+  border-radius: 2px;
+  background: var(--sheet);
+  color: var(--ink);
+  font-size: 15px;
+  line-height: var(--square);
+  box-shadow: 1px 2px 3px rgba(0, 0, 0, 0.4), 8px 18px 48px rgba(0, 0, 0, 0.6);
+}
+
+/* ---- Head and tabs: three and two squares ---- */
+
+.help__head { flex: none; display: flex; align-items: center; height: calc(3 * var(--square)); padding: 0 12px 0 24px; }
+.help__title { display: flex; gap: 9px; line-height: 1; }
+.help__title > span { display: flex; gap: 2px; }
+.help__title > span > span {
+  display: grid;
+  place-items: center;
+  width: 25px;
+  height: 26px;
+  border-radius: 4px;
+  background: linear-gradient(160deg, #FBEFD2, #EFD9AC);
+  color: #1A1A1A;
+  font-size: 15px;
+  font-weight: 700;
+  box-shadow: inset 0 -2px 0 #CDAF79, 1px 2px 0 #8C6E42, 2px 4px 5px rgba(10, 6, 4, 0.35);
+}
+.help__close { width: 44px; height: 44px; margin-left: auto; border: 0; border-radius: 6px; background: none; color: var(--pencil); font: inherit; font-size: 20px; cursor: pointer; }
+.help__close:hover { color: var(--red); }
+
+.help__tabs { flex: none; display: flex; height: calc(2 * var(--square)); padding: 0 14px; border-bottom: 1px solid #a59d89; }
+.help__tabs button { padding: 0 10px; border: 0; border-bottom: 3px solid transparent; background: none; color: var(--pencil); font: inherit; white-space: nowrap; cursor: pointer; }
+.help__tabs button[aria-selected="true"] { border-bottom-color: var(--red); color: var(--ink); font-weight: 700; }
+
+/* ---- The sheet scrolls together with what is written on it ---- */
+
+.help__body {
+  flex: 1;
+  min-height: 0;
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  padding: 17px 24px 24px;
+  background: var(--sheet);
+  background-attachment: local;
+  scrollbar-width: thin;
+  scrollbar-color: rgba(74, 71, 57, 0.45) transparent;
+}
+.help__part h3 { margin: var(--square) 0 0; color: var(--red); font-size: inherit; font-weight: 700; }
+.help__part > h3:first-child, .help__look > h3 { margin-top: 0; }
+.help__part p + p, .help__part p + details { margin-top: var(--square); }
+.help__part ul { list-style: none; }
+.help__part li { position: relative; padding-left: var(--square); }
+.help__part li::before { content: "–"; position: absolute; left: 4px; color: var(--blue); font-weight: 700; }
+.help__part a { color: var(--blue); }
+
+/* A square of the board, in the colours of the board */
+.help__square { display: inline-block; width: 34px; border-radius: 2px; color: #FFFFFF; font-size: 12px; font-weight: 600; line-height: 19px; text-align: center; }
+.help__square--tw { background: #A9201F; }
+.help__square--dw { background: #D98A8B; color: #4A0F1E; }
+.help__square--tl { background: #17566A; }
+.help__square--dl { background: #86A6AE; color: #10303F; }
+
+/* The names of the buttons, ringed with the blue pen */
+.help__keys { display: grid; grid-template-columns: max-content minmax(0, 1fr); gap: 0 var(--square); }
+.help__keys dt { justify-self: start; align-self: start; padding: 0 9px; border-radius: 5px; box-shadow: inset 0 0 0 1.5px var(--blue); color: var(--blue); font-weight: 700; }
+.help__keys dd + dt, .help__keys dt + dd ~ dd { margin-top: calc(var(--square) / 2); }
+
+/* ---- Two-letter words ---- */
+
+.two-letter-words summary { padding: 12px 0; margin: -12px 0; color: var(--red); font-weight: 700; cursor: pointer; }
+.two-letter-words dl { display: grid; grid-template-columns: max-content minmax(0, 1fr); gap: 0 var(--square); margin: var(--square) 0; }
+.two-letter-words dt { max-width: 170px; color: var(--pencil); }
+
+/* ---- The looks ---- */
+
+.help__looks { display: grid; grid-template-columns: minmax(0, 1fr); gap: var(--square); }
+.help__looks :is(.choice, .surfaces) { margin: 4px 0 -4px; }
+.help__looks .key { min-height: calc(2 * var(--square)); border: 1.5px solid #8d8674; background: rgba(255, 255, 255, 0.4); color: var(--pencil); }
+.help__looks .key[aria-checked="true"] { border-color: var(--red); background: rgba(255, 255, 255, 0.72); color: var(--ink); box-shadow: inset 0 0 0 1px var(--red); }
+.help__looks .surfaces button { border-color: #8d8674; }
+.help__looks .surfaces button[aria-checked="true"] { border-color: var(--red); box-shadow: 0 0 0 2px var(--red); }
+.help__looks .surfaces__name { margin: 4px 0 -4px; color: var(--pencil); }
+@media (min-width: 720px) {
+  .help__looks { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: calc(2 * var(--square)); }
+}
+
+.info-modal__card :is(button, summary, a):focus-visible { outline: 2px solid var(--blue); outline-offset: 2px; }
+#game-view .info-modal__card .key:focus-visible, .help__looks .surfaces button:focus-visible { outline-color: var(--blue); }
+
+/* ---- Narrow windows ---- */
+
+@media (max-width: 599px) {
+  .info-modal__card { width: calc(100vw - 16px); height: calc(var(--screen) - 16px); }
+  .help__head { height: calc(2.5 * var(--square)); padding: 0 6px 0 16px; }
+  .help__title { gap: 5px; }
+  .help__title > span { gap: 1px; }
+  .help__title > span > span { width: 17px; height: 19px; border-radius: 3px; font-size: 12px; }
+  .help__tabs { justify-content: space-between; padding: 0 6px; }
+  .help__tabs button { padding: 0 5px; font-size: 13.5px; }
+  .help__body { padding: 17px 16px 24px; }
+  .help__keys { grid-template-columns: minmax(0, 1fr); }
+  .help__keys dt + dd ~ dd { margin-top: 0; }
+  .two-letter-words dl { grid-template-columns: minmax(0, 1fr); }
+  .two-letter-words dt { max-width: none; }
+}
+@media (max-width: 345px) {
+  .help__tabs { padding: 0 2px; }
+  .help__tabs button { padding: 0 2px; font-size: 12.5px; }
+}
+/* A phone on its side */
+@media (max-height: 420px) {
+  .help__head { height: calc(2 * var(--square)); }
+  .info-modal__card { height: calc(var(--screen) - 12px); }
+}

@@ -106,10 +106,9 @@
 /* ---- The choice in the help window ---- */
 
 .surfaces { display: grid; grid-template-columns: repeat(6, minmax(0, 1fr)); gap: 8px; }
-.info-modal__card .surfaces button {
+.surfaces button {
   aspect-ratio: 1;
   min-height: 44px;
-  margin: 0;
   padding: 0;
   border: 2px solid rgba(255, 255, 255, 0.25);
   border-radius: 8px;
@@ -129,5 +128,5 @@
 
 @media (max-width: 599px) {
   .surfaces { grid-template-columns: repeat(3, minmax(0, 1fr)); }
-  .info-modal__card .surfaces button { aspect-ratio: 5 / 3; }
+  .surfaces button { aspect-ratio: 5 / 3; }
 }
