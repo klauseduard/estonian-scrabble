@@ -8,6 +8,7 @@ from unittest import mock
 
 from tools.attested_compounds import (
     Lemma,
+    adjectives_of,
     admitted,
     choose_lemma,
     document_words,
@@ -177,12 +178,9 @@ class TestExported(unittest.TestCase):
         chosen = exported(lemmas, self.MINE, names={"emajõgi"})
         self.assertEqual([e.lemma for e in chosen], ["jõesuu"])
 
-    def test_action_noun_in_mine_at_the_threshold(self):
+    def test_action_noun_in_mine_needs_one_article(self):
         self.assertEqual(
-            self._names(
-                Lemma("tantsimine", "derivation", "S", {"tantsimise": 3}, set()),
-                Lemma("sõitmine", "derivation", "S", {"sõitmine": 2}, set()),
-            ),
+            self._names(Lemma("tantsimine", "derivation", "S", {"tantsimise": 1}, set())),
             ["tantsimine"],
         )
 
@@ -223,10 +221,59 @@ class TestExported(unittest.TestCase):
         lemma = Lemma("tantsija", "compound", "S", {"tantsija": 2}, set())
         self.assertEqual(self._names(lemma), [])
 
+    def test_diminutive_of_a_known_noun(self):
+        lemmas = [
+            Lemma("lilleke", "derivation", "S", {"lilleke": 1}, set()),
+            Lemma("lillekene", "derivation", "S", {"lillekesed": 1}, set()),
+            Lemma("blorgike", "derivation", "S", {"blorgike": 9}, set()),
+            Lemma("lilleke", "derivation", "A", {"lilleke": 9}, set()),
+        ]
+        chosen = exported(lemmas, {"lille"})
+        self.assertEqual([(e.lemma, e.pos) for e in chosen], [("lilleke", "S"), ("lillekene", "S")])
+
+    def test_degrees_of_a_known_adjective(self):
+        """The lexicon states the genitive of an adjective: jäme, jämeda; tavaline, tavalise."""
+        degrees = [
+            ("jämedam", "C"),
+            ("tavalisem", "C"),
+            ("jämedaim", "U"),
+            ("tavalisim", "U"),
+            ("raskeim", "U"),
+            ("põhjalikem", "U"),
+            ("jämedamini", "D"),
+        ]
+        lemmas = [Lemma(word, "derivation", pos, {word: 1}, set()) for word, pos in degrees]
+        adjectives = {"jäme", "jämeda", "tavaline", "tavalise", "raske", "põhjalik", "põhjaliku"}
+        chosen = exported(lemmas, self.MINE, adjectives=adjectives)
+        self.assertEqual([(e.lemma, e.pos) for e in chosen], degrees)
+
+    def test_latin_names_are_no_degrees(self):
+        """Vabamorf takes alpinum, the name of a species, for a comparative of alpinud."""
+        lemmas = [
+            Lemma("alpinum", "derivation", "C", {"alpinum": 28}, set()),
+            Lemma("jämeti", "derivation", "D", {"jämeti": 9}, set()),
+        ]
+        self.assertEqual(exported(lemmas, {"alpinud"}, adjectives={"jäme", "jämeda"}), [])
+
     def test_other_derivations_stay_out(self):
         self.assertEqual(
-            self._names(Lemma("patuke", "derivation", "S", {"patukesed": 9}, set())), []
+            self._names(
+                Lemma("sealine", "derivation", "A", {"sealine": 9}, set()),
+                Lemma("kuusus", "derivation", "S", {"kuusus": 9}, set()),
+                Lemma("ostnu", "derivation", "S", {"ostnu": 9}, set()),
+            ),
+            [],
         )
+
+
+class TestReadAdjectives(unittest.TestCase):
+    def test_the_parts_of_adjectives_and_not_of_pronouns_or_nouns(self):
+        lines = [
+            "0093|jäme jämeda jämedat!\\A\\.2!",
+            "0093|kala kala!\\S\\.16!",
+            "0093|oma oma!\\PA\\.16!",
+        ]
+        self.assertEqual(adjectives_of(lines), {"jäme", "jämeda", "jämedat"})
 
 
 class TestReviewSample(unittest.TestCase):
@@ -251,7 +298,9 @@ class TestExport(unittest.TestCase):
         lemmas = [
             Lemma("autokaupmees", "compound", "S", {"autokaupmees": 3}, {"autokaupmees"}),
             Lemma("eendteder", "compound", "S", {"eendteder": 2}, {"eendteder"}),
-            Lemma("patuke", "derivation", "S", {"patukesed": 9}, {"patukesed"}),
+            Lemma("kuusus", "derivation", "S", {"kuusus": 9}, {"kuusus"}),
+            Lemma("tantsuke", "derivation", "S", {"tantsuke": 1}, {"tantsuke"}),
+            Lemma("jämedam", "derivation", "C", {"jämedam": 1}, {"jämedam"}),
             Lemma("tantsimine", "derivation", "S", {"tantsimine": 9}, {"tantsimine"}),
             Lemma("tantsija", "derivation", "S", {"tantsija": 1}, {"tantsija", "tantsijad"}),
             Lemma("futurist", "derivation", "S", {"futurist": 1}, {"futurist"}),
@@ -261,7 +310,10 @@ class TestExport(unittest.TestCase):
             out = os.path.join(tmp, "attested_forms.txt")
             with (
                 mock.patch("tools.attested_compounds.read_lemmas", return_value=(lemmas, meta)),
-                mock.patch("tools.attested_compounds._read_lines", return_value={"tantsima"}),
+                mock.patch(
+                    "tools.attested_compounds._read_lines", return_value={"tantsima", "tantsu"}
+                ),
+                mock.patch("tools.attested_compounds.read_adjectives", return_value={"jämeda"}),
                 mock.patch("tools.attested_compounds.read_names", return_value=set()),
                 mock.patch(
                     "tools.attested_compounds.read_reviewed_derivations", return_value={"futurist"}
@@ -271,16 +323,27 @@ class TestExport(unittest.TestCase):
             with open(out, encoding="utf-8") as f:
                 self.assertEqual(
                     f.read().split(),
-                    ["autokaupmees", "futurist", "tantsija", "tantsijad", "tantsimine"],
+                    [
+                        *("autokaupmees", "futurist", "jämedam", "tantsija", "tantsijad"),
+                        *("tantsimine", "tantsuke"),
+                    ],
                 )
             with open(os.path.join(tmp, "attested_forms.json"), encoding="utf-8") as f:
                 written = json.load(f)
         self.assertEqual(written["source"], "etwiki-test\t3 articles")
         self.assertEqual(written["threshold_articles"], 3)
         self.assertEqual(
-            written["lemmas"], {"compound": 1, "-mine": 1, "-ja": 1, "reviewed derivation": 1}
+            written["lemmas"],
+            {
+                "compound": 1,
+                "action noun": 1,
+                "agent noun": 1,
+                "diminutive": 1,
+                "degree": 1,
+                "reviewed": 1,
+            },
         )
-        self.assertEqual(written["forms"], 5)
+        self.assertEqual(written["forms"], 7)
 
 
 if __name__ == "__main__":

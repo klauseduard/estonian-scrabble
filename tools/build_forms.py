@@ -42,8 +42,7 @@ from game.forms import (
     Reading,
     case_of,
 )
-from tools.attested_compounds import LEMMAS_FILE, exported, read_lemmas, read_names
-from tools.attested_compounds import read_reviewed_derivations as read_reviewed
+from tools.attested_compounds import LEMMAS_FILE, read_adjectives, read_lemmas, served
 from tools.build_dawg import GENERATED_FORMS_FILE, _read_lines, dawg_path
 from tools.build_wordlist import (
     FS_LEX_COMMIT,
@@ -205,9 +204,7 @@ def build_forms(lemmas_path: str = LEMMAS_FILE, out: str = FORMS_FILE) -> str:
         entries = without_names(parse_fs_lex(f), _load_names())
     verbs = {entry.lemma for entry in entries if entry.kind is Kind.VERB}
     attested, _meta = read_lemmas(lemmas_path)
-    chosen = exported(
-        attested, _read_lines(GENERATED_FORMS_FILE), names=read_names(), reviewed=read_reviewed()
-    )
+    chosen = served(attested, _read_lines(GENERATED_FORMS_FILE), read_adjectives())
     from_lemmas, analysed = of_attested(chosen, synthesize, analyse)
 
     words = Dawg.load(dawg_path(source="generated"))
