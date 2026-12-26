@@ -6,13 +6,13 @@
  * attribute of the table, so changing it does not touch the items.
  */
 
-import { getLetterPoints } from "./constants.js?v=20261226p";
+import { getLetterPoints } from "./constants.js?v=20261226q";
 
 /** @type {Map<string, number>} The colour of each player, 1 to 4, by the order of appearance. */
 const colours = new Map();
 
 /** The class that gives a player's colour. It stays the same through a rematch. */
-export function colourClass(name) {
+function _colourClass(name) {
   if (!colours.has(name)) colours.set(name, (colours.size % 4) + 1);
   return `who-${colours.get(name)}`;
 }
@@ -59,7 +59,7 @@ export function linkWords(text, words) {
 }
 
 /** The first letter of a player's name as a tile, for the look "Klotsid". */
-export function nameTile(name) {
+function _nameTile(name) {
   const tile = _tile(name[0]);
   const points = getLetterPoints(name[0].toLowerCase());
   if (points) tile.append(_element("sub", "", String(points)));
@@ -72,15 +72,11 @@ export function addMessage(list, name, text) {
     list.append(_element("li", "by-game", text));
     return list.lastElementChild;
   }
+  const item = _element("li", `msg ${_colourClass(name)}`);
   /* Several messages in a row belong together: the name stands at the first */
-  const previous = [...list.children].reverse().find((item) => !item.classList.contains("story-move"));
-  const item = _element("li", `msg ${colourClass(name)}`);
-  if (previous?.dataset.name === name) {
-    item.classList.add("msg--more");
-    if (previous !== list.lastElementChild) item.classList.add("msg--after-move");
-  }
+  if (list.lastElementChild?.dataset.name === name) item.classList.add("msg--more");
   item.dataset.name = name;
-  item.append(nameTile(name), _element("b", "msg__name", name), _element("span", "msg__text", text));
+  item.append(_nameTile(name), _element("b", "msg__name", name), _element("span", "msg__text", text));
   list.append(item);
   return item;
 }
@@ -91,8 +87,8 @@ export function addMessage(list, name, text) {
  *   *others* are the words that stand in *more*
  */
 export function addStoryMove(list, { name, word, more, others = [], score }) {
-  const item = _element("li", `story-move ${colourClass(name)}`);
-  item.append(_element("b", "", name));
+  const item = _element("li", `story-move ${_colourClass(name)}`);
+  item.append(_nameTile(name), _element("b", "", name));
   if (word) {
     const tiles = _wordLink("story-move__word", word);
     tiles.setAttribute("aria-label", word.toUpperCase());

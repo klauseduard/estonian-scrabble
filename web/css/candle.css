@@ -111,12 +111,8 @@
 }
 
 /* The messages; the squared sheet keeps its paper */
-@media (min-aspect-ratio: 5/4) and (min-width: 560px) and (min-height: 520px) and (max-width: 1239px) {
+@media (min-aspect-ratio: 5/4) and (min-width: 560px) and (min-height: 520px) {
   #game-view[data-board="candle"]:not([data-surface="plain"]):not([data-talk="paper"]) .talk { background: rgba(30, 21, 15, 0.8); }
-}
-@media (min-aspect-ratio: 5/4) and (min-width: 1240px) and (min-height: 520px) {
-  #game-view[data-board="candle"]:not([data-surface="plain"]):not([data-talk="paper"]) #chat-section,
-  #game-view[data-board="candle"]:not([data-surface="plain"]):not([data-talk="paper"]) #history-section { background: rgba(30, 21, 15, 0.8); }
 }
 /* On a phone on its side they open over the whole column */
 @media (min-aspect-ratio: 5/4) and (min-width: 560px) and (max-height: 519px) {

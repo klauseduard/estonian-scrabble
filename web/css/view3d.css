@@ -23,7 +23,7 @@
     --scene: calc(var(--cell-size) * 14.2);
     --cell-size: min(
       calc((var(--screen) - 18px) / 14.2),
-      calc((100vw - var(--col) - var(--chat, 0px) - 2 * var(--pad, 24px) - var(--seam, 24px) - var(--beyond, 0px) - 30px) / 15),
+      calc((100vw - var(--col) - 2 * var(--pad, 24px) - var(--seam, 24px) - 30px) / 15),
       72px
     );
     /* In a narrow window the table is low, but the messages still need height */

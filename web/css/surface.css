@@ -78,9 +78,6 @@
 /* ---- The table ends beside the board and beside the column ---- */
 
 @media (min-aspect-ratio: 5/4) and (min-width: 1240px) and (min-height: 520px) {
-  .table:not([data-surface="plain"]) .talk__part { padding: 6px 8px; margin: 0 -8px; border-radius: 8px; background: rgba(17, 26, 36, 0.7); }
-  .table:not([data-surface="plain"]) #chat-section { margin: 0; padding: 10px 12px 12px; background: rgba(24, 34, 46, 0.72); }
-
   .surface > .surface__top,
   .surface > .surface__edge { left: var(--table-left); right: auto; width: var(--table-width); }
   .surface__top { box-shadow: 0 0 0 1px rgba(0, 0, 0, 0.6), 10px 0 34px 6px rgba(0, 0, 0, 0.65), -6px 0 26px 2px rgba(0, 0, 0, 0.55); }

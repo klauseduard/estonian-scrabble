@@ -3,8 +3,8 @@
  * Handles view routing (lobby <-> game) and orchestrates all modules.
  */
 
-import ScrabbleWebSocket from "./websocket.js?v=20261226p";
-import { initBoard, updateBoard, showBlankPicker } from "./board.js?v=20261226p";
+import ScrabbleWebSocket from "./websocket.js?v=20261226q";
+import { initBoard, updateBoard, showBlankPicker } from "./board.js?v=20261226q";
 import {
   initRack,
   updateRack,
@@ -17,8 +17,8 @@ import {
   resetRackOrder,
   shuffleRack,
   localToServerIdx,
-} from "./rack.js?v=20261226p";
-import { addMessage, addStoryMove, atEnd, colourClass, linkWords, nameTile } from "./talk.js?v=20261226p";
+} from "./rack.js?v=20261226q";
+import { addMessage, addStoryMove, atEnd, linkWords } from "./talk.js?v=20261226q";
 
 /* ------------------------------------------------------------------ */
 /*  State                                                              */
@@ -219,9 +219,6 @@ const talkBtn = document.getElementById("talk-btn");
 const chatMessages = document.getElementById("chat-messages");
 const chatInput = document.getElementById("chat-input");
 const chatSendBtn = document.getElementById("chat-send");
-const tabChatBtn = document.getElementById("tab-chat");
-const tabHistoryBtn = document.getElementById("tab-history");
-const moveHistoryEl = document.getElementById("move-history");
 
 /** @type {number} Messages from other people that this player has not seen. */
 let unread = 0;
@@ -661,7 +658,7 @@ function _getMyName() {
 }
 
 function _onChat(msg) {
-  if (msg.about_move) return;  /* the moves have their own list */
+  if (msg.about_move) return;  /* the moves come with the state of the game */
 
   const seen = _chatIsVisible();
   if (seen) _forgetNewMarks();
@@ -917,7 +914,7 @@ function _renderGame() {
   });
 
   updateRack(gameState.rack || [], (gameState.current_turn_tiles || []).length);
-  _renderMoveHistory(gameState.move_history || []);
+  _tellMoves(gameState.move_history || []);
   _renderScores(isMyTurn);
   _renderActions();
 }
@@ -1785,8 +1782,7 @@ try {
   if (localStorage.getItem("scrabble-view") === "flat") _setView("flat");
 } catch { /* no storage: the first view stays */ }
 
-/* The story has the moves in it, so the tab that shows them must not stay chosen */
-_keepChoice(document.getElementById("talk-look-row"), "talk", "scrabble-talk", () => _showMoves(false));
+_keepChoice(document.getElementById("talk-look-row"), "talk", "scrabble-talk", _showNewest);
 
 /* Force uppercase on room code input */
 roomCodeInput.addEventListener("input", () => {
@@ -1837,20 +1833,15 @@ function _closeSheets() {
   _setSheets({});
 }
 
-function _showMoves(show) {
-  /* Alone against computers there are only moves; the story keeps them among the messages */
-  if (gameView.classList.contains("table--solo")) show = gameView.dataset.talk !== "story";
-  talk.classList.toggle("talk--moves", show);
-  tabChatBtn.setAttribute("aria-selected", String(!show));
-  tabHistoryBtn.setAttribute("aria-selected", String(show));
-  moveHistoryEl.scrollTop = moveHistoryEl.scrollHeight;
+/** The newest message or move is at the end of the list. */
+function _showNewest() {
   chatMessages.scrollTop = chatMessages.scrollHeight;
   _markRead();
 }
 
 talkBtn.addEventListener("click", () => {
   _setSheets({ talkOpen: true });
-  _showMoves(talk.classList.contains("talk--moves") && unread === 0);
+  _showNewest();
 });
 menuBtn.addEventListener("click", () => {
   _setSheets({ menuOpen: !menu.classList.contains("more--open") });
@@ -1863,8 +1854,6 @@ document.getElementById("shade").addEventListener("click", _closeSheets);
 document.addEventListener("keydown", (e) => {
   if (e.key === "Escape") _closeSheets();
 });
-tabChatBtn.addEventListener("click", () => _showMoves(false));
-tabHistoryBtn.addEventListener("click", () => _showMoves(true));
 
 /* ---- Unread messages ---- */
 
@@ -1894,41 +1883,18 @@ function _renderUnread() {
 }
 
 document.addEventListener("visibilitychange", _markRead);
-/* Turning the phone, or its keyboard, can open and shorten the lists */
-window.addEventListener("resize", () => _showMoves(talk.classList.contains("talk--moves")));
+/* Turning the phone, or its keyboard, can open and shorten the list */
+window.addEventListener("resize", _showNewest);
 
 /* ---- Moves ---- */
 
-/**
- * Rebuild the move history list from the server-provided history.
- * @param {object[]} history - list of move records
- */
-function _renderMoveHistory(history) {
-  /* The same moves: leave the list where the player has scrolled it */
-  const look = JSON.stringify(history);
-  if (moveHistoryEl.dataset.look === look) return;
-  moveHistoryEl.dataset.look = look;
-  _tellMoves(history);
-
-  if (history.length === 0) {
-    const empty = document.createElement("li");
-    empty.className = "by-game";
-    empty.textContent = "Käike pole veel tehtud";
-    moveHistoryEl.replaceChildren(empty);
-    return;
-  }
-
-  moveHistoryEl.replaceChildren(...history.map(_moveItem));
-  moveHistoryEl.scrollTop = moveHistoryEl.scrollHeight;
-}
-
-/** @type {number} How many moves of this game the story holds already. */
+/** @type {number} How many moves of this game the list holds already. */
 let toldMoves = 0;
 
 /**
- * Add the new moves to the message window, where the look "Mängu lugu" shows
- * them. They arrive in the same order as the messages, so each stands where it
- * happened; after a reload the server sends the moves, but no old messages.
+ * Add the new moves to the messages. They arrive in the same order as the
+ * messages, so each stands where it happened; after a reload the server sends
+ * the moves, but no old messages.
  */
 function _tellMoves(history) {
   const follow = atEnd(chatMessages);
@@ -1965,37 +1931,6 @@ function _eventText(move) {
   return _shortMoveText(move) + (move.timeout ? " (aeg sai otsa)" : "");
 }
 
-function _moveItem(move) {
-  const item = document.createElement("li");
-  item.className = `move ${colourClass(move.challenged || move.player_name)}`;
-  const name = document.createElement("b");
-  const what = document.createElement("span");
-  item.append(nameTile(move.challenged || move.player_name), name, what);
-  name.textContent = move.player_name;
-
-  if (move.action === "challenge_accepted") {
-    name.textContent = move.challenged;
-    what.textContent = TEXT.tookBack;
-  } else if (move.action === "word") {
-    what.append(...linkWords(_wordsOf(move), move.words.map((entry) => entry.word)));
-    if (move.bonus) {
-      what.append(` (+${move.bonus})`);
-      what.title = `${move.bonus} lisapunkti kõigi seitsme tähe eest`;
-    }
-    if (move.forced) {
-      what.append(" ⚠");
-      what.title = "Sõnastikuväline sõna, mängijate heakskiidul";
-    }
-    const score = document.createElement("em");
-    score.textContent = `${move.total_score}\u00a0p`;
-    item.append(score);
-  } else {
-    what.textContent = _eventText(move);
-  }
-  if (move.hint) what.append(` (${TEXT.askedHint})`);
-  return item;
-}
-
 function _resetClientState() {
   myPlayerIndex = null;
   roomCode = null;
@@ -2024,11 +1959,9 @@ function _resetClientState() {
   /* Reset chat, sheets and clocks */
   chatMessages.replaceChildren();
   toldMoves = 0;
-  delete moveHistoryEl.dataset.look;
   unread = 0;
   _renderUnread();
   _closeSheets();
-  _showMoves(false);
   _syncClocks(null, null);
 }
 
