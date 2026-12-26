@@ -91,6 +91,15 @@
 .first__error:not(:empty) { margin-top: 6px; }
 .first__note { margin-top: 20px; font-size: 13px; color: var(--text-muted); }
 
+/* The way back to a game comes before everything else */
+.first__open { margin-bottom: 18px; padding: 12px 14px 15px; border: 1px solid var(--line); border-radius: 10px; background: rgba(50, 42, 36, 0.72); }
+.first__open p { margin-bottom: 10px; }
+.first__open .key { width: 100%; min-height: 48px; }
+.first .first__open { margin-top: 0; }
+.first__away { display: flex; flex-wrap: wrap; gap: 8px; }
+.first__away:not(:empty) { margin-top: 10px; }
+.first__away .key { min-width: 88px; min-height: 44px; }
+
 .first h2 { font-size: 1em; font-weight: 700; margin-bottom: 8px; }
 .first section { margin-top: 16px; }
 .first section + section { margin-top: 20px; padding-top: 16px; border-top: 1px solid var(--panel-border); }

@@ -3,10 +3,10 @@
  * Handles view routing (lobby <-> game) and orchestrates all modules.
  */
 
-import ScrabbleWebSocket from "./websocket.js?v=20261226u";
-import { initBoard, updateBoard, dropTile, showBlankPicker } from "./board.js?v=20261226u";
-import { finishLaying, firstMoveOnTheWay, initLaying, layMove, squaresOnTheWay, startLaying } from "./laying.js?v=20261226u";
-import { BAG_TIME, playBag, playChime, playSignal, playTile, playTyping, setSound } from "./sound.js?v=20261226u";
+import ScrabbleWebSocket from "./websocket.js?v=20261226v";
+import { initBoard, updateBoard, dropTile, showBlankPicker } from "./board.js?v=20261226v";
+import { finishLaying, firstMoveOnTheWay, initLaying, layMove, squaresOnTheWay, startLaying } from "./laying.js?v=20261226v";
+import { BAG_TIME, playBag, playChime, playSignal, playTile, playTyping, setSound } from "./sound.js?v=20261226v";
 import {
   initRack,
   updateRack,
@@ -20,8 +20,8 @@ import {
   resetRackOrder,
   shuffleRack,
   localToServerIdx,
-} from "./rack.js?v=20261226u";
-import { addMessage, addStoryMove, atEnd, linkWords, typeMessage, typingTimes } from "./talk.js?v=20261226u";
+} from "./rack.js?v=20261226v";
+import { addMessage, addStoryMove, atEnd, linkWords, typeMessage, typingTimes } from "./talk.js?v=20261226v";
 
 /* ------------------------------------------------------------------ */
 /*  State                                                              */
@@ -74,13 +74,22 @@ let gameHasStarted = false;
 
 const DEFAULT_TITLE = "Eesti Scrabble";
 
+/** "Jüri, Muri ja Mari" */
+function listOf(names) {
+  return new Intl.ListFormat("et").format(names);
+}
+
 /** Texts that code inserts in more than one place or chooses between. */
 const TEXT = {
   reconnecting: "Ühendus on katkenud. Oota veidi, püüame seda taastada.",
   roomGone: "Pooleli jäänud mängu ei saa enam jätkata: mängutuba on kustutatud.",
-  rejoinGaveUp: (code) =>
-    "Ühendust ei õnnestunud taastada. Proovi veidi hiljem uuesti liituda: " +
-    `sisesta sama nimi ja toa kood ${code}.`,
+  rejoinGaveUp: "Ühendust ei õnnestunud taastada. Kui ühendus jälle töötab, saad siit edasi mängida.",
+  openGame: (others) =>
+    `Sul on mäng pooleli. ${others.length === 1 ? "Vastane" : "Vastased"}: ${listOf(others)}.`,
+  openWaitingRoom: "Sinu mäng ei ole veel alanud.",
+  goOn: "Mängi edasi",
+  backToWaitingRoom: "Tagasi ootesaali",
+  seatMoved: "Mäng on nüüd lahti teises aknas või seadmes.",
   passEndsGame:
     "Kui sinagi käigu vahele jätad, saab mäng läbi ja punktid loetakse kokku. " +
     "Kas lõpetad mängu?",
@@ -145,6 +154,7 @@ function _listOf(words) {
 
 /** Where this tab sits: {code, name}. Survives a reload, not a closed tab. */
 const SEAT_KEY = "scrabble-seat";
+const LAST_SEAT_KEY = "scrabble-last-seat";
 const REJOIN_EVERY_MS = 2000;
 /** The server needs up to 40 s to notice that a dropped connection is dead. */
 const REJOIN_GIVE_UP_MS = 75000;
@@ -276,6 +286,7 @@ function _setBusy(busy) {
 
 /** Connect from the lobby, where a failure needs a message and a fresh start. */
 async function _connectFromLobby() {
+  awayPlayers.replaceChildren();
   _setBusy(true);
   if (ws && ws.isOpen) return true;
   if (await connectWebSocket()) return true;
@@ -289,27 +300,103 @@ async function _connectFromLobby() {
 /*  Returning to a game after a reload or a lost connection            */
 /* ------------------------------------------------------------------ */
 
-/* sessionStorage and not localStorage: two tabs are two players. Access can
-   throw when the browser blocks site data; the game then works as before. */
+/* The seat of this tab is in sessionStorage, because two tabs are two players:
+   a reload returns to it by itself. The last seat of the whole browser is in
+   localStorage, and the first page only offers it. Access can throw when the
+   browser blocks site data; the game then works without either. */
 
-function _rememberSeat(name) {
+/** @typedef {{code: string, name: string, token: string}} Seat */
+
+/** @param {string} token - what the server gave this player; it opens the seat again */
+function _rememberSeat(name, token) {
+  const seat = JSON.stringify({ code: roomCode, name, token });
   try {
-    sessionStorage.setItem(SEAT_KEY, JSON.stringify({ code: roomCode, name }));
+    sessionStorage.setItem(SEAT_KEY, seat);
+    localStorage.setItem(LAST_SEAT_KEY, seat);
   } catch { /* no storage: a reload loses the seat */ }
 }
 
-function _forgetSeat() {
+/**
+ * Forget the seat of this tab.
+ * @param {boolean} [canReturn] - whether the first page may still offer it
+ */
+function _forgetSeat(canReturn = false) {
+  const seat = _savedSeat();
   try {
     sessionStorage.removeItem(SEAT_KEY);
+    if (!canReturn && seat && _savedSeat(localStorage, LAST_SEAT_KEY)?.token === seat.token) {
+      localStorage.removeItem(LAST_SEAT_KEY);
+    }
   } catch { /* nothing was stored either */ }
 }
 
-function _savedSeat() {
+/** @returns {Seat|null} */
+function _savedSeat(storage = sessionStorage, key = SEAT_KEY) {
   try {
-    return JSON.parse(sessionStorage.getItem(SEAT_KEY));
+    return JSON.parse(storage.getItem(key));
   } catch {
     return null;
   }
+}
+
+/* ---- The way back from the first page ---- */
+
+const openGame = document.getElementById("open-game");
+const openGameBtn = document.getElementById("open-game-btn");
+const awayPlayers = document.getElementById("away-players");
+
+/** Offer the last game of this browser, when the server still keeps the seat. */
+async function _offerLastGame() {
+  const seat = _savedSeat(localStorage, LAST_SEAT_KEY);
+  let status = { open: false };
+  if (seat?.token) status = await _askForSeat(seat);
+  if (status.open) {
+    document.getElementById("open-game-text").textContent =
+      status.started ? TEXT.openGame(status.others) : TEXT.openWaitingRoom;
+    openGameBtn.textContent = status.started ? TEXT.goOn : TEXT.backToWaitingRoom;
+  }
+  openGame.classList.toggle("hidden", !status.open);
+}
+
+/** @returns {Promise<{open: boolean, started: boolean, others: string[]}>} */
+async function _askForSeat(seat) {
+  try {
+    const response = await fetch("seat", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ room_code: seat.code, seat_token: seat.token }),
+    });
+    return await response.json();
+  } catch {
+    return { open: false, started: false, others: [] };  /* the server does not answer; the next question may succeed */
+  }
+}
+
+openGameBtn.addEventListener("click", () => {
+  const seat = _savedSeat(localStorage, LAST_SEAT_KEY);
+  if (seat) _enterRoom(seat.code, seat.name, seat.token);
+});
+
+/** The people whose seats in this running game are free; one of them may be this player. */
+function _offerAwayPlayers(code, names) {
+  awayPlayers.replaceChildren(...names.map((name) => {
+    const button = document.createElement("button");
+    button.className = "key";
+    button.textContent = name;
+    button.addEventListener("click", () => _enterRoom(code, name));
+    return button;
+  }));
+}
+
+async function _enterRoom(code, name, token = null) {
+  lobbyError.textContent = "";
+  if (await _connectFromLobby()) ws.joinRoom(code, name, token);
+}
+
+/** The player goes on with this game in another window, which has the seat now. */
+function _onSeatMoved() {
+  _backToLobby(true);
+  _lobbyError(TEXT.seatMoved);
 }
 
 /**
@@ -329,9 +416,9 @@ async function _tryRejoin() {
   rejoin.timer = null;
   const { seat } = rejoin;
   if (ws && ws.isOpen) {
-    ws.joinRoom(seat.code, seat.name);
+    ws.joinRoom(seat.code, seat.name, seat.token);
   } else if (await connectWebSocket()) {
-    ws.joinRoom(seat.code, seat.name);
+    ws.joinRoom(seat.code, seat.name, seat.token);
   }
   /* A failed connection reports "connection_lost", which schedules the next try */
 }
@@ -340,7 +427,7 @@ async function _tryRejoin() {
 function _scheduleRejoin() {
   if (rejoin.timer !== null) return;
   if (Date.now() > rejoin.deadline) {
-    _endRejoin(TEXT.rejoinGaveUp(rejoin.seat.code));
+    _endRejoin(TEXT.rejoinGaveUp, true);
     return;
   }
   rejoin.timer = setTimeout(_tryRejoin, REJOIN_EVERY_MS);
@@ -349,14 +436,16 @@ function _scheduleRejoin() {
 /**
  * Stop trying. With a message the player goes back to the lobby, where the
  * room code and the name are filled in for a try by hand.
+ * @param {string|null} [message]
+ * @param {boolean} [canReturn] - whether the game may still go on
  */
-function _endRejoin(message = null) {
+function _endRejoin(message = null, canReturn = false) {
   const { seat, timer } = rejoin;
   if (timer !== null) clearTimeout(timer);
   rejoin = null;
   connectionBanner.classList.add("hidden");
   if (message === null) return;
-  _backToLobby();
+  _backToLobby(canReturn);
   nameInput.value = seat.name;
   roomCodeInput.value = seat.code;
   _lobbyError(message);
@@ -373,9 +462,12 @@ document.addEventListener("visibilitychange", () => {
   }
 });
 
-/** Leave the room for good and show the lobby. */
-function _backToLobby() {
-  _forgetSeat();
+/**
+ * Leave the room and show the lobby.
+ * @param {boolean} [canReturn] - whether the lobby may offer this game again
+ */
+function _backToLobby(canReturn = false) {
+  _forgetSeat(canReturn);
   if (ws) ws.leave();
   lobbyView.classList.remove("lobby--invited");
   gameOverOverlay.classList.add("hidden");
@@ -383,6 +475,8 @@ function _backToLobby() {
   _showLooks(false);
   showView(lobbyView);
   _resetClientState();
+  openGame.classList.add("hidden");  /* it may still offer the game that ended here */
+  _offerLastGame();
 }
 
 /**
@@ -396,6 +490,9 @@ function handleServerMessage(msg) {
       break;
     case "room_joined":
       _onRoomJoined(msg);
+      break;
+    case "seat_moved":
+      _onSeatMoved();
       break;
     case "player_joined":
       _onPlayerJoined(msg);
@@ -469,6 +566,7 @@ function _onError(msg) {
       lobbyView.classList.remove("lobby--invited");
     }
     showError(msg.message);
+    if (msg.away) _offerAwayPlayers(msg.room_code, msg.away);
   } else if (msg.code === "room_not_found") {
     _endRejoin(TEXT.roomGone);
   } else {
@@ -496,7 +594,7 @@ function _onRoomCreated(msg) {
   myPlayerIndex = msg.player_index;
   isHost = true;
   waitingPlayers = msg.players;
-  _rememberSeat(waitingPlayers[myPlayerIndex]);
+  _rememberSeat(waitingPlayers[myPlayerIndex], msg.seat_token);
   if (soloDifficulty !== null) {
     /* The game against the computer has no use for the waiting room */
     ws.addAi(soloDifficulty);
@@ -513,7 +611,7 @@ function _onRoomJoined(msg) {
   waitingPlayers = msg.players;
   aiPlayerNames = new Set(msg.ai_players);
   if (rejoin) _endRejoin();
-  _rememberSeat(waitingPlayers[myPlayerIndex]);
+  _rememberSeat(waitingPlayers[myPlayerIndex], msg.seat_token);
   _clearLastGame();
   _showWaitingRoom();
 }
@@ -540,7 +638,7 @@ function _onReconnected(msg) {
   gameHasStarted = true;
   challengePrompt.classList.add("hidden");  /* the server dropped the challenge */
   if (rejoin) _endRejoin();
-  _rememberSeat(waitingPlayers[myPlayerIndex]);
+  _rememberSeat(waitingPlayers[myPlayerIndex], msg.seat_token);
   /* The server will send a game_state right after, which switches to game view */
 }
 
@@ -1610,9 +1708,7 @@ joinBtn.addEventListener("click", async () => {
     _lobbyError(TEXT.codeMissing, roomCodeInput);
     return;
   }
-  lobbyError.textContent = "";
-  if (!(await _connectFromLobby())) return;
-  ws.joinRoom(code, name);
+  _enterRoom(code, name);
 });
 
 arrangeBtn.addEventListener("click", () => {
@@ -2119,16 +2215,17 @@ function _publicRoomItem(room) {
   button.addEventListener("click", async () => {
     const name = _requiredName();
     if (!name) return;
-    lobbyError.textContent = "";
-    if (!(await _connectFromLobby())) return;
-    ws.joinRoom(room.code, name);
+    _enterRoom(room.code, name);
   });
   item.append(_span("", `${room.host} · ${room.players}/4`), button);
   return item;
 }
 
-/* Refresh the list every 5 seconds while it is on the screen */
-_refreshPublicRooms();
-setInterval(() => {
-  if (!lobbyView.classList.contains("hidden")) _refreshPublicRooms();
-}, 5000);
+/* What the first page offers changes while it is on the screen */
+function _refreshLobby() {
+  if (lobbyView.classList.contains("hidden") || rejoin) return;
+  _refreshPublicRooms();
+  _offerLastGame();
+}
+_refreshLobby();
+setInterval(_refreshLobby, 5000);

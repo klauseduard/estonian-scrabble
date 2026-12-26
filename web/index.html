@@ -14,17 +14,17 @@
   <link rel="preconnect" href="https://fonts.googleapis.com">
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
   <link href="https://fonts.googleapis.com/css2?family=JetBrains+Mono:wght@700&family=Noto+Sans:wght@400;600;700&display=swap" rel="stylesheet">
-  <link rel="stylesheet" href="css/style.css?v=20261226u">
-  <link rel="stylesheet" href="css/board.css?v=20261226u">
-  <link rel="stylesheet" href="css/table.css?v=20261226u">
-  <link rel="stylesheet" href="css/surface.css?v=20261226u">
-  <link rel="stylesheet" href="css/talk.css?v=20261226u">
-  <link rel="stylesheet" href="css/candle.css?v=20261226u">
-  <link rel="stylesheet" href="css/view3d.css?v=20261226u">
-  <link rel="stylesheet" href="css/first.css?v=20261226u">
-  <link rel="stylesheet" href="css/responsive.css?v=20261226u">
-  <link rel="stylesheet" href="css/help.css?v=20261226u">
-  <link rel="stylesheet" href="css/looks.css?v=20261226u">
+  <link rel="stylesheet" href="css/style.css?v=20261226v">
+  <link rel="stylesheet" href="css/board.css?v=20261226v">
+  <link rel="stylesheet" href="css/table.css?v=20261226v">
+  <link rel="stylesheet" href="css/surface.css?v=20261226v">
+  <link rel="stylesheet" href="css/talk.css?v=20261226v">
+  <link rel="stylesheet" href="css/candle.css?v=20261226v">
+  <link rel="stylesheet" href="css/view3d.css?v=20261226v">
+  <link rel="stylesheet" href="css/first.css?v=20261226v">
+  <link rel="stylesheet" href="css/responsive.css?v=20261226v">
+  <link rel="stylesheet" href="css/help.css?v=20261226v">
+  <link rel="stylesheet" href="css/looks.css?v=20261226v">
 </head>
 <body>
 
@@ -39,11 +39,18 @@
       <h1 class="first__title">Eesti Scrabble</h1>
       <p class="first__sub">Mängi üksi või kuni neljakesi</p>
 
+      <!-- The way back to a game that this browser left; app.js fills it -->
+      <section id="open-game" class="first__open hidden">
+        <p id="open-game-text"></p>
+        <button id="open-game-btn" class="key key--main"></button>
+      </section>
+
       <div class="first__row">
         <label for="player-name" class="first__label">Sinu nimi</label>
         <input type="text" id="player-name" class="field" maxlength="20" placeholder="Sisesta oma nimi" autocomplete="off">
       </div>
       <p id="lobby-error" class="first__error" aria-live="polite"></p>
+      <div id="away-players" class="first__away"></div>
 
       <section class="first__solo">
         <h2>Mängi arvuti vastu</h2>
@@ -355,6 +362,6 @@
     </div>
   </div>
 
-  <script type="module" src="js/app.js?v=20261226u"></script>
+  <script type="module" src="js/app.js?v=20261226v"></script>
 </body>
 </html>

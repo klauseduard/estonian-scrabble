@@ -1380,6 +1380,113 @@ class TestWaitingRoomSurvivesDisconnect(_RoomScenario):
         self.assertEqual(self._run(public_lobby())["rooms"], [])
 
 
+class TestSeatToken(_RoomScenario):
+    """A player comes back with the key of the seat, and does not have to remember anything."""
+
+    def _token(self, ws):
+        """The key as the player heard it last, in whatever message it came."""
+        frames = [call.args[0] for call in ws.send_json.call_args_list]
+        return [frame["seat_token"] for frame in frames if "seat_token" in frame][-1]
+
+    def _return(self, room, token, name="Player"):
+        from server.app import _handle_join_room
+
+        ws = _make_ws()
+        data = {"room_code": room.code, "player_name": name, "seat_token": token}
+        return ws, self._run(_handle_join_room(ws, data))
+
+    def _ask(self, room, token):
+        from server.app import seat_status
+
+        return self._run(seat_status({"room_code": room.code, "seat_token": token}))
+
+    def test_every_player_gets_a_key_of_their_own(self):
+        _room, ws = self._start("Alice", "Bob")
+        self.assertGreater(len(self._token(ws["Alice"])), 15)
+        self.assertNotEqual(self._token(ws["Alice"]), self._token(ws["Bob"]))
+
+    def test_key_opens_the_seat_although_the_old_connection_seems_alive(self):
+        room, ws = self._start("Alice", "Bob")
+        token = self._token(ws["Bob"])
+        back, joined = self._return(room, token)
+        self.assertIs(joined, room)
+        self.assertEqual(room.get_player_index(back), 1)
+        self.assertEqual(self._last_state(back)["your_player_index"], 1)
+        self.assertEqual(self._token(back), token)
+        self.assertEqual(len(self._frames(ws["Bob"], "seat_moved")), 1)
+
+    def test_end_of_the_old_connection_does_not_touch_the_seat(self):
+        room, ws = self._start("Alice", "Bob")
+        back, _ = self._return(room, self._token(ws["Bob"]))
+        self._leave(room, ws["Bob"])
+        self.assertEqual(room.get_player_index(back), 1)
+        self.assertEqual(self._frames(ws["Alice"], "player_disconnected"), [])
+
+    def test_wrong_key_opens_nothing(self):
+        room, ws = self._start("Alice", "Bob")
+        for token in ("", "x" * 22, None, 5, ["a"]):
+            with self.subTest(token=token):
+                back, joined = self._return(room, token, name="Bob")
+                self.assertIsNone(joined)
+                self.assertEqual(self._frames(back, "error")[0]["code"], "game_started")
+        self.assertEqual(room.get_player_index(ws["Bob"]), 1)
+
+    def test_key_opens_the_waiting_room(self):
+        room, ws = self._start("Alice")
+        back, joined = self._return(room, self._token(ws["Alice"]))
+        self.assertIs(joined, room)
+        self.assertTrue(self._frames(back, "room_joined")[0]["is_host"])
+
+    def test_name_opens_a_free_seat_in_any_case_of_the_letters(self):
+        room, ws = self._start("Alice", "Õnne")
+        self._leave(room, ws["Õnne"])
+        back, joined = self._join(room, "õnne")
+        self.assertIs(joined, room)
+        self.assertEqual(room.players[room.get_player_index(back)]["name"], "Õnne")
+
+    def test_the_very_same_name_goes_first(self):
+        room, ws = self._start("anna", "Anna")
+        self._leave(room, ws["anna"])
+        self._leave(room, ws["Anna"])
+        back, _ = self._join(room, "Anna")
+        self.assertEqual(room.get_player_index(back), 1)
+
+    def test_running_game_tells_who_is_away(self):
+        room, ws = self._start("Alice", "Bob", "Cid", "AI")
+        self._leave(room, ws["Bob"])
+        stranger, joined = self._join(room, "Dora")
+        self.assertIsNone(joined)
+        self.assertEqual(self._frames(stranger, "error")[0]["away"], ["Bob"])
+
+    def test_status_of_a_seat_in_a_running_game(self):
+        room, ws = self._start("Alice", "Bob", "AI")
+        token = self._token(ws["Bob"])
+        for away in (False, True):
+            with self.subTest(away=away):
+                if away:
+                    self._leave(room, ws["Bob"])
+                status = {"open": True, "started": True, "others": ["Alice", "AI"]}
+                self.assertEqual(self._ask(room, token), status)
+
+    def test_no_way_back_to_what_is_over_or_unknown(self):
+        room, ws = self._start("Alice", "Bob")
+        token = self._token(ws["Bob"])
+        closed = {"open": False, "started": False, "others": []}
+        self.assertEqual(self._ask(room, "x" * 22), closed)
+        self.assertEqual(self._ask(room, None), closed)
+        room.game.game_over = True
+        self.assertEqual(self._ask(room, token), closed)
+        room.code = "ZZZZ"
+        self.assertEqual(self._ask(room, token), closed)
+
+    def test_waiting_room_is_offered_only_when_the_seat_is_free(self):
+        room, ws = self._start("Alice")
+        token = self._token(ws["Alice"])
+        self.assertFalse(self._ask(room, token)["open"])
+        self._leave(room, ws["Alice"])
+        self.assertEqual(self._ask(room, token), {"open": True, "started": False, "others": []})
+
+
 class TestStats(_RoomScenario):
     def test_counts_connected_humans_only(self):
         from server.app import server_stats
