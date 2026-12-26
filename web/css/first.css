@@ -47,7 +47,7 @@
   content: "";
   position: absolute;
   inset: 0;
-  background: linear-gradient(transparent 70%, rgba(13, 11, 10, 0.72) 88%, var(--floor) 99%);
+  background: linear-gradient(transparent 72%, rgba(13, 11, 10, 0.65) 87%, var(--floor) 94%);
 }
 /* Over the flame; it moves with the steps of the candle in surface.css */
 .first__glow {
@@ -79,13 +79,15 @@
 
 /* ---- The column ---- */
 
-.first__page { position: relative; max-width: 480px; margin: 0 auto; padding: 60vw 20px 24px; }
+.first__page { position: relative; max-width: 480px; margin: 0 auto; padding: 64vw 20px 24px; }
 .first__title { font-size: 30px; font-weight: 600; line-height: 1.15; letter-spacing: -0.015em; color: #FBF1DE; text-shadow: 0 1px 12px #000000; }
 .first__sub { margin-top: 3px; color: var(--muted); }
-.first h2 { margin-bottom: 10px; font-size: 1em; font-weight: 600; line-height: 1.3; }
+.first h2 { margin-bottom: 10px; font-size: 1.2em; font-weight: 600; line-height: 1.3; }
+/* Four sizes: the title, a group, the text, and this one for whatever explains */
+.first :is(.kind-note, .first__note, .first__error, .waiting__public, .waiting__status) { font-size: 0.9em; }
 .first__group { margin-top: 26px; }
-.first__note { margin-top: 20px; color: var(--muted); font-size: 0.87em; }
-.first__error { color: var(--refused); font-size: 0.93em; }
+.first__note { margin-top: 20px; color: var(--muted); text-wrap: balance; }
+.first__error { color: var(--refused); }
 .first__error:not(:empty) { margin-top: 8px; }
 .first__away { display: flex; flex-wrap: wrap; gap: 8px; }
 .first__away:not(:empty) { margin-top: 10px; }
@@ -107,23 +109,23 @@
 .first .key:active:not(:disabled) { transform: translateY(1px); }
 .first .key--main:not(:disabled) {
   border: 0;
-  background: var(--tile);
+  /* As in the game (candle.css): darker than a letter tile, or it would outshine the flame */
+  background: linear-gradient(#F3E1BB, #E6CB98);
   color: var(--ink);
-  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.7), 0 2px 0 #B99B67, 0 8px 18px rgba(0, 0, 0, 0.4);
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.6), 0 3px 0 #B4945F, 0 7px 12px rgba(0, 0, 0, 0.5);
 }
-.first .key--main:hover:not(:disabled) { background: linear-gradient(165deg, #FFF7E4, #F6E4BE); }
-.first .key--main:active:not(:disabled) { box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.7), 0 1px 0 #B99B67; }
+.first .key--main:hover:not(:disabled) { background: linear-gradient(#F8E9C9, #ECD4A6); }
+.first .key--main:active:not(:disabled) { transform: translateY(2px); box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.6), 0 1px 0 #B4945F; }
 .first .key:disabled { border-color: var(--hair); background: none; color: var(--muted); opacity: 1; }
 .first .key--wide { width: 100%; }
 .first__pair { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; }
 
-.first .field { height: var(--control); border-color: var(--line); border-radius: var(--round); background: rgba(0, 0, 0, 0.35); }
+.first .field { height: var(--control); font-size: max(16px, 1em); border-color: var(--line); border-radius: var(--round); background: rgba(0, 0, 0, 0.35); }
 .first .field::placeholder { color: var(--muted); }
 .first .field[aria-invalid="true"] { border-color: var(--refused); }
 
 .first :is(.key, summary, .kind):focus-visible,
-.first .check:has(input:focus-visible),
-.first .code:focus-within { outline: 2px solid #FFD98F; outline-offset: 2px; }
+.first .check:has(input:focus-visible) { outline: 2px solid #FFD98F; outline-offset: 2px; }
 .first .field:focus { border-color: #FFD98F; box-shadow: 0 0 0 1px #FFD98F; }
 
 /* ---- A letter tile ---- */
@@ -173,11 +175,9 @@
   transition: background-color 0.15s, color 0.15s;
 }
 .kind:hover { color: var(--light); }
-.kind .piece { transition: transform 0.18s ease-out; }
-.kind[aria-checked="true"] { background: var(--lit); box-shadow: inset 0 0 0 1px rgba(239, 197, 127, 0.75); color: var(--light); font-weight: 600; }
-.kind[aria-checked="true"] .piece { transform: translateY(-2px); }
+.kind[aria-checked="true"] { background: var(--lit); box-shadow: inset 0 0 0 1px rgba(239, 197, 127, 0.75); color: var(--light); }
 /* One short line for each, so that a choice never moves the buttons below it */
-.kinds .kind-note { min-height: 1.4em; margin-top: 10px; font-size: 0.93em; }
+.kinds .kind-note { min-height: 1.4em; margin-top: 10px; }
 .first .kind-note { color: var(--muted); }
 
 /* ---- A game with others ---- */
@@ -187,7 +187,7 @@
 .first__open { margin-top: 20px; }
 
 .rooms { margin-top: 10px; }
-.rooms h2 { margin-bottom: 4px; font-weight: 400; color: var(--light); }
+.first .rooms h2 { margin-bottom: 4px; font-size: 1em; font-weight: 400; }
 .rooms ul { list-style: none; }
 .rooms li { display: flex; align-items: center; gap: 12px; }
 .rooms li + li { margin-top: 8px; padding-top: 8px; border-top: 1px solid var(--hair); }
@@ -224,7 +224,7 @@
 .first .choice { display: grid; grid-auto-flow: column; grid-auto-columns: 1fr; gap: 4px; padding: 4px; border-radius: calc(var(--round) + 4px); background: var(--veil); }
 .first .choice + .choice { margin-top: 8px; }
 .first .choice .key { min-width: 0; min-height: 44px; padding: 0 4px; border: 0; background: none; color: var(--muted); font-weight: 400; }
-.first .choice .key[aria-checked="true"] { background: var(--lit); box-shadow: inset 0 0 0 1px rgba(239, 197, 127, 0.75); color: var(--light); font-weight: 600; }
+.first .choice .key[aria-checked="true"] { background: var(--lit); box-shadow: inset 0 0 0 1px rgba(239, 197, 127, 0.75); color: var(--light); }
 
 .join { display: flex; align-items: center; gap: 12px; margin-top: 16px; }
 .join label { flex: 1; line-height: 1.25; }
@@ -232,7 +232,7 @@
 .code .piece:empty { background: rgba(0, 0, 0, 0.35); box-shadow: inset 0 0 0 1px var(--line); }
 .code input { position: absolute; inset: -6px 0; width: 100%; border: 0; outline: 0; background: none; color: transparent; caret-color: transparent; font-size: 16px; text-transform: uppercase; cursor: text; }
 .code input::selection { background: none; }
-.code:focus-within .piece--next { box-shadow: inset 0 0 0 2px #FFD98F; }
+.code:focus-within .piece--next { outline: 2px solid #FFD98F; outline-offset: 1px; }
 
 /* A game is being set up: no other tap counts */
 .lobby--busy { cursor: progress; }
@@ -246,14 +246,14 @@
 
 .waiting .first__head { display: flex; align-items: center; justify-content: space-between; gap: 16px; }
 .waiting .first__head .key { min-height: 44px; font-weight: 400; background: rgba(13, 11, 10, 0.6); }
-.waiting #waiting-kind { margin-top: 12px; font-size: 0.93em; }
+.waiting #waiting-kind { margin-top: 12px; }
 .waiting__code { --piece: 46px; display: flex; align-items: center; justify-content: space-between; gap: 12px; margin: 16px 0 14px; color: var(--muted); }
 .waiting__tiles { display: flex; gap: 5px; }
 .waiting .check { margin-top: 6px; }
-.waiting__public, .waiting__status { margin-top: 12px; color: var(--muted); font-size: 0.93em; }
+.waiting__public, .waiting__status { margin-top: 12px; color: var(--muted); }
 
 /* Four seats: who sits there has the tile with the first letter of the name */
-.seats { --piece: 34px; display: grid; grid-template-columns: 1fr 1fr; gap: 8px; list-style: none; }
+.seats { --piece: 34px; display: grid; grid-template-columns: 1fr 1fr; gap: 10px; list-style: none; }
 .seat { display: grid; grid-template-columns: auto 1fr; align-items: center; column-gap: 12px; min-width: 0; min-height: 60px; padding: 8px 12px; border-radius: var(--round); background: var(--veil); }
 .seat .piece { grid-row: 1 / 3; }
 /* Two lines: "Arvuti (lihtne)" and "Arvuti (tugev)" differ only at their end */
@@ -262,8 +262,8 @@
 .seat__role { align-self: start; color: var(--muted); font-size: 0.87em; line-height: 1.3; }
 .seat--you { background: var(--lit); }
 .seat--computer .piece { background: linear-gradient(165deg, #2F7E97, #1C5A6E); box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.3), 0 0.1em 0.22em rgba(0, 0, 0, 0.55); color: #FFFFFF; }
-.seat--free { background: none; box-shadow: inset 0 0 0 1px var(--hair); }
-.seat--free .piece { background: none; box-shadow: inset 0 0 0 1px var(--hair); }
+.seat--free { background: rgba(255, 236, 206, 0.035); }
+.seat--free .piece { background: rgba(255, 236, 206, 0.05); box-shadow: none; }
 .waiting__computers { margin-top: 10px; }
 .waiting__computers .key { padding: 4px 8px; font-weight: 400; }
 .waiting__start { margin-top: 24px; }
@@ -273,9 +273,10 @@
 @media (max-width: 559px) {
   .lobby--invited { --picture: 152vw; --shift: -10vw; }
   .lobby--invited .first__picture { height: 77vw; }
-  .lobby--invited .first__page { padding-top: 70vw; }
+  .lobby--invited .first__page { padding-top: 74vw; }
   .waiting { --picture: 150vw; --shift: -9vw; }
-  .waiting .first__picture { height: 34vw; }
+  .waiting .first__picture { height: 30vw; }
+  .waiting .first__picture::after { background: linear-gradient(transparent 80%, var(--floor) 96%); }
   .waiting .first__page { padding-top: 27vw; }
 }
 @media (max-width: 374px) {
@@ -291,7 +292,7 @@
 @media (min-width: 560px) {
   .first { --picture: 100vw; --shift: 0px; }
   .first__picture { height: 51vw; background: url("../img/first.webp") 0 0 / 100% auto no-repeat; }
-  .first__page { padding-top: 47vw; }
+  .first__page { padding-top: 49.5vw; }
 }
 
 /* ---- A wide window: the photo is the page, and the column stands on its dark side ---- */
@@ -321,14 +322,18 @@
   .code { --piece: 2.6em; }
   .seats { --piece: 2.4em; }
 }
+/* With a mouse no browser zooms into a small field, as iPhones do */
+@media (min-aspect-ratio: 5/4) and (min-width: 560px) and (pointer: fine) {
+  .first .field { font-size: 1em; }
+}
 /* A phone on its side */
 @media (min-aspect-ratio: 5/4) and (min-width: 560px) and (max-height: 519px) {
-  .first { --column: clamp(300px, 46vw, 420px); }
+  .first { --column: clamp(300px, 41vw, 420px); --shift: calc(var(--picture) * -0.055); }
 }
 
 @media (prefers-reduced-motion: reduce) {
   .first__glow { animation: none; }
-  .kind, .kind .piece, .first .key { transition: none; }
+  .kind, .first .key { transition: none; }
 }
 /* The browser draws no backgrounds here, so the typed code must be seen itself */
 @media (forced-colors: active) {

@@ -3,8 +3,8 @@
  * Handles view routing (lobby <-> game) and orchestrates all modules.
  */
 
-import ScrabbleWebSocket from "./websocket.js?v=20261227j";
-import { initBoard, updateBoard, dropTile, showBlankPicker } from "./board.js?v=20261227j";
+import ScrabbleWebSocket from "./websocket.js?v=20261227k";
+import { initBoard, updateBoard, dropTile, showBlankPicker } from "./board.js?v=20261227k";
 import {
   fieldName,
   fieldOf,
@@ -16,11 +16,11 @@ import {
   isFromSupply,
   showCards,
   updateCard,
-} from "./card.js?v=20261227j";
-import { eitherOf } from "./forms.js?v=20261227j";
-import { finishLaying, firstMoveOnTheWay, initLaying, layMove, squaresOnTheWay, startLaying } from "./laying.js?v=20261227j";
-import { BAG_TIME, playArrival, playBag, playSignal, playTile, playTyping, setSound } from "./sound.js?v=20261227j";
-import { sortOf, squaresOf, stands } from "./pairs.js?v=20261227j";
+} from "./card.js?v=20261227k";
+import { eitherOf } from "./forms.js?v=20261227k";
+import { finishLaying, firstMoveOnTheWay, initLaying, layMove, squaresOnTheWay, startLaying } from "./laying.js?v=20261227k";
+import { BAG_TIME, playArrival, playBag, playSignal, playTile, playTyping, setSound } from "./sound.js?v=20261227k";
+import { sortOf, squaresOf, stands } from "./pairs.js?v=20261227k";
 import {
   initRack,
   setRackOfPairs,
@@ -35,9 +35,9 @@ import {
   resetRackOrder,
   shuffleRack,
   localToServerIdx,
-} from "./rack.js?v=20261227j";
-import { hideSlip, isSlipOpen, learnForms, toggleSlip } from "./slip.js?v=20261227j";
-import { addMessage, addStoryMove, atEnd, colourClass, linkWords, typeMessage, typingTimes } from "./talk.js?v=20261227j";
+} from "./rack.js?v=20261227k";
+import { hideSlip, isSlipOpen, learnForms, toggleSlip } from "./slip.js?v=20261227k";
+import { addMessage, addStoryMove, atEnd, colourClass, linkWords, typeMessage, typingTimes } from "./talk.js?v=20261227k";
 
 /* ------------------------------------------------------------------ */
 /*  State                                                              */
