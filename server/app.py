@@ -18,8 +18,8 @@ from fastapi.staticfiles import StaticFiles
 
 from game.ai_player import Move, select_move
 from game.case_card import FOREIGN_LETTERS, Offer, offers_for
-from game.cases import CaseIndex, CaseIndexUnavailableError
 from game.constants import LETTER_DISTRIBUTION
+from game.forms import FormIndex, FormIndexUnavailableError
 from game.state import GameState
 from game.word_validator import Refusal
 from wordlist import make_wordlist
@@ -39,23 +39,32 @@ def _shared_wordlist():
 
 
 @functools.cache
-def _shared_case_index() -> CaseIndex:
-    """The cases of the words, for the case games."""
-    return CaseIndex.load()
+def _shared_form_index() -> FormIndex:
+    """Of which words a form can be: for the card of the case game, and for whoever asks."""
+    return FormIndex.load()
+
+
+def _forms_of(word: str) -> List[Dict[str, str]]:
+    """The readings of a played word. Without the index the page links to Sõnaveeb only."""
+    try:
+        return [reading._asdict() for reading in _shared_form_index().readings_of(word)]
+    except FormIndexUnavailableError:
+        return []
 
 
 @asynccontextmanager
 async def _lifespan(_app: FastAPI):
     """Load the word list before the first player comes, or fail to start at all.
 
-    Without the cases only the case game is missing, so the server starts, and
-    whoever asks for that game reads that it cannot be played.
+    Without the index of forms only the case game and the explanations of the
+    words are missing, so the server starts, and whoever asks for that game
+    reads that it cannot be played.
     """
     _shared_wordlist()
     try:
-        _shared_case_index()
-    except CaseIndexUnavailableError as e:
-        logger.warning("No case games: %s", e)
+        _shared_form_index()
+    except FormIndexUnavailableError as e:
+        logger.warning("No case games and no forms of words: %s", e)
     yield
 
 
@@ -417,11 +426,13 @@ def _points_of(claim: Optional[Dict[str, Any]]) -> int:
 def _describe_move(game: GameState, force: bool, claim: Optional[Offer]) -> Dict[str, Any]:
     """What the history says about the tiles on the board, before the commit clears them."""
     scored = game.force_calculate_turn_score() if force else game.calculate_turn_score()
-    of_claim = serialize_offer(claim) if claim else None
+    of_claim = serialize_offer(game, claim) if claim else None
     return {
         "action": "word",
         "player_name": game.current_player.name,
-        "words": [{"word": word, "score": score} for word, score in scored],
+        "words": [
+            {"word": word, "score": score, "forms": _forms_of(word)} for word, score in scored
+        ],
         "bonus": game.turn_bonus,
         "claim": of_claim,
         "total_score": sum(score for _, score in scored) + game.turn_bonus + _points_of(of_claim),
@@ -578,8 +589,8 @@ async def _handle_create_room(ws: WebSocket, data: Dict[str, Any]) -> Optional[R
     case_game = bool(data.get("case_game", False))
     if case_game:
         try:
-            _shared_case_index()
-        except CaseIndexUnavailableError as e:
+            _shared_form_index()
+        except FormIndexUnavailableError as e:
             logger.error("A player asked for a case game: %s", e)
             await _send_error(ws, _ERR_NO_CASES)
             return None
@@ -762,7 +773,7 @@ async def _start_game(room: Room):
     room.game = GameState(
         num_players=room.player_count,
         wordlist=_shared_wordlist(),
-        case_index=_shared_case_index() if room.case_game else None,
+        case_index=_shared_form_index() if room.case_game else None,
     )
     # Overwrite default player names with the ones chosen in the lobby
     for i, player_info in enumerate(room.players):

@@ -44,6 +44,7 @@ import time
 import urllib.request
 from typing import Callable, Dict, Iterable, List, Optional, Set, Tuple
 
+from game.forms import NOMINAL_CODES, VERB_CODES
 from tools.build_dawg import _load_blocked
 from tools.fs_lex import Entry, FsLexParseError, Kind, parse_line
 from tools.patch_dictionary import DICT_DIR
@@ -70,29 +71,6 @@ REVIEWED_DERIVATIONS_FILE = os.path.join(_DATA_DIR, "reviewed_derivations.txt")
 # A format change upstream would show up as lines the parser rejects; above
 # this share, the list would shrink silently, so the build stops instead.
 MAX_PARSE_FAILURE_SHARE = 0.01
-
-_CASES = ("n", "g", "p", "ill", "in", "el", "all", "ad", "abl", "tr", "ter", "es", "ab", "kom")
-NOMINAL_CODES = tuple(f"{number} {case}" for number in ("sg", "pl") for case in _CASES) + ("adt",)
-# The verb form codes of Vabamorf's category table (filosoft.ee
-# html_morf_et/morfoutinfo.html section 4, plus "neg me", "neg tud" and "neg"
-# from Filosoft/vabamorf doc/kategooriad.md).
-VERB_CODES = (
-    "b d da des ge gem gu ks ksid ksime ksin ksite ma maks mas mast mata me n "
-    "nud nuks nuksid nuksime nuksin nuksite nuvat o s sid sime sin site ta tagu "
-    "taks takse tama tav tavat te ti tud tuks tuvat v vad vat"
-).split() + [
-    "neg",
-    "neg ge",
-    "neg gem",
-    "neg gu",
-    "neg ks",
-    "neg me",
-    "neg nud",
-    "neg nuks",
-    "neg o",
-    "neg tud",
-    "neg vat",
-]
 
 # Forms the list must contain: regular and irregular paradigms, a genitive
 # compound, and the short plurals that the Hunspell clone of maantee lacks.

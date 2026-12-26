@@ -4,20 +4,36 @@ import unittest
 from unittest.mock import AsyncMock, patch
 
 from game.case_card import CASE_GROUPS, CASE_POINTS
-from game.cases import CASES, CaseIndex, CaseIndexUnavailableError
 from game.dawg import Dawg
+from game.forms import CASES, FormIndex, FormIndexUnavailableError, Reading
 from game.state import GameState
 from server import app as app_module
 from tests.test_case_game import FULL_SET, all_tiles, give_racks
 from tests.test_server import MockWordList, _make_ws, _RoomScenario
 
-INDEX = CaseIndex.build({"maja": {"n", "g", "p"}, "majaga": {"kom"}, "šokk": {"n"}, "kass": {"n"}})
+INDEX = FormIndex.build(
+    {
+        "maja": {Reading("maja", f"sg {case}") for case in ("n", "g", "p")},
+        "majaga": {Reading("maja", "sg kom")},
+        "šokk": {Reading("šokk", "sg n")},
+        "kass": {Reading("kass", "sg n")},
+        "väil": {Reading("väil", "sg n"), Reading("väi", "sg ad")},
+        "väi": {Reading("väi", "sg n"), Reading("väi", "sg g")},
+        "toob": {Reading("tooma", "b")},
+    }
+)
+
+
+def setUpModule():
+    patcher = patch("server.app._shared_form_index", return_value=INDEX)
+    patcher.start()
+    unittest.addModuleCleanup(patcher.stop)
 
 
 class _CaseScenario(_RoomScenario):
     def _case_game(self, *names, words=("maja", "majaga", "šokk"), racks=(), **create_payload):
         """A started case game; the racks are given, the rest is in the bag."""
-        with patch("server.app._shared_case_index", return_value=INDEX):
+        with patch("server.app._shared_form_index", return_value=INDEX):
             room, ws = self._start(*names, case_game=True, **create_payload)
         words_known = MockWordList()
         words_known.words = set(words)
@@ -50,7 +66,7 @@ class _CaseScenario(_RoomScenario):
 class TestSwitch(_CaseScenario):
     def _create(self, **payload):
         ws = _make_ws()
-        with patch("server.app._shared_case_index", return_value=INDEX):
+        with patch("server.app._shared_form_index", return_value=INDEX):
             room = self._run(
                 app_module._handle_create_room(ws, {"player_name": "Alice", **payload})
             )
@@ -74,7 +90,7 @@ class TestSwitch(_CaseScenario):
 
     def test_the_started_game_follows_the_switch_and_so_does_the_next_one(self):
         with (
-            patch("server.app._shared_case_index", return_value=INDEX),
+            patch("server.app._shared_form_index", return_value=INDEX),
             patch("server.app._shared_wordlist", return_value=MockWordList()),
             patch("server.app._maybe_run_ai_turn", AsyncMock()),
         ):
@@ -90,7 +106,7 @@ class TestSwitch(_CaseScenario):
     def test_without_the_file_of_the_cases_the_player_reads_why(self):
         app_module.room_manager.rooms.clear()
         ws = _make_ws()
-        with patch("server.app._shared_case_index", side_effect=CaseIndexUnavailableError("x")):
+        with patch("server.app._shared_form_index", side_effect=FormIndexUnavailableError("x")):
             with self.assertLogs("server.app", "ERROR"):
                 room = self._run(
                     app_module._handle_create_room(ws, {"player_name": "A", "case_game": True})
@@ -120,9 +136,73 @@ class TestState(_CaseScenario):
     def test_only_the_player_who_lays_sees_the_offers(self):
         room, ws = self._case_game("Alice", "Bob", racks=["majaga"])
         self._lay(ws["Alice"], room, "majaga")
-        offer = {"case": "kom", "word": "MAJAGA", "points": 15, "group": None, "group_points": 0}
+        offer = {
+            "case": "kom",
+            "word": "MAJAGA",
+            "points": 15,
+            "group": None,
+            "group_points": 0,
+            "lemmas": [],
+        }
         self.assertEqual(self._last_state(ws["Alice"])["case_offers"], [offer])
         self.assertEqual(self._last_state(ws["Bob"])["case_offers"], [])
+
+    def test_a_form_of_two_words_says_which_one_stands_in_the_case(self):
+        """A player who meant *väil* must see why the adessive of *väi* is offered."""
+        room, ws = self._case_game("Alice", "Bob", words=["väil"], racks=["väil"])
+        self._lay(ws["Alice"], room, "väil")
+        offers = self._last_state(ws["Alice"])["case_offers"]
+        self.assertEqual(
+            [(o["case"], o["lemmas"]) for o in offers], [("ad", ["väi"]), ("n", ["väil"])]
+        )
+        self._send(ws["Alice"], room, action="commit_turn", claim="n")
+        self.assertEqual(room.last_move["claim"]["lemmas"], ["väil"])
+
+
+class TestFormsOfPlayedWords(_CaseScenario):
+    """Every played word comes with the words that it can be a form of, in both games."""
+
+    def _forms(self, room):
+        return {entry["word"]: entry["forms"] for entry in room.last_move["words"]}
+
+    def test_a_move_of_a_classic_game_tells_them(self):
+        room, ws = self._start("Alice", "Bob")
+        room.game.wordlist.words = {"väil"}
+        self._place(room, {(7, 7): "v", (7, 8): "ä", (7, 9): "i", (7, 10): "l"})
+        with patch("server.app._shared_form_index", return_value=INDEX):
+            self._commit(room, ws["Alice"])
+        self.assertEqual(
+            self._forms(room),
+            {"VÄIL": [{"lemma": "väil", "code": "sg n"}, {"lemma": "väi", "code": "sg ad"}]},
+        )
+        state = self._last_state(ws["Bob"])
+        self.assertEqual(state["move_history"][0]["words"][0]["forms"][1]["lemma"], "väi")
+
+    def test_the_words_of_the_computer_have_them_too(self):
+        room, _ws = self._case_game("AI-1", "Alice", words=["toob"], racks=["toob"])
+        with (
+            patch("server.app.asyncio.sleep", AsyncMock()),
+            patch("server.app._maybe_run_ai_turn", AsyncMock()),
+            patch("server.app._shared_form_index", return_value=INDEX),
+        ):
+            self._run(app_module._execute_ai_turn(room))
+        self.assertEqual(self._forms(room), {"TOOB": [{"lemma": "tooma", "code": "b"}]})
+
+    def test_nobody_learns_the_forms_of_a_word_before_it_is_played(self):
+        room, ws = self._start("Alice", "Bob")
+        room.game.wordlist.words = {"väil"}
+        self._place(room, {(7, 7): "v", (7, 8): "ä", (7, 9): "i", (7, 10): "l"})
+        with patch("server.app._shared_form_index", return_value=INDEX):
+            self._run(room.broadcast_game_state())
+        self.assertNotIn("väi'", str(self._last_state(ws["Alice"])))
+
+    def test_without_the_file_the_classic_game_goes_on(self):
+        room, ws = self._start("Alice", "Bob")
+        room.game.wordlist.words = {"väil"}
+        self._place(room, {(7, 7): "v", (7, 8): "ä", (7, 9): "i", (7, 10): "l"})
+        with patch("server.app._shared_form_index", side_effect=FormIndexUnavailableError("x")):
+            self._commit(room, ws["Alice"])
+        self.assertEqual(self._forms(room), {"VÄIL": []})
 
 
 class TestSupplyTile(_CaseScenario):
@@ -184,7 +264,14 @@ class TestClaim(_CaseScenario):
         move = room.last_move
         self.assertEqual(
             move["claim"],
-            {"case": "kom", "word": "MAJAGA", "points": 15, "group": None, "group_points": 0},
+            {
+                "case": "kom",
+                "word": "MAJAGA",
+                "points": 15,
+                "group": None,
+                "group_points": 0,
+                "lemmas": [],
+            },
         )
         words = sum(entry["score"] for entry in move["words"])
         self.assertEqual((move["bonus"], move["total_score"]), (0, words + 15))

@@ -48,7 +48,7 @@ To play with others in the same network, start the server with `--host 0.0.0.0`.
 
 ### Docker
 
-The image uses the generated word list, which is not in this repository. `docker build` therefore stops at a fresh clone. First build `generated_forms.txt`, `generated_no_clitic.txt`, `attested_forms.txt` and `cases.marshal` in `dict/`; the steps are in [CLAUDE.md](CLAUDE.md) under "Generated lexicon". Then:
+The image uses the generated word list, which is not in this repository. `docker build` therefore stops at a fresh clone. First build `generated_forms.txt`, `generated_no_clitic.txt`, `attested_forms.txt` and `forms.marshal` in `dict/`; the steps are in [CLAUDE.md](CLAUDE.md) under "Generated lexicon". Then:
 
 ```bash
 docker compose up --build

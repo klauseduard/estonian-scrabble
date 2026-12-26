@@ -24,7 +24,7 @@ from typing import Dict, List, Optional, Tuple
 
 from game.ai_player import Move, _calculate_move_score, find_all_moves, select_move
 from game.case_card import CASE_GROUPS, FOREIGN_LETTERS, offers_for
-from game.cases import CASES, CaseIndex
+from game.forms import CASES, FormIndex
 from game.state import GameState
 from wordlist import make_wordlist
 
@@ -32,13 +32,13 @@ WEAK_SHARE = 0.03
 PLAYERS = ("strong", "easy", "weak")
 
 _wordlist = None
-_cases: Optional[CaseIndex] = None
+_cases: Optional[FormIndex] = None
 
 
 def _load(rules: str) -> None:
     global _wordlist, _cases
     _wordlist = make_wordlist()
-    _cases = CaseIndex.load() if rules == "case" else None
+    _cases = FormIndex.load() if rules == "case" else None
 
 
 def _claim_points(game: GameState):

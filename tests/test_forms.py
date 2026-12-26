@@ -1,0 +1,189 @@
+"""Tests for the index of forms: of which words a form on the board can be, and in which case."""
+
+import os
+import tempfile
+import unittest
+
+from game.forms import (
+    CASES,
+    NOMINAL_CODES,
+    VERB_CODES,
+    FormIndex,
+    FormIndexUnavailableError,
+    Reading,
+)
+from tools.build_forms import check_known_readings, of_attested, of_entries, of_models
+from tools.build_wordlist import BuildError
+from tools.fs_lex import Entry, Kind
+
+INDEX = FormIndex.build(
+    {
+        "väil": {Reading("väil", "sg n"), Reading("väi", "sg ad")},
+        "väila": {Reading("väil", "sg g"), Reading("väil", "sg p")},
+        "maja": {Reading("maja", "sg p"), Reading("maja", "sg n"), Reading("maja", "sg g")},
+        "majaga": {Reading("maja", "sg kom")},
+        "majja": {Reading("maja", "adt")},
+        "loeb": {Reading("lugema", "b")},
+        "toas": {Reading("tuba", "sg in")},
+        "palgi": {Reading("palk", "sg g"), Reading("palgima", "o")},
+        "väljas": {Reading("väljas", "D"), Reading("väli", "sg in")},
+    }
+)
+
+
+class TestFormIndex(unittest.TestCase):
+    def test_a_form_of_two_words_has_both_and_the_word_itself_comes_first(self):
+        self.assertEqual(
+            INDEX.readings_of("VÄIL"), [Reading("väil", "sg n"), Reading("väi", "sg ad")]
+        )
+
+    def test_the_forms_of_one_word_come_in_the_traditional_order(self):
+        codes = [reading.code for reading in INDEX.readings_of("maja")]
+        self.assertEqual(codes, ["sg n", "sg g", "sg p"])
+
+    def test_the_stem_may_change(self):
+        self.assertEqual(INDEX.readings_of("toas"), [Reading("tuba", "sg in")])
+        self.assertEqual(INDEX.readings_of("loeb"), [Reading("lugema", "b")])
+
+    def test_a_word_that_goes_on_in_a_longer_one_is_kept_apart(self):
+        self.assertEqual(
+            INDEX.readings_of("väila"), [Reading("väil", "sg g"), Reading("väil", "sg p")]
+        )
+
+    def test_words_that_the_index_lacks_have_no_reading(self):
+        for word in ("ja", "majag", "majagagi", "", "väilaga"):
+            self.assertEqual(INDEX.readings_of(word), [], word)
+            self.assertEqual(INDEX.cases_of(word), (), word)
+
+    def test_the_cases_are_those_of_the_nominal_readings(self):
+        self.assertEqual(INDEX.cases_of("maja"), ("n", "g", "p"))
+        self.assertEqual(INDEX.cases_of("VÄIL"), ("n", "ad"))
+        self.assertEqual(INDEX.cases_of("majja"), ("ill",))
+        self.assertEqual(INDEX.cases_of("loeb"), ())
+
+    def test_the_lemma_of_a_case_is_told_only_when_there_is_a_choice(self):
+        self.assertEqual(INDEX.lemmas_in_case("väil", "ad"), ["väi"])
+        self.assertEqual(INDEX.lemmas_in_case("väil", "n"), ["väil"])
+        self.assertEqual(INDEX.lemmas_in_case("palgi", "g"), ["palk"])
+        self.assertEqual(INDEX.lemmas_in_case("maja", "g"), [])
+
+    def test_every_code_survives_the_file(self):
+        codes = (*NOMINAL_CODES, *VERB_CODES, "D", "I", "A", "G", "K", "J")
+        readings = {"kass": {Reading("kassima", code) for code in codes}}
+        with tempfile.TemporaryDirectory() as folder:
+            path = os.path.join(folder, "forms.marshal")
+            FormIndex.build(readings).save(path)
+            self.assertEqual(set(FormIndex.load(path).readings_of("kass")), readings["kass"])
+
+    def test_a_missing_file_is_an_error_and_not_an_index_without_forms(self):
+        with self.assertRaises(FormIndexUnavailableError):
+            FormIndex.load("/nowhere/forms.marshal")
+
+    def test_there_are_fourteen_cases(self):
+        self.assertEqual(len(CASES), 14)
+
+
+MAJA = {"sg n": ["maja"], "sg g": ["maja"], "sg kom": ["majaga"], "adt": ["majja"]}
+
+
+def _synthesize(paradigms):
+    """As Vabamorf does it: verb codes with the part of speech V, and nominal ones without."""
+
+    def synthesize(lemma, code, pos):
+        assert (pos == "V") == (code in VERB_CODES), (code, pos)
+        return paradigms.get(lemma, {}).get(code, [])
+
+    return synthesize
+
+
+NOTHING = _synthesize({})
+
+
+class TestBuildForms(unittest.TestCase):
+    def test_the_code_of_the_synthesis_is_the_form(self):
+        entries = [Entry("maja", "S", Kind.NOMINAL, False)]
+        readings = of_entries(entries, _synthesize({"maja": MAJA}), NOTHING)
+        self.assertEqual(readings["maja"], {Reading("maja", "sg n"), Reading("maja", "sg g")})
+        self.assertEqual(readings["majja"], {Reading("maja", "adt")})
+
+    def test_a_form_of_two_words_gets_both(self):
+        entries = [Entry(lemma, "S", Kind.NOMINAL, False) for lemma in ("väil", "väi")]
+        paradigms = {"väil": {"sg n": ["väil"]}, "väi": {"sg ad": ["väil"]}}
+        readings = of_entries(entries, _synthesize(paradigms), NOTHING)
+        self.assertEqual(readings["väil"], {Reading("väil", "sg n"), Reading("väi", "sg ad")})
+
+    def test_verbs_have_their_own_codes(self):
+        entries = [Entry("lugema", "V", Kind.VERB, False)]
+        readings = of_entries(entries, _synthesize({"lugema": {"b": ["loeb"]}}), NOTHING)
+        self.assertEqual(readings, {"loeb": {Reading("lugema", "b")}})
+
+    def test_a_word_that_does_not_inflect_is_told_by_its_class(self):
+        entries = [
+            Entry("väljas", "D", Kind.FIXED, False),
+            Entry("sorakil", "DA", Kind.FIXED, False),
+            Entry("kuulukse", "V", Kind.FIXED, False),
+            Entry("iseendaga", "P", Kind.FIXED, False),
+        ]
+        readings = of_entries(entries, NOTHING, NOTHING)
+        self.assertEqual(readings["väljas"], {Reading("väljas", "D")})
+        self.assertEqual(readings["sorakil"], {Reading("sorakil", "D"), Reading("sorakil", "A")})
+        # Forms from a table, whose lemma the lexicon line does not say
+        self.assertNotIn("kuulukse", readings)
+        self.assertNotIn("iseendaga", readings)
+
+    def test_a_guess_counts_only_when_the_lexicon_line_confirms_it(self):
+        def burks(genitive):
+            return Entry("burks", "S", Kind.NOMINAL, False, ("burks", genitive, genitive), 22)
+
+        paradigm = {"sg g": ["burksi"], "sg p": ["burksi"], "sg kom": ["burksiga"]}
+        guess = _synthesize({"burks": paradigm})
+        nothing = _synthesize({"burks": {"sg n": ["burks"]}})
+        self.assertNotIn("burksiga", of_entries([burks("burksa")], nothing, guess))
+        readings = of_entries([burks("burksi")], nothing, guess)
+        self.assertEqual(readings["burksiga"], {Reading("burks", "sg kom")})
+
+    def test_a_model_word_lends_its_forms(self):
+        paradigms = {
+            "kaup": {"sg n": ["kaup"], "sg all": ["kaubale"]},
+            "kaupama": {"b": ["kaupab"]},
+        }
+        models = [("laup", "kaup"), ("raupama", "kaupama"), ("aega", None)]
+        readings = of_models(models, {"kaupama"}, _synthesize(paradigms))
+        self.assertEqual(
+            readings,
+            {
+                "laup": {Reading("laup", "sg n")},
+                "laubale": {Reading("laup", "sg all")},
+                "raupab": {Reading("raupama", "b")},
+            },
+        )
+
+    def test_the_analyser_reads_what_the_lemma_does_not_explain(self):
+        class Lemma:
+            lemma, pos, forms = "esikaas", "S", {"esikaas", "esikaanel"}
+
+        def analyse(words):
+            self.assertEqual(words, ["esikaanel"])
+            good = {"lemma": "esikaas", "partofspeech": "S", "form": "sg ad"}
+            other = {"lemma": "esik", "partofspeech": "H", "form": "sg ad"}
+            return [{"analysis": [good, other]}]
+
+        paradigm = {"esikaas": {"sg n": ["esikaas"], "sg ad": ["esikaasal"]}}
+        readings, analysed = of_attested([Lemma], _synthesize(paradigm), analyse)
+        self.assertEqual(
+            readings,
+            {"esikaas": {Reading("esikaas", "sg n")}, "esikaanel": {Reading("esikaas", "sg ad")}},
+        )
+        self.assertEqual(analysed, 1)
+
+    def test_the_build_stops_when_a_known_form_has_other_readings(self):
+        known = {"majaga": {("maja", "sg kom")}}
+        with self.assertRaises(BuildError):
+            check_known_readings(
+                {"majaga": {Reading("maja", "sg kom"), Reading("maja", "sg n")}}, known
+            )
+        check_known_readings({"majaga": {Reading("maja", "sg kom")}}, known)
+
+
+if __name__ == "__main__":
+    unittest.main()

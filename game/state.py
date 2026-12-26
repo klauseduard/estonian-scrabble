@@ -5,7 +5,6 @@ from typing import TYPE_CHECKING, Dict, List, Optional, Set, Tuple
 from wordlist import make_wordlist
 
 from .case_card import FOREIGN_LETTERS, Offer, offers_for
-from .cases import CaseIndex
 from .constants import (
     ALL_TILES_BONUS,
     DOUBLE_LETTER_SCORE,
@@ -15,6 +14,7 @@ from .constants import (
     TRIPLE_LETTER_SCORE,
     TRIPLE_WORD_SCORE,
 )
+from .forms import FormIndex
 from .word_validator import WordValidator
 
 if TYPE_CHECKING:
@@ -48,7 +48,7 @@ class GameState:
         board_size: int = 15,
         num_players: int = 2,
         wordlist=None,
-        case_index: Optional[CaseIndex] = None,
+        case_index: Optional[FormIndex] = None,
     ):
         """Deal a new game. Without a *wordlist* the game loads its own, which takes seconds.
 

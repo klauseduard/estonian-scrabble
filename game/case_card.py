@@ -13,7 +13,7 @@ worth, for the state and for the computer that chooses a move.
 from dataclasses import dataclass
 from typing import Iterable, List, Mapping, NamedTuple, Optional, Tuple
 
-from .cases import CASES, CaseIndex
+from .forms import CASES, FormIndex
 
 # In the order in which they lie beside the board
 FOREIGN_LETTERS = ("f", "š", "z", "ž")
@@ -60,7 +60,7 @@ class Offer:
         return self.points + self.group_points
 
 
-def offers_for(words: Iterable[str], card: Mapping[str, str], index: CaseIndex) -> List[Offer]:
+def offers_for(words: Iterable[str], card: Mapping[str, str], index: FormIndex) -> List[Offer]:
     """What a player with this card can claim for a move that formed *words*, best first.
 
     A case that several of the words show is offered once, for the first of them.

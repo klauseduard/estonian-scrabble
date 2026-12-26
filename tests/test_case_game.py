@@ -8,9 +8,9 @@ from collections import Counter
 
 from game.ai_player import find_all_moves, select_move
 from game.case_card import FOREIGN_LETTERS, Offer, offers_for
-from game.cases import CaseIndex
 from game.constants import ALL_TILES_BONUS, LETTER_DISTRIBUTION
 from game.dawg import Dawg
+from game.forms import FormIndex, Reading
 from game.state import GameState
 
 
@@ -30,14 +30,14 @@ class OnlyWords:
         return word.lower() in self.words
 
 
-CASES = CaseIndex.build(
+CASES = FormIndex.build(
     {
-        "maja": {"n", "g", "p"},
-        "majaga": {"kom"},
-        "majas": {"in"},
-        "majast": {"el"},
-        "majja": {"ill"},
-        "saba": {"n", "g", "p"},
+        "maja": {Reading("maja", f"sg {case}") for case in ("n", "g", "p")},
+        "majaga": {Reading("maja", "sg kom")},
+        "majas": {Reading("maja", "sg in")},
+        "majast": {Reading("maja", "sg el")},
+        "majja": {Reading("maja", "adt")},
+        "saba": {Reading("saba", f"sg {case}") for case in ("n", "g", "p")},
     }
 )
 
