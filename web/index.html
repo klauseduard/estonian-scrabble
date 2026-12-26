@@ -14,16 +14,17 @@
   <link rel="preconnect" href="https://fonts.googleapis.com">
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
   <link href="https://fonts.googleapis.com/css2?family=JetBrains+Mono:wght@700&family=Noto+Sans:wght@400;600;700&display=swap" rel="stylesheet">
-  <link rel="stylesheet" href="css/style.css?v=20261226o">
-  <link rel="stylesheet" href="css/board.css?v=20261226o">
-  <link rel="stylesheet" href="css/table.css?v=20261226o">
-  <link rel="stylesheet" href="css/surface.css?v=20261226o">
-  <link rel="stylesheet" href="css/talk.css?v=20261226o">
-  <link rel="stylesheet" href="css/candle.css?v=20261226o">
-  <link rel="stylesheet" href="css/view3d.css?v=20261226o">
-  <link rel="stylesheet" href="css/first.css?v=20261226o">
-  <link rel="stylesheet" href="css/responsive.css?v=20261226o">
-  <link rel="stylesheet" href="css/help.css?v=20261226o">
+  <link rel="stylesheet" href="css/style.css?v=20261226p">
+  <link rel="stylesheet" href="css/board.css?v=20261226p">
+  <link rel="stylesheet" href="css/table.css?v=20261226p">
+  <link rel="stylesheet" href="css/surface.css?v=20261226p">
+  <link rel="stylesheet" href="css/talk.css?v=20261226p">
+  <link rel="stylesheet" href="css/candle.css?v=20261226p">
+  <link rel="stylesheet" href="css/view3d.css?v=20261226p">
+  <link rel="stylesheet" href="css/first.css?v=20261226p">
+  <link rel="stylesheet" href="css/responsive.css?v=20261226p">
+  <link rel="stylesheet" href="css/help.css?v=20261226p">
+  <link rel="stylesheet" href="css/looks.css?v=20261226p">
 </head>
 <body>
 
@@ -192,7 +193,8 @@
         <button id="hint-btn" class="key" disabled>Vihje</button>
         <button id="exchange-btn" class="key" disabled>Vaheta</button>
         <button id="pass-btn" class="key" disabled>Jäta vahele</button>
-        <button id="info-btn" class="key" aria-label="Abi ja kujundus"><span class="on-phone">Abi ja kujundus</span><span class="on-desktop">?</span></button>
+        <button id="info-btn" class="key" aria-label="Abi"><span class="on-phone">Abi</span><span class="on-desktop">?</span></button>
+        <button id="looks-btn" class="key" aria-label="Kujundus" aria-expanded="false" aria-controls="looks"><svg class="on-desktop" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linejoin="round" aria-hidden="true"><path d="M10.3 5.1L10.6 2.3L13.4 2.3L13.7 5.1L15.7 5.9L17.8 4.1L19.9 6.2L18.1 8.3L18.9 10.3L21.7 10.6L21.7 13.4L18.9 13.7L18.1 15.7L19.9 17.8L17.8 19.9L15.7 18.1L13.7 18.9L13.4 21.7L10.6 21.7L10.3 18.9L8.3 18.1L6.2 19.9L4.1 17.8L5.9 15.7L5.1 13.7L2.3 13.4L2.3 10.6L5.1 10.3L5.9 8.3L4.1 6.2L6.2 4.1L8.3 5.9z"/><circle cx="12" cy="12" r="2.9"/></svg><span class="on-phone">Kujundus</span></button>
         <button id="menu-leave-btn" class="key on-phone">Lahku mängust</button>
         <p id="menu-room" class="more__room on-phone"></p>
       </div>
@@ -226,58 +228,66 @@
       </form>
     </dialog>
 
+    <!-- The looks: a control panel (looks.css). The game behind it stays bright,
+         so that a choice shows at once -->
+    <div id="looks" class="looks-modal hidden">
+      <section class="looks" tabindex="-1" role="dialog" aria-modal="true" aria-labelledby="looks-title">
+        <svg width="0" height="0" aria-hidden="true"><symbol id="looks-board" viewBox="0 0 76 46"><rect width="76" height="46" fill="var(--line)"/><rect x="1" y="1" width="14" height="14" fill="var(--r)"/><rect x="16" y="1" width="14" height="14" fill="var(--n)"/><rect x="31" y="1" width="14" height="14" fill="var(--t)"/><rect x="46" y="1" width="14" height="14" fill="var(--n)"/><rect x="61" y="1" width="14" height="14" fill="var(--r)"/><rect x="1" y="16" width="14" height="14" fill="var(--n)"/><rect x="1" y="31" width="14" height="14" fill="var(--p)"/><rect x="16" y="31" width="14" height="14" fill="var(--n)"/><rect x="31" y="31" width="14" height="14" fill="var(--t)"/><rect x="46" y="31" width="14" height="14" fill="var(--n)"/><rect x="61" y="31" width="14" height="14" fill="var(--p)"/><rect x="16" y="16" width="14" height="14" rx="2" fill="var(--w)"/><text x="23" y="26.5" text-anchor="middle" font-size="10" font-weight="700" fill="#1A1A1A">S</text><rect x="31" y="16" width="14" height="14" rx="2" fill="var(--w)"/><text x="38" y="26.5" text-anchor="middle" font-size="10" font-weight="700" fill="#1A1A1A">Õ</text><rect x="46" y="16" width="14" height="14" rx="2" fill="var(--w)"/><text x="53" y="26.5" text-anchor="middle" font-size="10" font-weight="700" fill="#1A1A1A">N</text><rect x="61" y="16" width="14" height="14" rx="2" fill="var(--w)"/><text x="68" y="26.5" text-anchor="middle" font-size="10" font-weight="700" fill="#1A1A1A">A</text></symbol></svg>
+        <div class="looks__head">
+          <h2 id="looks-title">Kujundus</h2>
+          <button type="button" id="looks-close" class="looks__close" aria-label="Sulge">✕</button>
+        </div>
+        <div class="looks__body">
+          <div class="looks__group">
+            <h3 id="board-look-label">Mängulaud</h3>
+            <div id="board-look-row" class="looks__row" role="radiogroup" aria-labelledby="board-look-label">
+              <button type="button" role="radio" data-board="candle"><svg class="looks__view looks__view--candle" viewBox="-4 -3 84 52" aria-hidden="true"><rect x="-3" y="-3" width="82" height="52" rx="1.5" fill="#5E3B20"/><use href="#looks-board" width="76" height="46"/></svg>Küünlavalgel</button>
+              <button type="button" role="radio" data-board="plain"><svg class="looks__view looks__view--plain" viewBox="-4 -3 84 52" aria-hidden="true"><use href="#looks-board" width="76" height="46"/></svg>Tavaline</button>
+            </div>
+          </div>
+          <div class="looks__group looks__group--switch view3d-choice">
+            <h3 id="view-label">3D-vaade</h3>
+            <span id="view-state" aria-hidden="true"></span>
+            <button type="button" id="view-switch" class="switch" role="switch" aria-labelledby="view-label"></button>
+          </div>
+          <div class="looks__group">
+            <h3 id="surface-label">Mängulaua taust</h3>
+            <div id="surface-row" class="looks__cloths" role="radiogroup" aria-labelledby="surface-label">
+              <button type="button" role="radio" data-surface="rag" aria-label="Kaltsuvaip"><i></i><span>Kaltsuvaip</span></button>
+              <button type="button" role="radio" data-surface="wood" aria-label="Puulaud"><i></i><span>Puulaud</span></button>
+              <button type="button" role="radio" data-surface="knit" aria-label="Kindakiri"><i></i><span>Kindakiri</span></button>
+              <button type="button" role="radio" data-surface="plaid" aria-label="Šoti pleed"><i></i><span>Šoti pleed</span></button>
+              <button type="button" role="radio" data-surface="check" aria-label="Köögirätik"><i></i><span>Köögirätik</span></button>
+              <button type="button" role="radio" data-surface="plain" aria-label="Tumesinine"><i></i><span>Tumesinine</span></button>
+            </div>
+          </div>
+          <div class="looks__group">
+            <h3 id="talk-look-label">Vestluse ja käikude aken</h3>
+            <div id="talk-look-row" class="looks__row" role="radiogroup" aria-labelledby="talk-look-label">
+              <button type="button" role="radio" data-talk="story"><svg class="looks__view" viewBox="0 0 76 46" aria-hidden="true"><rect x="10" y="9" width="56" height="2.4" rx="1.2" fill="currentColor"/><rect x="10" y="19" width="9" height="9" rx="1.5" fill="#F4E2BC"/><text x="14.5" y="26" text-anchor="middle" font-size="7" font-weight="700" fill="#1A1A1A">K</text><rect x="20" y="19" width="9" height="9" rx="1.5" fill="#F4E2BC"/><text x="24.5" y="26" text-anchor="middle" font-size="7" font-weight="700" fill="#1A1A1A">Ä</text><rect x="30" y="19" width="9" height="9" rx="1.5" fill="#F4E2BC"/><text x="34.5" y="26" text-anchor="middle" font-size="7" font-weight="700" fill="#1A1A1A">I</text><rect x="40" y="19" width="9" height="9" rx="1.5" fill="#F4E2BC"/><text x="44.5" y="26" text-anchor="middle" font-size="7" font-weight="700" fill="#1A1A1A">K</text><rect x="10" y="36" width="34" height="2.4" rx="1.2" fill="currentColor"/></svg>Mängu lugu</button>
+              <button type="button" role="radio" data-talk="paper"><svg class="looks__view looks__view--paper" viewBox="0 0 76 46" aria-hidden="true"><rect x="10" y="11" width="56" height="2.4" rx="1.2" fill="#1D4F86"/><rect x="10" y="22" width="40" height="2.4" rx="1.2" fill="#96302A"/><rect x="10" y="33" width="48" height="2.4" rx="1.2" fill="#1D4F86"/></svg>Paber</button>
+              <button type="button" role="radio" data-talk="tiles"><svg class="looks__view" viewBox="0 0 76 46" aria-hidden="true"><rect x="9" y="6" width="9" height="9" rx="1.5" fill="#F4E2BC"/><text x="13.5" y="13" text-anchor="middle" font-size="7" font-weight="700" fill="#1A1A1A">M</text><rect x="23" y="9.3" width="44" height="2.4" rx="1.2" fill="currentColor"/><rect x="9" y="18.5" width="9" height="9" rx="1.5" fill="#F4E2BC"/><text x="13.5" y="25.5" text-anchor="middle" font-size="7" font-weight="700" fill="#1A1A1A">J</text><rect x="23" y="21.8" width="30" height="2.4" rx="1.2" fill="currentColor"/><rect x="9" y="31" width="9" height="9" rx="1.5" fill="#F4E2BC"/><text x="13.5" y="38" text-anchor="middle" font-size="7" font-weight="700" fill="#1A1A1A">M</text><rect x="23" y="34.3" width="38" height="2.4" rx="1.2" fill="currentColor"/></svg>Klotsid</button>
+            </div>
+          </div>
+        </div>
+      </section>
+    </div>
+
     <!-- Info modal -->
     <div id="info-modal" class="info-modal hidden">
-      <!-- A squared sheet like the one of the messages (help.css) -->
-      <div class="info-modal__card" role="dialog" aria-modal="true" aria-label="Abi ja kujundus">
+      <!-- A notebook with index tabs (help.css) -->
+      <div class="info-modal__card" role="dialog" aria-modal="true" aria-label="Abi">
         <div class="help__head">
           <h2 class="help__title" aria-label="Eesti Scrabble"><span aria-hidden="true"><span>E</span><span>E</span><span>S</span><span>T</span><span>I</span></span><span aria-hidden="true"><span>S</span><span>C</span><span>R</span><span>A</span><span>B</span><span>B</span><span>L</span><span>E</span></span></h2>
           <button type="button" id="info-close" class="help__close" aria-label="Sulge">✕</button>
         </div>
-        <div class="help__tabs" role="tablist" aria-label="Abi ja kujundus">
-          <button type="button" id="help-tab-looks" role="tab" aria-selected="true" aria-controls="help-looks">Kujundus</button>
-          <button type="button" id="help-tab-how" role="tab" aria-selected="false" aria-controls="help-how" tabindex="-1">Kuidas mängida</button>
+        <div class="help__tabs" role="tablist" aria-label="Abi">
+          <button type="button" id="help-tab-how" role="tab" aria-selected="true" aria-controls="help-how">Kuidas mängida</button>
           <button type="button" id="help-tab-words" role="tab" aria-selected="false" aria-controls="help-words" tabindex="-1">Sõnastik</button>
           <button type="button" id="help-tab-about" role="tab" aria-selected="false" aria-controls="help-about" tabindex="-1">Projektist</button>
         </div>
         <div class="help__body">
-          <section id="help-looks" class="help__part help__looks" role="tabpanel" aria-labelledby="help-tab-looks">
-            <div class="help__look">
-              <h3 id="board-look-label">Mängulaud</h3>
-              <div id="board-look-row" class="choice" role="radiogroup" aria-labelledby="board-look-label">
-                <button type="button" class="key" role="radio" data-board="candle">Küünlavalgel</button>
-                <button type="button" class="key" role="radio" data-board="plain">Tavaline</button>
-              </div>
-            </div>
-            <div class="help__look view3d-choice">
-              <h3 id="view-label">3D-vaade</h3>
-              <div id="view-row" class="choice" role="radiogroup" aria-labelledby="view-label">
-                <button type="button" class="key" role="radio" data-view="3d">Sees</button>
-                <button type="button" class="key" role="radio" data-view="flat">Väljas</button>
-              </div>
-            </div>
-            <div class="help__look">
-              <h3 id="surface-label">Mängulaua taust</h3>
-              <div id="surface-row" class="surfaces" role="radiogroup" aria-labelledby="surface-label">
-                <button type="button" role="radio" data-surface="rag" aria-label="Kaltsuvaip"></button>
-                <button type="button" role="radio" data-surface="wood" aria-label="Puulaud"></button>
-                <button type="button" role="radio" data-surface="knit" aria-label="Kindakiri"></button>
-                <button type="button" role="radio" data-surface="plaid" aria-label="Šoti pleed"></button>
-                <button type="button" role="radio" data-surface="check" aria-label="Köögirätik"></button>
-                <button type="button" role="radio" data-surface="plain" aria-label="Tumesinine"></button>
-              </div>
-              <p id="surface-name" class="surfaces__name" aria-hidden="true"></p>
-            </div>
-            <div class="help__look">
-              <h3 id="talk-look-label">Vestluse ja käikude aken</h3>
-              <div id="talk-look-row" class="choice" role="radiogroup" aria-labelledby="talk-look-label">
-                <button type="button" class="key" role="radio" data-talk="story">Mängu lugu</button>
-                <button type="button" class="key" role="radio" data-talk="paper">Paber</button>
-                <button type="button" class="key" role="radio" data-talk="tiles">Klotsid</button>
-              </div>
-            </div>
-          </section>
-          <section id="help-how" class="help__part help__how hidden" role="tabpanel" aria-labelledby="help-tab-how">
+          <section id="help-how" class="help__part help__how" role="tabpanel" aria-labelledby="help-tab-how">
             <ul>
               <li>Vali riiulilt täht ja siis laualt ruut, kuhu selle paned. Arvutis saad tähti ka lohistada.</li>
               <li>Kuni käik on kinnitamata, saad tähe tagasi võtta: vajuta laual selle peale.</li>
@@ -346,6 +356,6 @@
     </div>
   </div>
 
-  <script type="module" src="js/app.js?v=20261226o"></script>
+  <script type="module" src="js/app.js?v=20261226p"></script>
 </body>
 </html>

@@ -1,7 +1,7 @@
 /* ================================================================
-   The help window: a sheet of the same squared paper as the messages
-   (--sheet in talk.css), written with the same pens. Four parts stand
-   behind tabs, the looks first. Lines of text are one square high and all
+   The help window: a notebook with a cloth cover, a spiral and index tabs
+   Its pages are the squared paper of the messages, with paler lines, and
+   written with the same pens. Lines of text are one square high and all
    distances are whole squares, so that the text stands on the lines.
    ================================================================ */
 
@@ -10,22 +10,58 @@
   --blue: #1d4f86;
   --red: #96302a;
   --pencil: #4a4739;
-  --chosen: var(--red);
+  --page: #ddd5c2;
+  --page-lines:
+    linear-gradient(rgba(70, 110, 150, 0.115) 1px, transparent 1px) 0 11px / 100% var(--square),
+    linear-gradient(90deg, rgba(70, 110, 150, 0.115) 1px, transparent 1px) 11px 0 / var(--square) 100%,
+    var(--page);
+  position: relative;
   display: flex;
   flex-direction: column;
-  width: min(696px, calc(100vw - 24px));
-  height: min(624px, calc(var(--screen) - 24px));
-  border-radius: 2px;
-  background: var(--sheet);
+  width: min(748px, calc(100vw - 24px));
+  height: min(628px, calc(var(--screen) - 22px));
+  padding: 0 14px 14px 0;
+  border-radius: 6px 12px 12px 6px;
+  /* The hinge of the cover, the light of the candle, the weave of the cloth */
+  background:
+    linear-gradient(90deg, rgba(0, 0, 0, 0.42), rgba(255, 255, 255, 0.07) 1.6%, transparent 3.4%),
+    radial-gradient(ellipse 90% 80% at 28% 8%, rgba(255, 196, 116, 0.2), transparent 70%),
+    repeating-linear-gradient(45deg, rgba(255, 255, 255, 0.022) 0 1px, transparent 1px 3px),
+    repeating-linear-gradient(-45deg, rgba(0, 0, 0, 0.07) 0 1px, transparent 1px 3px),
+    #4a2a22;
   color: var(--ink);
   font-size: 15px;
   line-height: var(--square);
-  box-shadow: 1px 2px 3px rgba(0, 0, 0, 0.4), 8px 18px 48px rgba(0, 0, 0, 0.6);
+  box-shadow: inset 0 0 0 1px rgba(255, 220, 170, 0.13), inset 0 -2px 0 rgba(0, 0, 0, 0.35), 2px 3px 4px rgba(0, 0, 0, 0.5), 14px 26px 60px rgba(0, 0, 0, 0.65);
+}
+/* The spiral: the holes in the page and the wire around the edge */
+.info-modal__card::before {
+  content: "";
+  position: absolute;
+  z-index: 3;
+  left: 4px;
+  top: 112px;
+  bottom: 26px;
+  width: 58px;
+  background: url("../img/spiral.svg") 0 0 / 58px 24px repeat-y;
+  pointer-events: none;
+}
+/* The ribbon */
+.info-modal__card::after {
+  content: "";
+  position: absolute;
+  z-index: -1;
+  right: 74px;
+  bottom: -20px;
+  width: 17px;
+  height: 44px;
+  background: linear-gradient(90deg, #6d1a16, #a5322a 40%, #7d211b);
+  clip-path: polygon(0 0, 100% 0, 100% 100%, 50% 78%, 0 100%);
 }
 
-/* ---- Head and tabs: three and two squares ---- */
+/* ---- The title on the cover, and the tabs that stick out of the pages ---- */
 
-.help__head { flex: none; display: flex; align-items: center; height: calc(3 * var(--square)); padding: 0 12px 0 24px; }
+.help__head { flex: none; display: flex; align-items: center; height: 62px; padding-left: 58px; }
 .help__title { display: flex; gap: 9px; line-height: 1; }
 .help__title > span { display: flex; gap: 2px; }
 .help__title > span > span {
@@ -40,12 +76,29 @@
   font-weight: 700;
   box-shadow: inset 0 -2px 0 #CDAF79, 1px 2px 0 #8C6E42, 2px 4px 5px rgba(10, 6, 4, 0.35);
 }
-.help__close { width: 44px; height: 44px; margin-left: auto; border: 0; border-radius: 6px; background: none; color: var(--pencil); font: inherit; font-size: 20px; cursor: pointer; }
-.help__close:hover { color: var(--red); }
+.help__close { width: 44px; height: 44px; margin: 0 -4px 0 auto; border: 0; border-radius: 6px; background: none; color: #E9D9BD; font: inherit; font-size: 20px; cursor: pointer; }
+.help__close:hover { color: #FFFFFF; }
 
-.help__tabs { flex: none; display: flex; height: calc(2 * var(--square)); padding: 0 14px; border-bottom: 1px solid #a59d89; }
-.help__tabs button { padding: 0 10px; border: 0; border-bottom: 3px solid transparent; background: none; color: var(--pencil); font: inherit; white-space: nowrap; cursor: pointer; }
-.help__tabs button[aria-selected="true"] { border-bottom-color: var(--red); color: var(--ink); font-weight: 700; }
+.help__tabs { flex: none; display: flex; align-items: flex-end; gap: 5px; height: 44px; padding-left: 58px; }
+.help__tabs button {
+  height: 36px;
+  position: relative;
+  padding: 0 16px;
+  border: 0;
+  border-radius: 7px 7px 0 0;
+  background: var(--tab);
+  color: #2a2118;
+  font: inherit;
+  font-size: 14px;
+  white-space: nowrap;
+  cursor: pointer;
+  box-shadow: inset 0 -7px 7px -6px rgba(0, 0, 0, 0.35), inset 0 1px 0 rgba(255, 255, 255, 0.35);
+}
+.help__tabs button::before { content: ""; position: absolute; inset: -8px 0 0; }  /* for a finger */
+.help__tabs button:nth-child(1) { --tab: #D3A15C; }
+.help__tabs button:nth-child(2) { --tab: #A9B27C; }
+.help__tabs button:nth-child(3) { --tab: #C98C7C; }
+.help__tabs button[aria-selected="true"] { height: 42px; background: var(--page); color: var(--ink); font-weight: 700; box-shadow: inset 0 4px 0 var(--tab); }
 
 /* ---- The sheet scrolls together with what is written on it ---- */
 
@@ -54,14 +107,18 @@
   min-height: 0;
   overflow-y: auto;
   overscroll-behavior: contain;
-  padding: 17px 24px 24px;
-  background: var(--sheet);
+  margin-left: 30px;
+  padding: 17px 30px 24px 40px;
+  border-radius: 0 3px 3px 0;
+  background: var(--page-lines);
   background-attachment: local;
   scrollbar-width: thin;
   scrollbar-color: rgba(74, 71, 57, 0.45) transparent;
+  /* The edges of the pages below */
+  box-shadow: 1px 1px 0 #cfc6b0, 2px 2px 0 #a79d86, 3px 3px 0 #d6cdb8, 4px 4px 0 #a79d86, 5px 5px 0 #d6cdb8, 6px 6px 0 #8f856f, 8px 9px 9px rgba(0, 0, 0, 0.45);
 }
 .help__part h3 { margin: var(--square) 0 0; color: var(--red); font-size: inherit; font-weight: 700; }
-.help__part > h3:first-child, .help__look > h3 { margin-top: 0; }
+.help__part > h3:first-child { margin-top: 0; }
 .help__part p + p, .help__part p + details { margin-top: var(--square); }
 .help__part ul { list-style: none; }
 .help__part li { position: relative; padding-left: var(--square); }
@@ -86,44 +143,35 @@
 .two-letter-words dl { display: grid; grid-template-columns: max-content minmax(0, 1fr); gap: 0 var(--square); margin: var(--square) 0; }
 .two-letter-words dt { max-width: 170px; color: var(--pencil); }
 
-/* ---- The looks ---- */
-
-.help__looks { display: grid; grid-template-columns: minmax(0, 1fr); gap: var(--square); }
-.help__looks :is(.choice, .surfaces) { margin: 4px 0 -4px; }
-.help__looks .key { min-height: calc(2 * var(--square)); border: 1.5px solid #8d8674; background: rgba(255, 255, 255, 0.4); color: var(--pencil); }
-.help__looks .key[aria-checked="true"] { border-color: var(--red); background: rgba(255, 255, 255, 0.72); color: var(--ink); box-shadow: inset 0 0 0 1px var(--red); }
-.help__looks .surfaces button { border-color: #8d8674; }
-.help__looks .surfaces button[aria-checked="true"] { border-color: var(--red); box-shadow: 0 0 0 2px var(--red); }
-.help__looks .surfaces__name { margin: 4px 0 -4px; color: var(--pencil); }
-@media (min-width: 720px) {
-  .help__looks { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: calc(2 * var(--square)); }
-}
-
-.info-modal__card :is(button, summary, a):focus-visible { outline: 2px solid var(--blue); outline-offset: 2px; }
-#game-view .info-modal__card .key:focus-visible, .help__looks .surfaces button:focus-visible { outline-color: var(--blue); }
+.info-modal__card :is(summary, a):focus-visible { outline: 2px solid var(--blue); outline-offset: 2px; }
+.info-modal__card button:focus-visible { outline: 2px solid #FFFFFF; outline-offset: 2px; }
 
 /* ---- Narrow windows ---- */
 
 @media (max-width: 599px) {
-  .info-modal__card { width: calc(100vw - 16px); height: calc(var(--screen) - 16px); }
-  .help__head { height: calc(2.5 * var(--square)); padding: 0 6px 0 16px; }
+  .info-modal__card { width: calc(100vw - 14px); height: calc(var(--screen) - 34px); padding: 0 9px 9px 0; }
+  .info-modal__card::before { left: -9px; top: 100px; }
+  .info-modal__card::after { right: 36px; bottom: -16px; }
+  .help__head { height: 50px; padding-left: 16px; }
   .help__title { gap: 5px; }
   .help__title > span { gap: 1px; }
   .help__title > span > span { width: 17px; height: 19px; border-radius: 3px; font-size: 12px; }
-  .help__tabs { justify-content: space-between; padding: 0 6px; }
-  .help__tabs button { padding: 0 5px; font-size: 13.5px; }
-  .help__body { padding: 17px 16px 24px; }
+  .help__tabs { gap: 4px; padding-left: 14px; }
+  .help__tabs button { padding: 0 11px; }
+  .help__body { margin-left: 9px; padding: 17px 14px 24px 40px; }
   .help__keys { grid-template-columns: minmax(0, 1fr); }
   .help__keys dt + dd ~ dd { margin-top: 0; }
   .two-letter-words dl { grid-template-columns: minmax(0, 1fr); }
   .two-letter-words dt { max-width: none; }
 }
-@media (max-width: 345px) {
-  .help__tabs { padding: 0 2px; }
-  .help__tabs button { padding: 0 2px; font-size: 12.5px; }
+@media (max-width: 339px) {
+  .help__tabs { gap: 3px; padding-left: 10px; }
+  .help__tabs button { padding: 0 8px; font-size: 13px; }
 }
 /* A phone on its side */
 @media (max-height: 420px) {
-  .help__head { height: calc(2 * var(--square)); }
-  .info-modal__card { height: calc(var(--screen) - 12px); }
+  .info-modal__card { height: calc(var(--screen) - 14px); }
+  .info-modal__card::before { top: 98px; }
+  .info-modal__card::after { content: none; }
+  .help__head { height: 48px; }
 }
