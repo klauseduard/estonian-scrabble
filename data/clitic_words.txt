@@ -1,0 +1,60 @@
+# Words in -gi/-ki that dictionaries list as words of their own, but that
+# Vabamorf's fs_lex lacks or lists without their forms. All other -gi/-ki
+# forms (kasski, onadki) stay out of the game. The headwords were checked
+# against the lists of the Institute of the Estonian Language in December
+# 2026, the forms of ükski in Sõnaveeb:
+# https://sonaveeb.ee/search/unif/dlall/dsall/ükski/1/est
+#
+# Written out form by form, because nothing here follows a paradigm.
+
+# ükski
+ühegi
+ühtegi
+ühtki
+ühessegi
+üheski
+ühestki
+ühelegi
+ühelgi
+üheltki
+ühekski
+ühenigi
+ühenagi
+ühetagi
+ühegagi
+
+# Adverbs and other words that do not inflect
+arvatagi
+essugi
+grammigi
+hingeski
+hingestki
+karvavõrdki
+karvavõrragi
+keski
+kriipsugi
+kriipsuvõrdki
+kriipsuvõrragi
+kröömigi
+kuraditki
+kõnelematagi
+kõppugi
+küünevõrdki
+muhkugi
+muhvigi
+nõndagi
+paljuski
+paskagi
+persetki
+piiskagi
+poegagi
+raasugi
+rääkimatagi
+setugi
+silpigi
+sinnapoolegi
+sittagi
+sutsugi
+tolligi
+varjugi
+ütlematagi
