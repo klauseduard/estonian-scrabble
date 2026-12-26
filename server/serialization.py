@@ -1,7 +1,9 @@
 """Serialize GameState to JSON-safe dictionaries for WebSocket transport."""
 
+import dataclasses
 from typing import Any, Dict, List, Optional
 
+from game.case_card import Offer
 from game.state import GameState
 
 
@@ -22,8 +24,16 @@ def serialize_score_preview(game: GameState) -> List[Dict[str, Any]]:
 
 
 def serialize_players(game: GameState) -> List[Dict[str, Any]]:
-    """Return public player info (name, score) for all players."""
-    return [{"name": player.name, "score": player.score} for player in game.players]
+    """Return public player info (name, score, claimed cases) for all players."""
+    return [
+        {"name": player.name, "score": player.score, "card": dict(player.card)}
+        for player in game.players
+    ]
+
+
+def serialize_offer(offer: Offer) -> Dict[str, Any]:
+    """Return a case that can be claimed, or that was claimed with a move."""
+    return {**dataclasses.asdict(offer), "word": offer.word.upper()}
 
 
 def serialize_game_state(
@@ -43,6 +53,8 @@ def serialize_game_state(
         "tiles_remaining": len(game.tile_bag),
         "game_over": game.game_over,
         "pass_ends_game": game.pass_ends_game,
+        "case_game": game.case_index is not None,
+        "supply": list(game.supply),
         "blanks": [{"row": row, "col": col} for row, col in sorted(game.blank_designations)],
     }
 
@@ -60,10 +72,12 @@ def serialize_game_state(
         data["current_turn_tiles"] = serialize_current_turn_tiles(game)
         data["score_preview"] = serialize_score_preview(game)
         data["turn_bonus"] = game.turn_bonus
+        data["case_offers"] = [serialize_offer(offer) for offer in game.case_offers()]
     else:
         data["current_turn_tiles"] = []
         data["score_preview"] = []
         data["turn_bonus"] = 0
+        data["case_offers"] = []
 
     return data
 
@@ -102,6 +116,8 @@ def serialize_game_over(
 
     # end_game_details preserves player order, so index alignment holds
     for i, entry in enumerate(scores):
+        if game.case_index is not None:
+            entry["card_points"] = game.players[i].card_points  # a part of the word_score
         penalty = time_penalties[i] if time_penalties and i < len(time_penalties) else 0
         entry["time_penalty"] = -penalty
         entry["final_score"] -= penalty

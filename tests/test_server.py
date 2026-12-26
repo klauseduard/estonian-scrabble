@@ -274,7 +274,7 @@ class TestWebSocketFlow(unittest.TestCase):
         self._run(self.start_game(ws1, room))
 
         self.assertTrue(room.started)
-        MockGS.assert_called_once_with(num_players=2, wordlist=ANY)
+        MockGS.assert_called_once_with(num_players=2, wordlist=ANY, case_index=None)
 
     def test_start_game_requires_two_players(self):
         ws = _make_ws()

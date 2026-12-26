@@ -53,6 +53,48 @@ export const ESTONIAN_LETTERS = [
   "\u00d5", "\u00c4", "\u00d6", "\u00dc",
 ];
 
+/**
+ * The card of the case game, in the order of its fields: the groups, how many
+ * cases complete one, and the points. The numbers are those of
+ * game/case_card.py, and a test compares the two.
+ */
+export const CASE_GROUPS = [
+  {
+    key: "pohi", needed: 3, points: 5, name: "põhikäänded",
+    cases: [
+      { case: "n", points: 5, label: "nim", name: "nimetav", ask: "kes? mis?" },
+      { case: "g", points: 5, label: "om", name: "omastav", ask: "kelle? mille?" },
+      { case: "p", points: 5, label: "os", name: "osastav", ask: "keda? mida?" },
+    ],
+  },
+  {
+    key: "sise", needed: 3, points: 15, name: "sisekohakäänded",
+    cases: [
+      { case: "ill", points: 10, label: "-sse", name: "sisseütlev", ask: "kellesse? millesse?" },
+      { case: "in", points: 10, label: "-s", name: "seesütlev", ask: "kelles? milles?" },
+      { case: "el", points: 15, label: "-st", name: "seestütlev", ask: "kellest? millest?" },
+    ],
+  },
+  {
+    key: "valis", needed: 3, points: 15, name: "väliskohakäänded",
+    cases: [
+      { case: "all", points: 15, label: "-le", name: "alaleütlev", ask: "kellele? millele?" },
+      { case: "ad", points: 10, label: "-l", name: "alalütlev", ask: "kellel? millel?" },
+      { case: "abl", points: 15, label: "-lt", name: "alaltütlev", ask: "kellelt? millelt?" },
+    ],
+  },
+  {
+    key: "muud", needed: 3, points: 15, name: "ülejäänud käänded",
+    cases: [
+      { case: "tr", points: 15, label: "-ks", name: "saav", ask: "kelleks? milleks?" },
+      { case: "ter", points: 15, label: "-ni", name: "rajav", ask: "kelleni? milleni?" },
+      { case: "es", points: 15, label: "-na", name: "olev", ask: "kellena? millena?" },
+      { case: "ab", points: 15, label: "-ta", name: "ilmaütlev", ask: "kelleta? milleta?" },
+      { case: "kom", points: 15, label: "-ga", name: "kaasaütlev", ask: "kellega? millega?" },
+    ],
+  },
+];
+
 /** Triple Word Score positions — Set of "row,col" strings. */
 export const TRIPLE_WORD_SCORE = new Set([
   "0,0", "0,7", "0,14",

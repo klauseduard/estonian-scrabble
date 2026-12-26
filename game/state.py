@@ -1,9 +1,11 @@
 import random
-from dataclasses import dataclass
-from typing import Dict, List, Optional, Set, Tuple
+from dataclasses import dataclass, field
+from typing import TYPE_CHECKING, Dict, List, Optional, Set, Tuple
 
 from wordlist import make_wordlist
 
+from .case_card import FOREIGN_LETTERS, Offer, offers_for
+from .cases import CaseIndex
 from .constants import (
     ALL_TILES_BONUS,
     DOUBLE_LETTER_SCORE,
@@ -15,12 +17,18 @@ from .constants import (
 )
 from .word_validator import WordValidator
 
+if TYPE_CHECKING:
+    from .ai_player import Move
+
 
 @dataclass
 class Player:
     name: str
     score: int = 0
     rack: List[str] = None
+    # In a case game: each claimed case and the word that brought it
+    card: Dict[str, str] = field(default_factory=dict)
+    card_points: int = 0
 
     def __post_init__(self):
         if self.rack is None:
@@ -35,8 +43,18 @@ class Player:
 
 
 class GameState:
-    def __init__(self, board_size: int = 15, num_players: int = 2, wordlist=None):
-        """Deal a new game. Without a *wordlist* the game loads its own, which takes seconds."""
+    def __init__(
+        self,
+        board_size: int = 15,
+        num_players: int = 2,
+        wordlist=None,
+        case_index: Optional[CaseIndex] = None,
+    ):
+        """Deal a new game. Without a *wordlist* the game loads its own, which takes seconds.
+
+        With a *case_index* it is a case game (game/case_card.py); without one
+        it is classic Scrabble.
+        """
         if not 2 <= num_players <= 4:
             raise ValueError("num_players must be between 2 and 4")
         self.board_size = board_size
@@ -52,6 +70,9 @@ class GameState:
         self.first_move = True
         self.wordlist = wordlist if wordlist is not None else make_wordlist()
         self.word_validator = WordValidator(self.wordlist)
+        self.case_index = case_index
+        # The foreign letters that still lie beside the board
+        self.supply: List[str] = [] if case_index is None else list(FOREIGN_LETTERS)
         self.tile_bag = self._create_tile_bag()
         self._initialize_game()
 
@@ -63,7 +84,7 @@ class GameState:
         """Create and shuffle the initial tile bag."""
         tiles = []
         for letter, info in LETTER_DISTRIBUTION.items():
-            tiles.extend([letter] * info["count"])
+            tiles.extend([letter] * (info["count"] - self.supply.count(letter)))
         random.shuffle(tiles)
         return tiles
 
@@ -152,22 +173,61 @@ class GameState:
         self.current_turn_tiles.add((row, col))
         return True
 
-    def remove_tile(self, row: int, col: int) -> bool:
-        """Remove a tile from the board and return it to the current player's rack.
+    @property
+    def supply_square(self) -> Optional[Tuple[int, int]]:
+        """Where a tile of the supply lies in this turn's placement, if one does.
 
-        If the tile is a blank, the original ``'_'`` token is returned to the
-        rack and the designation is cleaned up.
+        In a case game no rack ever holds a foreign letter, so such a tile can
+        only come from the supply, unless it is a blank.
+        """
+        if self.case_index is None:
+            return None
+        for row, col in self.current_turn_tiles:
+            if (row, col) not in self.blank_designations and self.board[row][
+                col
+            ] in FOREIGN_LETTERS:
+                return row, col
+        return None
+
+    def place_supply_tile(self, row: int, col: int, letter: str) -> bool:
+        """Place a foreign letter from beside the board, at most one in a turn."""
+        if self.board[row][col] is not None or letter not in self.supply:
+            return False
+        if self.supply_square is not None:
+            return False
+        self.supply.remove(letter)
+        self.board[row][col] = letter
+        self.current_turn_tiles.add((row, col))
+        return True
+
+    def lay_move(self, move: "Move"):
+        """Put the tiles of a move that the computer found on the board."""
+        for row, col, letter in move.tiles:
+            rack = self.current_player.rack
+            if (row, col) == move.supply_square:
+                self.place_supply_tile(row, col, letter)
+            elif (row, col) in move.blanks:
+                self.place_tile(row, col, rack.index("_"), designated_letter=letter)
+            else:
+                self.place_tile(row, col, rack.index(letter))
+
+    def remove_tile(self, row: int, col: int) -> bool:
+        """Take a tile of this turn from the board, back to where it came from.
+
+        A blank returns to the rack as ``'_'``, and a tile of the supply
+        returns to the supply.
         """
         if (row, col) not in self.current_turn_tiles:
             return False
 
-        if (row, col) in self.blank_designations:
-            # Return blank as '_' to the rack
+        if (row, col) == self.supply_square:
+            self.supply.append(self.board[row][col])
+            self.supply.sort(key=FOREIGN_LETTERS.index)
+        elif (row, col) in self.blank_designations:
             self.current_player.rack.append("_")
             del self.blank_designations[(row, col)]
         else:
-            letter = self.board[row][col]
-            self.current_player.rack.append(letter)
+            self.current_player.rack.append(self.board[row][col])
 
         self.board[row][col] = None
         self.current_turn_tiles.remove((row, col))
@@ -180,9 +240,23 @@ class GameState:
         )
 
     @property
+    def _rack_tiles_placed(self) -> int:
+        """How many tiles of this turn's placement come from the rack."""
+        return len(self.current_turn_tiles) - (self.supply_square is not None)
+
+    @property
     def turn_bonus(self) -> int:
         """The bonus for placing a whole rack of tiles in one turn."""
-        return ALL_TILES_BONUS if len(self.current_turn_tiles) == RACK_SIZE else 0
+        return ALL_TILES_BONUS if self._rack_tiles_placed == RACK_SIZE else 0
+
+    def case_offers(self) -> List[Offer]:
+        """The cases that the current player can claim for a valid placement, best first."""
+        if self.case_index is None or not self.current_turn_tiles:
+            return []
+        if not self.word_validator.is_placement_valid():
+            return []
+        words = self.word_validator.words_of_turn(self.board, self.current_turn_tiles)
+        return offers_for([word for word, _ in words], self.current_player.card, self.case_index)
 
     def calculate_turn_score(self) -> List[Tuple[str, int]]:
         """Score each word of the current placement without committing.
@@ -211,7 +285,9 @@ class GameState:
         words = self.word_validator.words_of_turn(self.board, self.current_turn_tiles)
         return [(word.upper(), self._calculate_word_score((word, pos))) for word, pos in words]
 
-    def commit_turn(self, force: bool = False, defer_draw: bool = False) -> bool:
+    def commit_turn(
+        self, force: bool = False, defer_draw: bool = False, claim: Optional[str] = None
+    ) -> bool:
         """Commit the current turn.
 
         Args:
@@ -221,6 +297,8 @@ class GameState:
             defer_draw: If True, don't draw new tiles yet. The server calls
                    ``draw_deferred_tiles`` later once the move is settled
                    (challenge window closed). Prevents peeking at bag tiles.
+            claim: The case that the player claims, one of ``case_offers``.
+                   With any other case nothing is committed.
         """
         if force:
             breakdown = self.force_calculate_turn_score()
@@ -232,11 +310,18 @@ class GameState:
             return False
 
         turn_score = sum(score for _, score in breakdown) + self.turn_bonus
+        if claim is not None:
+            offer = next((offer for offer in self.case_offers() if offer.case == claim), None)
+            if offer is None:
+                return False
+            self.current_player.card[offer.case] = offer.word
+            self.current_player.card_points += offer.total
+            turn_score += offer.total
 
         # Update player's score
         self.current_player.score += turn_score
 
-        tiles_to_draw = len(self.current_turn_tiles)
+        tiles_to_draw = self._rack_tiles_placed
 
         if defer_draw:
             # Store how many tiles to draw later
@@ -279,18 +364,8 @@ class GameState:
 
     def next_player(self):
         """Skip to the next player's turn (pass)."""
-        # Return any placed tiles to the rack
-        for row, col in self.current_turn_tiles:
-            if (row, col) in self.blank_designations:
-                self.current_player.rack.append("_")
-                del self.blank_designations[(row, col)]
-            else:
-                letter = self.board[row][col]
-                self.current_player.rack.append(letter)
-            self.board[row][col] = None
-
-        # Clear current turn tiles
-        self.current_turn_tiles.clear()
+        for row, col in list(self.current_turn_tiles):
+            self.remove_tile(row, col)
 
         # Track consecutive passes — game ends if all players pass in a row
         self.consecutive_passes += 1

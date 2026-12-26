@@ -1,0 +1,308 @@
+"""Tests for the case game on the server: the switch, the supply, the claims, the computer."""
+
+import unittest
+from unittest.mock import AsyncMock, patch
+
+from game.case_card import CASE_GROUPS, CASE_POINTS
+from game.cases import CASES, CaseIndex, CaseIndexUnavailableError
+from game.dawg import Dawg
+from game.state import GameState
+from server import app as app_module
+from tests.test_case_game import FULL_SET, all_tiles, give_racks
+from tests.test_server import MockWordList, _make_ws, _RoomScenario
+
+INDEX = CaseIndex.build({"maja": {"n", "g", "p"}, "majaga": {"kom"}, "šokk": {"n"}, "kass": {"n"}})
+
+
+class _CaseScenario(_RoomScenario):
+    def _case_game(self, *names, words=("maja", "majaga", "šokk"), racks=(), **create_payload):
+        """A started case game; the racks are given, the rest is in the bag."""
+        with patch("server.app._shared_case_index", return_value=INDEX):
+            room, ws = self._start(*names, case_game=True, **create_payload)
+        words_known = MockWordList()
+        words_known.words = set(words)
+        words_known.dawg = Dawg.build(sorted(words))  # the search needs it to use the supply
+        words_known.strict = words_known
+        room.game = GameState(num_players=len(names), wordlist=words_known, case_index=INDEX)
+        for player, name in zip(room.game.players, names):
+            player.name = name
+        give_racks(room.game, racks)
+        return room, ws
+
+    def _send(self, ws, room, **message):
+        with patch("server.app._maybe_run_ai_turn", AsyncMock()):
+            self._run(app_module._dispatch(ws, room, message))
+
+    def _lay(self, ws, room, word, row=7, col=4):
+        game = room.game
+        for i, letter in enumerate(word):
+            if game.board[row][col + i] is not None:
+                continue
+            if letter in game.current_player.rack:
+                idx = game.current_player.rack.index(letter)
+                self._send(ws, room, action="place_tile", row=row, col=col + i, tile_idx=idx)
+            else:
+                self._send(
+                    ws, room, action="place_supply_tile", row=row, col=col + i, letter=letter
+                )
+
+
+class TestSwitch(_CaseScenario):
+    def _create(self, **payload):
+        ws = _make_ws()
+        with patch("server.app._shared_case_index", return_value=INDEX):
+            room = self._run(
+                app_module._handle_create_room(ws, {"player_name": "Alice", **payload})
+            )
+        return room, ws
+
+    def test_a_game_is_classic_unless_its_creator_asks(self):
+        room, ws = self._create()
+        self.assertFalse(room.case_game)
+        self.assertFalse(self._frames(ws, "room_created")[0]["case_game"])
+
+    def test_everybody_in_the_waiting_room_hears_which_game_it_is(self):
+        room, ws = self._create(case_game=True)
+        self.assertTrue(self._frames(ws, "room_created")[0]["case_game"])
+        bob, _room = self._join(room, "Bob")
+        self.assertTrue(self._frames(bob, "room_joined")[0]["case_game"])
+
+    def test_the_list_of_public_games_says_it_too(self):
+        app_module.room_manager.rooms.clear()
+        self._create(case_game=True, public=True)
+        self.assertTrue(self._run(app_module.public_lobby())["rooms"][0]["case_game"])
+
+    def test_the_started_game_follows_the_switch_and_so_does_the_next_one(self):
+        with (
+            patch("server.app._shared_case_index", return_value=INDEX),
+            patch("server.app._shared_wordlist", return_value=MockWordList()),
+            patch("server.app._maybe_run_ai_turn", AsyncMock()),
+        ):
+            for switch in (True, False):
+                room, ws = self._create(case_game=switch)
+                self._join(room, "Bob")
+                self._run(app_module._handle_start_game(ws, room))
+                self.assertEqual(room.game.case_index is INDEX, switch)
+                self.assertEqual(self._last_state(ws)["case_game"], switch)
+                room.open_rematch()
+                self.assertEqual(room.case_game, switch)
+
+    def test_without_the_file_of_the_cases_the_player_reads_why(self):
+        app_module.room_manager.rooms.clear()
+        ws = _make_ws()
+        with patch("server.app._shared_case_index", side_effect=CaseIndexUnavailableError("x")):
+            with self.assertLogs("server.app", "ERROR"):
+                room = self._run(
+                    app_module._handle_create_room(ws, {"player_name": "A", "case_game": True})
+                )
+        self.assertIsNone(room)
+        self.assertEqual(app_module.room_manager.rooms, {})
+        self.assertEqual(self._frames(ws, "error")[0]["message"], app_module._ERR_NO_CASES)
+
+
+class TestState(_CaseScenario):
+    def test_a_classic_state_says_that_it_is_classic(self):
+        room, ws = self._start("Alice", "Bob")
+        self._run(room.broadcast_game_state())
+        state = self._last_state(ws["Alice"])
+        self.assertFalse(state["case_game"])
+        self.assertEqual((state["supply"], state["case_offers"]), ([], []))
+
+    def test_everybody_sees_the_supply_and_the_cards(self):
+        room, ws = self._case_game("Alice", "Bob")
+        room.game.players[1].card["kom"] = "majaga"
+        self._run(room.broadcast_game_state())
+        for name in ("Alice", "Bob"):
+            state = self._last_state(ws[name])
+            self.assertEqual(state["supply"], ["f", "š", "z", "ž"])
+            self.assertEqual([p["card"] for p in state["players"]], [{}, {"kom": "majaga"}])
+
+    def test_only_the_player_who_lays_sees_the_offers(self):
+        room, ws = self._case_game("Alice", "Bob", racks=["majaga"])
+        self._lay(ws["Alice"], room, "majaga")
+        offer = {"case": "kom", "word": "MAJAGA", "points": 15, "group": None, "group_points": 0}
+        self.assertEqual(self._last_state(ws["Alice"])["case_offers"], [offer])
+        self.assertEqual(self._last_state(ws["Bob"])["case_offers"], [])
+
+
+class TestSupplyTile(_CaseScenario):
+    def test_a_supply_tile_goes_to_the_board_and_back(self):
+        room, ws = self._case_game("Alice", "Bob", racks=["okk"])
+        self._lay(ws["Alice"], room, "šokk")
+        state = self._last_state(ws["Alice"])
+        self.assertEqual(state["supply"], ["f", "z", "ž"])
+        self.assertEqual([w["word"] for w in state["score_preview"]], ["ŠOKK"])
+        self._send(ws["Alice"], room, action="recall_tiles")
+        self.assertEqual(self._last_state(ws["Alice"])["supply"], ["f", "š", "z", "ž"])
+        self.assertEqual(sorted(room.game.players[0].rack), ["k", "k", "o"])
+
+    def test_a_second_tile_in_one_move_is_refused(self):
+        room, ws = self._case_game("Alice", "Bob")
+        for col, letter in ((7, "š"), (8, "f")):
+            self._send(ws["Alice"], room, action="place_supply_tile", row=7, col=col, letter=letter)
+        self.assertEqual(self._frames(ws["Alice"], "error")[0]["message"], app_module._ERR_SUPPLY)
+        self.assertIsNone(room.game.board[7][8])
+
+    def test_only_on_your_own_turn_and_only_in_a_case_game(self):
+        message = {"action": "place_supply_tile", "row": 7, "col": 7, "letter": "š"}
+        room, ws = self._case_game("Alice", "Bob")
+        self._send(ws["Bob"], room, **message)
+        self.assertEqual(len(self._frames(ws["Bob"], "error")), 1)
+        room, ws = self._start("Alice", "Bob")
+        self._send(ws["Alice"], room, **message)
+        self.assertEqual(len(self._frames(ws["Alice"], "error")), 1)
+        self.assertIsNone(room.game.board[7][7])
+
+    def test_a_faulty_letter_is_a_bad_request(self):
+        room, ws = self._case_game("Alice", "Bob")
+        for letter in (None, 7, "a", ["š"]):
+            self._send(ws["Alice"], room, action="place_supply_tile", row=7, col=7, letter=letter)
+        self.assertEqual(len(self._frames(ws["Alice"], "error")), 4)
+        self.assertEqual(room.game.supply, ["f", "š", "z", "ž"])
+
+    def test_time_that_runs_out_returns_the_tile(self):
+        room, ws = self._case_game("Alice", "Bob", racks=["okk"])
+        self._lay(ws["Alice"], room, "šokk")
+        with patch("server.app._maybe_run_ai_turn", AsyncMock()):
+            self._run(app_module._turn_timeout(room, 0, 0))
+        self.assertEqual(room.game.supply, ["f", "š", "z", "ž"])
+        self.assertEqual(all_tiles(room.game), FULL_SET)
+
+
+class TestClaim(_CaseScenario):
+    def _play(self, claim="kom", **names):
+        room, ws = self._case_game("Alice", "Bob", racks=["majaga"])
+        self._lay(ws["Alice"], room, "majaga")
+        message = {"action": "commit_turn"}
+        if claim is not None:
+            message["claim"] = claim
+        self._send(ws["Alice"], room, **message)
+        return room, ws
+
+    def test_the_claim_is_a_part_of_the_move(self):
+        room, ws = self._play()
+        move = room.last_move
+        self.assertEqual(
+            move["claim"],
+            {"case": "kom", "word": "MAJAGA", "points": 15, "group": None, "group_points": 0},
+        )
+        words = sum(entry["score"] for entry in move["words"])
+        self.assertEqual((move["bonus"], move["total_score"]), (0, words + 15))
+        self.assertEqual(room.game.players[0].score, words + 15)
+        chat = self._frames(ws["Bob"], "chat")[-1]["text"]
+        self.assertEqual(chat, f"Alice: MAJAGA: {words} + käändekaart: 15 = {words + 15} p.")
+
+    def test_a_move_without_a_claim_says_so(self):
+        room, _ws = self._play(claim=None)
+        self.assertIsNone(room.last_move["claim"])
+        self.assertEqual(room.game.players[0].card, {})
+
+    def test_a_case_that_the_word_does_not_have_is_refused_and_the_turn_goes_on(self):
+        for claim in ("in", "xyz", 7, ["kom"]):
+            room, ws = self._play(claim=claim)
+            self.assertEqual(len(self._frames(ws["Alice"], "error")), 1, claim)
+            self.assertEqual(len(room.game.current_turn_tiles), 6)
+            self.assertEqual(room.move_history, [])
+
+    def test_a_move_taken_back_empties_the_card_and_fills_the_supply(self):
+        room, ws = self._case_game("Alice", "Bob", racks=["okk"])
+        self._lay(ws["Alice"], room, "šokk")
+        self._send(ws["Alice"], room, action="commit_turn", claim="n")
+        self.assertEqual(room.game.players[0].card, {"n": "šokk"})
+        self._send(ws["Bob"], room, action="challenge")
+        self._send(ws["Alice"], room, action="challenge_accept")
+        self.assertEqual(room.game.players[0].card, {})
+        self.assertEqual((room.game.players[0].score, room.game.players[0].card_points), (0, 0))
+        self.assertEqual(len(room.game.current_turn_tiles), 4)  # they lie as before the move
+        self._send(ws["Alice"], room, action="recall_tiles")
+        self.assertEqual(room.game.supply, ["f", "š", "z", "ž"])
+        self.assertEqual(all_tiles(room.game), FULL_SET)
+
+    def test_the_result_tells_what_the_card_brought(self):
+        room, ws = self._case_game("Alice", "Bob", racks=["majaga", "aa"])
+        room.game.tile_bag.clear()
+        self._lay(ws["Alice"], room, "majaga")
+        self._send(ws["Alice"], room, action="commit_turn", claim="kom")
+        scores = self._frames(ws["Bob"], "game_over")[-1]["scores"]
+        self.assertEqual([entry["card_points"] for entry in scores], [15, 0])
+        self.assertEqual(scores[0]["word_score"], scores[0]["final_score"] - 2)
+
+    def test_a_classic_result_has_no_points_of_a_card(self):
+        room, _ws = self._start("Alice", "Bob")
+        room.game.apply_end_game_adjustment()
+        scores = app_module.serialize_game_over(room.game)["scores"]
+        self.assertNotIn("card_points", scores[0])
+
+    def test_a_player_who_returns_finds_the_card_and_the_supply(self):
+        room, ws = self._play()
+        room.game.supply.remove("š")
+        self._leave(room, ws["Alice"])
+        again, _room = self._join(room, "Alice")
+        state = self._last_state(again)
+        self.assertEqual(state["players"][0]["card"], {"kom": "majaga"})
+        self.assertEqual(state["supply"], ["f", "z", "ž"])
+
+
+class TestComputer(_CaseScenario):
+    def _computer_moves(self, words, rack):
+        room, ws = self._case_game("AI-1", "Alice", words=words, racks=[rack])
+        with (
+            patch("server.app.asyncio.sleep", AsyncMock()),
+            patch("server.app._maybe_run_ai_turn", AsyncMock()),
+        ):
+            self._run(app_module._execute_ai_turn(room))
+        return room, ws
+
+    def test_it_claims_a_case(self):
+        room, _ws = self._computer_moves(["majaga"], "majagao")
+        self.assertEqual(room.last_move["claim"]["case"], "kom")
+        self.assertEqual(room.game.players[0].card, {"kom": "majaga"})
+        self.assertEqual(room.game.players[0].score, room.last_move["total_score"])
+
+    def test_it_uses_the_supply(self):
+        room, _ws = self._computer_moves(["šokk"], "okk")
+        self.assertEqual(room.last_move["words"][0]["word"], "ŠOKK")
+        self.assertEqual(room.game.supply, ["f", "z", "ž"])
+        self.assertEqual(all_tiles(room.game), FULL_SET)
+
+    def test_a_challenged_move_of_it_returns_everything(self):
+        room, ws = self._computer_moves(["šokk"], "okk")
+        self._send(ws["Alice"], room, action="challenge")
+        self.assertEqual(room.game.supply, ["f", "š", "z", "ž"])
+        self.assertEqual(room.game.players[0].card, {})
+        self.assertEqual(all_tiles(room.game), FULL_SET)
+
+    def test_a_hint_can_use_the_supply(self):
+        room, ws = self._case_game("Alice", "Bob", racks=["okk"], words=["šokk"])
+        self._send(ws["Alice"], room, action="hint")
+        state = self._last_state(ws["Alice"])
+        self.assertEqual([w["word"] for w in state["score_preview"]], ["ŠOKK"])
+        self.assertEqual(state["supply"], ["f", "z", "ž"])
+        self.assertEqual([o["case"] for o in state["case_offers"]], ["n"])
+
+
+class TestNumbersOfThePage(unittest.TestCase):
+    """The page draws the card by itself, so its numbers must be those of the game."""
+
+    def test_the_card_of_the_page_has_the_cases_groups_and_points_of_the_game(self):
+        import json
+        import re
+        from pathlib import Path
+
+        script = (Path(__file__).parent.parent / "web" / "js" / "constants.js").read_text("utf-8")
+        text = re.search(r"export const CASE_GROUPS = (\[.*?\]);", script, re.S).group(1)
+        text = re.sub(r"(\w+):", r'"\1":', re.sub(r",(\s*[\]}])", r"\1", text))
+        groups = json.loads(text)
+        self.assertEqual(
+            [(g["key"], g["needed"], g["points"]) for g in groups],
+            [(g.key, g.needed, g.points) for g in CASE_GROUPS],
+        )
+        cases = {c["case"]: c["points"] for g in groups for c in g["cases"]}
+        self.assertEqual(cases, CASE_POINTS)
+        self.assertEqual(set(cases), set(CASES))
+        for group, of_page in zip(CASE_GROUPS, groups):
+            self.assertEqual({c["case"] for c in of_page["cases"]}, set(group.cases))
+
+
+if __name__ == "__main__":
+    unittest.main()
