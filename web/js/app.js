@@ -3,8 +3,8 @@
  * Handles view routing (lobby <-> game) and orchestrates all modules.
  */
 
-import ScrabbleWebSocket from "./websocket.js?v=20261226z";
-import { initBoard, updateBoard, dropTile, showBlankPicker } from "./board.js?v=20261226z";
+import ScrabbleWebSocket from "./websocket.js?v=20261226za";
+import { initBoard, updateBoard, dropTile, showBlankPicker } from "./board.js?v=20261226za";
 import {
   caseName,
   caseOf,
@@ -16,10 +16,10 @@ import {
   initCases,
   isFromSupply,
   updateCases,
-} from "./cases.js?v=20261226z";
-import { eitherOf } from "./forms.js?v=20261226z";
-import { finishLaying, firstMoveOnTheWay, initLaying, layMove, squaresOnTheWay, startLaying } from "./laying.js?v=20261226z";
-import { BAG_TIME, playArrival, playBag, playSignal, playTile, playTyping, setSound } from "./sound.js?v=20261226z";
+} from "./cases.js?v=20261226za";
+import { eitherOf } from "./forms.js?v=20261226za";
+import { finishLaying, firstMoveOnTheWay, initLaying, layMove, squaresOnTheWay, startLaying } from "./laying.js?v=20261226za";
+import { BAG_TIME, playArrival, playBag, playSignal, playTile, playTyping, setSound } from "./sound.js?v=20261226za";
 import {
   initRack,
   updateRack,
@@ -33,9 +33,9 @@ import {
   resetRackOrder,
   shuffleRack,
   localToServerIdx,
-} from "./rack.js?v=20261226z";
-import { hideSlip, isSlipOpen, learnForms, toggleSlip } from "./slip.js?v=20261226z";
-import { addMessage, addStoryMove, atEnd, linkWords, typeMessage, typingTimes } from "./talk.js?v=20261226z";
+} from "./rack.js?v=20261226za";
+import { hideSlip, isSlipOpen, learnForms, toggleSlip } from "./slip.js?v=20261226za";
+import { addMessage, addStoryMove, atEnd, linkWords, typeMessage, typingTimes } from "./talk.js?v=20261226za";
 
 /* ------------------------------------------------------------------ */
 /*  State                                                              */

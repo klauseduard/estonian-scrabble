@@ -6,7 +6,7 @@
  * offer light up, and one of them is chosen; "Kinnita käik" claims that one.
  */
 
-import { CASE_GROUPS, getLetterPoints } from "./constants.js?v=20261226z";
+import { CASE_GROUPS, getLetterPoints } from "./constants.js?v=20261226za";
 
 /** The four letters in the order of their places. */
 const FOREIGN_LETTERS = ["f", "š", "z", "ž"];
@@ -35,6 +35,9 @@ let supplyEl = null;
 
 /** @type {Map<string, HTMLButtonElement>} The field of each case. */
 let fields = new Map();
+
+/** @type {Map<string, HTMLElement>} The fields of each group, by its key. */
+let groups = new Map();
 
 /** @type {string|null} The letter of the supply that the next tap on the board will lay. */
 let selected = null;
@@ -97,6 +100,7 @@ export function initCases(container, callbacks) {
   ({ onChoose, onSelect } = callbacks);
   selected = null;
   fields = new Map();
+  groups = new Map();
 
   const card = document.createElement("div");
   card.className = "card";
@@ -115,6 +119,7 @@ export function initCases(container, callbacks) {
       fields.set(entry.case, field);
       row.append(field);
     }
+    groups.set(group.key, row);
     card.append(row);
   }
 
@@ -150,6 +155,11 @@ export function updateCases({ supply, card, offers, chosen, canTake }) {
     field.title =
       `${_capital(name)} (${ask}): ${TEXT.points(points)}${word ? TEXT.markedBy(word) : ""}`;
     field.setAttribute("aria-label", field.title);
+  }
+
+  for (const { key, cases, needed } of CASE_GROUPS) {
+    const claimed = cases.filter((entry) => card[entry.case]).length;
+    groups.get(key).classList.toggle("card__group--whole", claimed >= needed);
   }
 
   if (!canTake || !supply.includes(selected)) selected = null;
