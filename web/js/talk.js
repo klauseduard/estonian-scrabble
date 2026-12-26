@@ -6,13 +6,14 @@
  * attribute of the table, so changing it does not touch the items.
  */
 
-import { getLetterPoints } from "./constants.js?v=20261226w";
+import { getLetterPoints } from "./constants.js?v=20261227b";
+import { wordLink } from "./slip.js?v=20261227b";
 
 /** @type {Map<string, number>} The colour of each player, 1 to 4, by the order of appearance. */
 const colours = new Map();
 
 /** The class that gives a player's colour. It stays the same through a rematch. */
-function _colourClass(name) {
+export function colourClass(name) {
   if (!colours.has(name)) colours.set(name, (colours.size % 4) + 1);
   return `who-${colours.get(name)}`;
 }
@@ -30,16 +31,6 @@ function _tile(letter) {
   return tile;
 }
 
-/** A quiet link that looks a played word up in Sõnaveeb, which knows inflected forms too. */
-function _wordLink(className, word) {
-  const link = _element("a", className);
-  link.href = `https://sonaveeb.ee/search/unif/dlall/dsall/${encodeURIComponent(word.toLowerCase())}`;
-  link.target = "_blank";
-  link.rel = "noopener noreferrer";  /* the address of this page may hold the code of the room */
-  link.title = "Otsi Sõnaveebist";
-  return link;
-}
-
 /**
  * The text in pieces, with a link in place of each of the words.
  * @param {string} text - holds the words in capitals
@@ -52,7 +43,7 @@ export function linkWords(text, words) {
   const pattern = new RegExp(`(?<!\\p{L})(${[...new Set(capitals)].join("|")})(?!\\p{L})`, "u");
   return text.split(pattern).filter(Boolean).map((piece) => {
     if (!capitals.includes(piece)) return piece;
-    const link = _wordLink("word-link", piece);
+    const link = wordLink("word-link", piece);
     link.textContent = piece;
     return link;
   });
@@ -72,7 +63,7 @@ export function addMessage(list, name, text) {
     list.append(_element("li", "by-game", text));
     return list.lastElementChild;
   }
-  const item = _element("li", `msg ${_colourClass(name)}`);
+  const item = _element("li", `msg ${colourClass(name)}`);
   /* Several messages in a row belong together: the name stands at the first */
   if (list.lastElementChild?.dataset.name === name) item.classList.add("msg--more");
   item.dataset.name = name;
@@ -140,10 +131,10 @@ export function typeMessage(item, times) {
  *   *others* are the words that stand in *more*
  */
 export function addStoryMove(list, { name, word, more, others = [], score }) {
-  const item = _element("li", `story-move ${_colourClass(name)}`);
+  const item = _element("li", `story-move ${colourClass(name)}`);
   item.append(_nameTile(name), _element("b", "", name));
   if (word) {
-    const tiles = _wordLink("story-move__word", word);
+    const tiles = wordLink("story-move__word", word);
     tiles.setAttribute("aria-label", word.toUpperCase());
     /* A long word in smaller tiles, so that it stays in one line */
     const size = word.length > 10 ? 13 : word.length > 8 ? 15 : word.length > 6 ? 17 : 21;

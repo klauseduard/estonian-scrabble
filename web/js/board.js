@@ -8,7 +8,7 @@ import {
   ESTONIAN_LETTERS,
   PREMIUM_LABELS,
   PREMIUM_DESCRIPTIONS,
-} from "./constants.js?v=20261226w";
+} from "./constants.js?v=20261227b";
 
 /**
  * @typedef {object} BoardState
@@ -29,7 +29,7 @@ let onCellClick = null;
 /** @type {((row: number, col: number) => void)|null} */
 let onCellRightClick = null;
 
-/** @type {((row: number, col: number, tileIdx: number) => void)|null} */
+/** @type {((row: number, col: number, dragged: string) => void)|null} */
 let _onTileDrop = null;
 
 /** @type {((letter: string) => void)|null} */
@@ -87,7 +87,8 @@ function _buildTile(letter, isBlank = false) {
  * @param {object} callbacks
  * @param {(row: number, col: number) => void} callbacks.onCellClick
  * @param {(row: number, col: number) => void} callbacks.onCellRightClick
- * @param {(row: number, col: number, tileIdx: number) => void} [callbacks.onTileDrop]
+ * @param {(row: number, col: number, dragged: string) => void} [callbacks.onTileDrop] -
+ *   with what the dragged tile says about itself (rack.js, card.js)
  */
 export function initBoard(container, callbacks) {
   onCellClick = callbacks.onCellClick;
@@ -121,9 +122,9 @@ export function initBoard(container, callbacks) {
       cell.addEventListener("drop", (e) => {
         e.preventDefault();
         cell.classList.remove("cell--drop-target");
-        const draggedIdx = e.dataTransfer.getData("text/plain");
-        if (draggedIdx !== "" && _onTileDrop) {
-          _onTileDrop(row, col, parseInt(draggedIdx, 10));
+        const dragged = e.dataTransfer.getData("text/plain");
+        if (dragged !== "" && _onTileDrop) {
+          _onTileDrop(row, col, dragged);
         } else {
           _handleCellClick(row, col);
         }

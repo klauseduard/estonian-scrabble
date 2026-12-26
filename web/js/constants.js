@@ -53,6 +53,91 @@ export const ESTONIAN_LETTERS = [
   "\u00d5", "\u00c4", "\u00d6", "\u00dc",
 ];
 
+/**
+ * The fields of the two cards of the form game, in the parts in which they stand
+ * there. The points are those of game/form_card.py, and a test compares the two.
+ * "of" stands in a sentence such as "15 kaasaütleva käände eest". "ask" has the
+ * questions of a case, or the same form of *tegema*; for the table in the help
+ * window. The tooltip of a form of the verb shows examples instead ("hint").
+ */
+export const CASE_PARTS = [
+  [
+    { field: "n", points: 5, label: "nim", name: "nimetav", of: "nimetava käände",
+      ask: "kes? mis?", example: "KASS" },
+    { field: "g", points: 5, label: "om", name: "omastav", of: "omastava käände",
+      ask: "kelle? mille?", example: "LEIVA" },
+    { field: "p", points: 5, label: "os", name: "osastav", of: "osastava käände",
+      ask: "keda? mida?", example: "VETT" },
+  ],
+  [
+    { field: "ill", points: 10, label: "-sse", name: "sisseütlev", of: "sisseütleva käände",
+      ask: "kellesse? millesse? kuhu?", example: "KOTISSE, JÕKKE" },
+    { field: "in", points: 10, label: "-s", name: "seesütlev", of: "seesütleva käände",
+      ask: "kelles? milles? kus?", example: "METSAS" },
+    { field: "el", points: 15, label: "-st", name: "seestütlev", of: "seestütleva käände",
+      ask: "kellest? millest? kust?", example: "LINNAST" },
+  ],
+  [
+    { field: "all", points: 15, label: "-le", name: "alaleütlev", of: "alaleütleva käände",
+      ask: "kellele? millele? kuhu?", example: "LASTELE" },
+    { field: "ad", points: 10, label: "-l", name: "alalütlev", of: "alalütleva käände",
+      ask: "kellel? millel? kus?", example: "SUVEL" },
+    { field: "abl", points: 15, label: "-lt", name: "alaltütlev", of: "alaltütleva käände",
+      ask: "kellelt? millelt? kust?", example: "TURULT" },
+  ],
+  [
+    { field: "tr", points: 15, label: "-ks", name: "saav", of: "saava käände",
+      ask: "kelleks? milleks?", example: "KEVADEKS" },
+    { field: "ter", points: 15, label: "-ni", name: "rajav", of: "rajava käände",
+      ask: "kelleni? milleni?", example: "PÕLVENI" },
+    { field: "es", points: 15, label: "-na", name: "olev", of: "oleva käände",
+      ask: "kellena? millena?", example: "LAPSENA" },
+    { field: "ab", points: 15, label: "-ta", name: "ilmaütlev", of: "ilmaütleva käände",
+      ask: "kelleta? milleta?", example: "MÜTSITA" },
+    { field: "kom", points: 15, label: "-ga", name: "kaasaütlev", of: "kaasaütleva käände",
+      ask: "kellega? millega?", example: "RATTAGA" },
+  ],
+];
+
+export const VERB_PARTS = [
+  [
+    { field: "1sg", points: 10, label: "-n", name: "oleviku mina-vorm", of: "oleviku mina-vormi",
+      ask: "ma teen", hint: "nt LOEN, TEAN", example: "NÄEN" },
+    { field: "2sg", points: 10, label: "-d", name: "oleviku sina-vorm", of: "oleviku sina-vormi",
+      ask: "sa teed", hint: "nt LOED, TEAD", example: "KUULAD" },
+    { field: "3sg", points: 10, label: "-b", name: "oleviku tema-vorm", of: "oleviku tema-vormi",
+      ask: "ta teeb", hint: "nt LOEB, TEAB", example: "KÜPSETAB" },
+  ],
+  [
+    { field: "1pl", points: 15, label: "-me", name: "oleviku meie-vorm", of: "oleviku meie-vormi",
+      ask: "me teeme", hint: "nt LOEME, TEAME", example: "SÕIDAME" },
+    { field: "2pl", points: 15, label: "-te", name: "oleviku teie-vorm", of: "oleviku teie-vormi",
+      ask: "te teete", hint: "nt LOETE, TEATE", example: "KIRJUTATE" },
+    { field: "3pl", points: 15, label: "-vad", name: "oleviku nemad-vorm", of: "oleviku nemad-vormi",
+      ask: "nad teevad", hint: "nt LOEVAD, TEAVAD", example: "NAERAVAD" },
+  ],
+  [
+    { field: "past", points: 10, label: "-sin", name: "lihtminevik", of: "lihtmineviku",
+      ask: "tegin, tegi, tehti", hint: "nt LUGESIN, TULI, LOETI", example: "MÄNGISIN" },
+    { field: "impersonal", points: 15, label: "-takse", name: "umbisikuline vorm", of: "umbisikulise vormi",
+      ask: "tehakse, tehti, tehtagu", hint: "nt LOETAKSE, LOETI, LOETAGU", example: "OODATAKSE" },
+    { field: "imperative", points: 5, label: "-ge", name: "käskiv kõneviis", of: "käskiva kõneviisi",
+      ask: "tee, tehke, tehku", hint: "nt LOE, LUGEGE, LUGEGU", example: "TULGE" },
+    { field: "conditional", points: 15, label: "-ksin", name: "tingiv kõneviis", of: "tingiva kõneviisi",
+      ask: "teeks, teeksin, tehtaks", hint: "nt LOEKS, LOEKSIN, LOETAKS", example: "TAHAKSIN" },
+  ],
+  [
+    { field: "supine", points: 15, label: "-ma", name: "ma-tegevusnimi", of: "ma-tegevusnime",
+      ask: "tegema, tegemas, tegemata", hint: "nt LUGEMA, LUGEMAS, LUGEMATA", example: "UJUMAS" },
+    { field: "da", points: 15, label: "-da", name: "da-tegevusnimi", of: "da-tegevusnime",
+      ask: "teha", hint: "nt LUGEDA, TULLA", example: "MAGADA" },
+    { field: "des", points: 15, label: "-des", name: "des-vorm", of: "des-vormi",
+      ask: "tehes", hint: "nt LUGEDES, TULLES", example: "LAULDES" },
+    { field: "participle", points: 10, label: "-nud", name: "kesksõna", of: "kesksõna",
+      ask: "tegev, tehtav, teinud, tehtud", hint: "nt LUGEV, LOETAV, LUGENUD, LOETUD", example: "JOOKSNUD" },
+  ],
+];
+
 /** Triple Word Score positions — Set of "row,col" strings. */
 export const TRIPLE_WORD_SCORE = new Set([
   "0,0", "0,7", "0,14",

@@ -15,13 +15,15 @@ Mäng tunneb eesti sõnade käände- ja pöördevorme. Tähtede valik ja arv, ka
 ## Võimalused
 
 - **Mängijad.** Mängijaid on kaks kuni neli, nende seas võib olla nii inimesi kui ka arvutivastaseid. Arvutivastane on kas lihtne või tugev.
+- **Vormimäng.** Tavalise mängu asemel saad avalehel valida vormimängu, kus lisapunkte toovad ka käänded ja pöörded.
 - **Kutse.** Mänguga saab liituda lingi või neljatähelise koodiga.
 - **Vihje.** Kui sa ise sõna ei leia, küsi vihjet. Teised näevad, et sa seda tegid. Mängu looja saab vihjed välja lülitada.
 - **Lubamatu käik.** Kui käik ei sobi, ütleb mäng, miks.
 - **Heakskiit.** Sõna, mida sõnastikus ei ole, võib siiski lauale panna, kui teised mängijad selle heaks kiidavad.
 - **Vaidlustamine.** Viimase käigu saab vaidlustada. Arvuti käigu saad vaidlustada siis, kui oled mängus ainus inimene.
 - **Aeg.** Soovi korral saab mängu luues valida käiguaja või malekella.
-- **Vestlus ja käigud.** Sõnumid ja käigud on ühes loendis ajalises järjekorras. Vajuta loendis sõnale ja see avaneb [Sõnaveebis](https://sonaveeb.ee).
+- **Vestlus ja käigud.** Sõnumid ja käigud on ühes loendis ajalises järjekorras.
+- **Sõnavormid.** Kui vajutad käikude loendis sõnale, avaneb sedel, kust näed, mis sõna see on ja mis vormis. Näiteks võib VÄIL olla sõna *väil* nimetav või sõna *väi* alalütlev. Sedelil on ka link [Sõnaveebi](https://sonaveeb.ee).
 - **Teise mängija käik.** Kui keegi teine käib, kostab kõigepealt koputus ja siis ilmuvad tähed ükshaaval lauale. Helid saab välja lülitada.
 - **Sätted.** Valida on kaks mängulauda, kuus tausta ja kolm loendi kujundust. Kui aken on piisavalt suur, saab valida ka 3D-vaate.
 - **Tagasi mängu.** Kui laadid lehe uuesti, oled kohe mängus tagasi. Kui tuled hiljem, on avalehel nupp, millega saad pooleli jäänud mängu jätkata. Kui kõik on mängust lahkunud, hoiab server seda alles veel kuus tundi, aga serveri taaskäivitamisel läheb mäng kaotsi.
@@ -39,13 +41,15 @@ uv run uvicorn server.app:app
 
 Seejärel ava brauseris http://localhost:8000. Esimesel korral võtab käivitamine umbes 40 sekundit, sest server laadib alla Hunspelli sõnastiku ja koostab sõnagraafi, mille järgi arvuti käike otsib. Edaspidi kulub selleks mõni sekund.
 
+Pärast allalaadimist saab esialgu mängida ainult tavalist mängu. Vormimängu jaoks on vaja faili `dict/forms.marshal`, mida siin hoidlas ei ole. Ilma selle failita ei näe sa ka sedelit: kui vajutad käikude loendis sõnale, avaneb kohe Sõnaveeb. Juhised selle koostamiseks leiad failist [CLAUDE.md](CLAUDE.md), lõigust „What a word is a form of“ (inglise keeles).
+
 Kui tahad mängida teistega samas võrgus, lisa viimasele käsule `--host 0.0.0.0`. Ava siis ka ise mäng oma arvuti võrguaadressil (näiteks `http://192.168.1.10:8000`), mitte aadressil localhost, sest kutselink võtab aadressi sinu brauseri aadressiribalt.
 
 Kui mõni mängija ei ole sinuga samas võrgus, peab serveril olema avalik HTTPS-aadress, näiteks pöördproksi (ingl *reverse proxy*) kaudu.
 
 ### Docker
 
-Dockeris kasutab mäng sõnastikku `generated`, mida siin hoidlas ei ole. Seepärast katkeb `docker build` värskelt alla laaditud koopias. Koosta kõigepealt failid `generated_forms.txt`, `generated_no_clitic.txt` ja `attested_forms.txt`; need peavad olema kaustas `dict/`. Juhised on failis [CLAUDE.md](CLAUDE.md) lõigus „Generated lexicon“ (inglise keeles). Seejärel käivita:
+Dockeris kasutab mäng sõnastikku `generated`, mida siin hoidlas ei ole. Seepärast katkeb `docker build` värskelt alla laaditud koopias. Koosta kõigepealt failid `generated_forms.txt`, `generated_no_clitic.txt`, `attested_forms.txt` ja `forms.marshal`; need peavad olema kaustas `dict/`. Juhised on failis [CLAUDE.md](CLAUDE.md) (inglise keeles): kolme esimese faili kohta lõigus „Generated lexicon“, viimase kohta lõigus „What a word is a form of“. Seejärel käivita:
 
 ```bash
 docker compose up --build
@@ -73,6 +77,8 @@ Serverit saab seadistada keskkonnamuutujatega.
 5. Kui sõna on valmis, vajuta **Kinnita käik**.
 
 Mäng käib tavaliste Scrabble'i reeglite järgi, ainult tähed on eesti omad. Kui paned ühe käiguga lauale kõik seitse tähte, saad 50 lisapunkti. Reeglid leiad nupu **?** alt, sätted selle kõrvalt hammasratta alt.
+
+Vormimäng käib samade reeglite järgi, aga lisaks on mängijatel kaks ühist kaarti: ühel on 14 käände, teisel 14 tegusõnavormi lahtrid. Kui paned lauale sõna mõnes neist vormidest, võid selle vormi lahtri märkida ja saad 5, 10 või 15 lisapunkti. Iga lahtrit saab mängu jooksul märkida ainult ühe korra ja punktid lähevad sellele, kes teeb seda esimesena. Tähed F, Š, Z ja Ž ei ole kotis, vaid laua kõrval. Oma käigul võid neist ühe sõnas kasutada.
 
 ## Sõnastik
 

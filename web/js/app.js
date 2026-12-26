@@ -3,10 +3,23 @@
  * Handles view routing (lobby <-> game) and orchestrates all modules.
  */
 
-import ScrabbleWebSocket from "./websocket.js?v=20261226w";
-import { initBoard, updateBoard, dropTile, showBlankPicker } from "./board.js?v=20261226w";
-import { finishLaying, firstMoveOnTheWay, initLaying, layMove, squaresOnTheWay, startLaying } from "./laying.js?v=20261226w";
-import { BAG_TIME, playArrival, playBag, playSignal, playTile, playTyping, setSound } from "./sound.js?v=20261226w";
+import ScrabbleWebSocket from "./websocket.js?v=20261227b";
+import { initBoard, updateBoard, dropTile, showBlankPicker } from "./board.js?v=20261227b";
+import {
+  fieldName,
+  fieldOf,
+  clearSupplySelection,
+  draggedSupplyLetter,
+  drawFormTables,
+  getSelectedSupplyLetter,
+  initCard,
+  isFromSupply,
+  showCards,
+  updateCard,
+} from "./card.js?v=20261227b";
+import { eitherOf } from "./forms.js?v=20261227b";
+import { finishLaying, firstMoveOnTheWay, initLaying, layMove, squaresOnTheWay, startLaying } from "./laying.js?v=20261227b";
+import { BAG_TIME, playArrival, playBag, playSignal, playTile, playTyping, setSound } from "./sound.js?v=20261227b";
 import {
   initRack,
   updateRack,
@@ -20,8 +33,9 @@ import {
   resetRackOrder,
   shuffleRack,
   localToServerIdx,
-} from "./rack.js?v=20261226w";
-import { addMessage, addStoryMove, atEnd, linkWords, typeMessage, typingTimes } from "./talk.js?v=20261226w";
+} from "./rack.js?v=20261227b";
+import { hideSlip, isSlipOpen, learnForms, toggleSlip } from "./slip.js?v=20261227b";
+import { addMessage, addStoryMove, atEnd, colourClass, linkWords, typeMessage, typingTimes } from "./talk.js?v=20261227b";
 
 /* ------------------------------------------------------------------ */
 /*  State                                                              */
@@ -47,6 +61,9 @@ let gameState = null;
  * @type {{reason: string, words: string[]}|null}
  */
 let refusal = null;
+
+/** @type {string|null} The field that this player will claim with the move on the board. */
+let claim = null;
 
 /** @type {boolean} Whether the server searches a word for this player now. */
 let hintPending = false;
@@ -129,6 +146,10 @@ const TEXT = {
   unread: (n) => (n === 1 ? "1 lugemata sõnum" : `${n} lugemata sõnumit`),
   chooseTiles: "Vali tähed, mille tahad vahetada.",
   exchangeSome: (n) => `Vaheta ${n} täh${n === 1 ? "t" : "te"}`,
+  formGame: "vormimäng",
+  bonusPart: (points) => `${points} kõigi seitsme tähe eest`,
+  fieldPart: ({ field: code, points, lemmas }) =>
+    `${points} ${fieldOf(code)} eest${lemmas.length ? ` (${eitherOf(lemmas)})` : ""}`,
   passed: "jättis vahele",
   tookBack: "võttis käigu tagasi",
   exchanged: (n) => `vahetas ${n === 1 ? "ühe tähe" : `${n} tähte`}`,
@@ -150,6 +171,21 @@ const TEXT = {
 /** "A", "A ja B", "A, B ja C" */
 function _listOf(words) {
   return words.length < 2 ? words.join() : `${words.slice(0, -1).join(", ")} ja ${words.at(-1)}`;
+}
+
+/** "alalütlev (väi)": the form, and its word when the letters can be a form of several. */
+function _fieldText({ field: code, lemmas }) {
+  return fieldName(code) + (lemmas.length ? ` (${eitherOf(lemmas)})` : "");
+}
+
+/** ", neist 50 kõigi seitsme tähe eest ja 15 kaasaütleva käände eest": what a move brought besides its words. */
+function _extraText({ bonus, claim: claimed }) {
+  if (!claimed) return bonus ? `, neist ${bonus} lisapunkti` : "";
+  const parts = [
+    ...(bonus ? [TEXT.bonusPart(bonus)] : []),
+    TEXT.fieldPart(claimed),
+  ];
+  return `, neist ${_listOf(parts)}`;
 }
 
 /** Where this tab sits: {code, name}. Survives a reload, not a closed tab. */
@@ -186,10 +222,12 @@ const addAiBtn = document.getElementById("add-ai-btn");
 const addAiStrongBtn = document.getElementById("add-ai-strong-btn");
 const inviteBtn = document.getElementById("invite-btn");
 const waitingStatus = document.getElementById("waiting-status");
+const waitingKind = document.getElementById("waiting-kind");
 
 /* Game elements */
 const boardContainer = document.getElementById("board-container");
 const rackContainer = document.getElementById("rack-container");
+const cardArea = document.getElementById("card-area");
 const submitBtn = document.getElementById("submit-btn");
 const arrangeBtn = document.getElementById("arrange-btn");
 const passBtn = document.getElementById("pass-btn");
@@ -591,6 +629,7 @@ function _onConnectionLost() {
 
 function _onRoomCreated(msg) {
   roomCode = msg.room_code;
+  waitingKind.classList.toggle("hidden", !msg.form_game);
   myPlayerIndex = msg.player_index;
   isHost = true;
   waitingPlayers = msg.players;
@@ -606,6 +645,7 @@ function _onRoomCreated(msg) {
 
 function _onRoomJoined(msg) {
   roomCode = msg.room_code;
+  waitingKind.classList.toggle("hidden", !msg.form_game);
   myPlayerIndex = msg.player_index;
   isHost = msg.is_host;
   waitingPlayers = msg.players;
@@ -677,7 +717,12 @@ function _onGameStarted() {
 }
 
 function _onGameState(msg) {
+  /* The best offer is chosen until the player chooses another one, and that
+     choice lasts as long as the offers stay the same */
+  const offers = JSON.stringify(msg.form_offers);
+  if (JSON.stringify(gameState?.form_offers) !== offers) claim = msg.form_offers[0]?.field ?? null;
   gameState = msg;
+  learnForms((msg.move_history || []).flatMap((move) => move.words || []));
   refusal = null;
   hintPending = false;
   soloDifficulty = null;
@@ -885,7 +930,7 @@ function _moveText(lastMove) {
   let text = "";
   if (lastMove.action === "word") {
     text = `${lastMove.player_name} pani lauale ${_wordsOf(lastMove)} — ${lastMove.total_score}\u00a0punkti`;
-    if (lastMove.bonus) text += `, neist ${lastMove.bonus} lisapunkti`;
+    text += _extraText(lastMove);
   } else if (lastMove.action === "pass") {
     text = lastMove.timeout
       ? `Aeg sai otsa — ${lastMove.player_name} jättis käigu vahele`
@@ -963,8 +1008,14 @@ function _renderGame() {
   }
   if (!rackInitialized) {
     initRack(rackContainer, {
-      onTileSelect: () => {},
+      onTileSelect: clearSupplySelection,
       onExchangeChange: _renderActions,
+    });
+    initCard(cardArea, {
+      onChoose: _chooseClaim,
+      onSelect: clearSelection,
+      onOpen: () => _setSheets({ formsOpen: true }),
+      onClose: _closeSheets,
     });
     rackInitialized = true;
   }
@@ -984,7 +1035,8 @@ function _renderGame() {
   const firstLook = ownTiles === null && !isNewGame;
   _dropOwnTiles();
 
-  const drawn = updateRack(gameState.rack || [], (gameState.current_turn_tiles || []).length, played);
+  const fromRack = (gameState.current_turn_tiles || []).filter((tile) => !_isSupplyTile(tile));
+  const drawn = updateRack(gameState.rack || [], fromRack.length, played);
 
   /* One after another, in milliseconds: the bag is shaken, for the first tiles
      and when somebody exchanges some; the new tiles come to the rack; and then
@@ -999,6 +1051,52 @@ function _renderGame() {
   else if (turnStarts) playSignal(time / 1000);
   _renderNews();
   _renderControlsNow();
+}
+
+/** Whether this tile of the current turn came from beside the board. */
+function _isSupplyTile({ row, col }) {
+  const isBlank = gameState.blanks.some((blank) => blank.row === row && blank.col === col);
+  return gameState.form_game && isFromSupply(gameState.board[row][col], isBlank);
+}
+
+/** The card and the supply of a form game; the classic game has neither. */
+function _renderCard() {
+  gameView.classList.toggle("table--forms", gameState.form_game);
+  cardArea.classList.toggle("hidden", !gameState.form_game);
+  _showFormHelp(gameState.form_game);
+  if (!gameState.form_game) return;
+  const canAct = _isMyTurn() && !gameState.approval;
+  updateCard({
+    supply: gameState.supply,
+    taken: _takenFields(),
+    offers: refusal ? [] : gameState.form_offers,
+    chosen: claim,
+    canTake: canAct && !isExchangeMode() && !gameState.current_turn_tiles.some(_isSupplyTile),
+  });
+}
+
+/** The claimed fields, but not yet that of a move whose tiles are still on their way. */
+function _takenFields() {
+  const untold = _untoldMoves().map((move) => move.claim?.field);
+  return Object.fromEntries(Object.entries(gameState.form_card)
+    .filter(([code]) => !untold.includes(code))
+    .map(([code, { player, word }]) => {
+      const { name } = gameState.players[player];
+      return [code, { name, word, mine: player === myPlayerIndex, colour: colourClass(name) }];
+    }));
+}
+
+/** A tap on an offered field: claim this one, or none when it was chosen already. */
+function _chooseClaim(code) {
+  if (!gameState.form_offers.some((offer) => offer.field === code)) return;
+  claim = claim === code ? null : code;
+  if (gameView.classList.contains("table--open")) _closeSheets();  /* chosen on the open cards of a phone */
+  _renderActions();
+}
+
+/** The offer that will be claimed with this move. */
+function _chosenOffer() {
+  return gameState.form_offers.find((offer) => offer.field === claim);
 }
 
 /** Draw the board without the tiles that the others are still laying. */
@@ -1087,10 +1185,16 @@ function _toldMoves() {
   return (gameState.move_history || []).slice(0, firstMoveOnTheWay());
 }
 
+/** The moves whose tiles are still on their way. */
+function _untoldMoves() {
+  return (gameState.move_history || []).slice(_toldMoves().length);
+}
+
 /** What the others did: the list, the scores and the line tell it when the tiles lie on the board. */
 function _renderNews() {
   _tellMoves(gameState.move_history || []);
   _renderScores(_isMyTurn());
+  _renderCard();
   _renderLine(_isMyTurn());
 }
 
@@ -1116,7 +1220,7 @@ function _span(className, text) {
 function _renderScores(isMyTurn) {
   const computers = new Set(gameState.ai_players || []);
   const lastMoves = _lastMoves();
-  const untold = (gameState.move_history || []).slice(_toldMoves().length);
+  const untold = _untoldMoves();
   const cells = gameState.players.map((player, i) => {
     const cell = document.createElement("div");
     cell.className = "player";
@@ -1140,7 +1244,8 @@ function _renderScores(isMyTurn) {
     const nums = _span("player__nums", "");
     const clock = _span("player__clock", "");
     clock.dataset.player = String(i);
-    nums.append(_span("player__score", String(score)), clock);
+    nums.append(_span("player__score", String(score)));
+    nums.append(clock);
 
     const move = lastMoves.get(player.name);
     cell.append(name, nums, _span("player__last", move ? _shortMoveText(move) : ""));
@@ -1296,6 +1401,11 @@ function _previewText() {
     parts.push(`${gameState.turn_bonus} lisapunkti`);
     total += gameState.turn_bonus;
   }
+  const offer = _chosenOffer();
+  if (offer) {
+    parts.push(`${_fieldText(offer)}: ${offer.points}`);
+    total += offer.points;
+  }
   return `${parts.join(" + ")} = ${total}\u00a0punkti`;
 }
 
@@ -1313,6 +1423,7 @@ function _hasTilesPlaced() {
 
 function _renderControls(canAct) {
   const hasTilesPlaced = _hasTilesPlaced();
+  _renderCard();
 
   /* Open also for a move that will be refused, because the answer says what is
      wrong; the same tiles need no second answer */
@@ -1363,14 +1474,18 @@ function _renderGameOver(scores) {
 
   /* Show the chess-clock penalty column only when someone was penalized */
   const hasTimePenalty = scores.some((s) => (s.time_penalty || 0) !== 0);
+  /* A form game tells apart what the words brought and what the card did */
+  const hasCard = scores.some((s) => s.card_points !== undefined);
 
   const thead = document.createElement("thead");
   const headerRow = document.createElement("tr");
   const headers = hasDetails
-    ? hasTimePenalty
-      ? ["Mängija", "Sõnad", "Tähed", "Boonus", "Aeg", "Kokku"]
-      : ["Mängija", "Sõnad", "Tähed", "Boonus", "Kokku"]
+    ? [
+        "Mängija", "Sõnad", ...(hasCard ? ["Vormid"] : []), "Tähed", "Boonus",
+        ...(hasTimePenalty ? ["Aeg"] : []), "Kokku",
+      ]
     : ["Mängija", "Skoor"];
+  table.classList.toggle("game-over-table--seven", headers.length === 7);
   for (const h of headers) {
     const th = document.createElement("th");
     th.textContent = h;
@@ -1393,8 +1508,14 @@ function _renderGameOver(scores) {
 
     if (hasDetails) {
       const tdWords = document.createElement("td");
-      tdWords.textContent = String(s.word_score);
+      tdWords.textContent = String(s.word_score - (s.card_points || 0));
       tr.appendChild(tdWords);
+
+      if (hasCard) {
+        const tdCard = document.createElement("td");
+        tdCard.textContent = String(s.card_points);
+        tr.appendChild(tdCard);
+      }
 
       const tdDeduction = document.createElement("td");
       tdDeduction.textContent = s.tile_deduction !== 0 ? String(s.tile_deduction) : "—";
@@ -1456,14 +1577,20 @@ function _renderGameOver(scores) {
  * @param {number} col
  */
 /**
- * Handle a tile dragged from the rack and dropped on a board cell.
- * Uses the dragged tile index directly (not the selection state).
+ * Handle a tile dragged from the rack or the supply and dropped on a board cell.
+ * Uses what the tile says about itself (not the selection state).
  */
-function _handleBoardTileDrop(row, col, localIdx) {
+function _handleBoardTileDrop(row, col, dragged) {
   if (!gameState || gameState.current_player_index !== myPlayerIndex) return;
   if (isExchangeMode()) return;
   if (gameState.board[row][col] !== null) return;
 
+  const supplyLetter = draggedSupplyLetter(dragged);
+  if (supplyLetter) {
+    ws.placeSupplyTile(row, col, supplyLetter);
+    return;
+  }
+  const localIdx = parseInt(dragged, 10);
   const serverRack = gameState.rack || [];
   const serverIdx = localToServerIdx(localIdx, serverRack);
   if (serverIdx < 0 || serverIdx >= serverRack.length) return;
@@ -1492,12 +1619,19 @@ function _handleBoardCellClick(row, col) {
     return;
   }
 
+  /* If the board cell is already occupied, ignore */
+  if (gameState.board[row][col] !== null) return;
+
+  const supplyLetter = getSelectedSupplyLetter();
+  if (supplyLetter) {
+    ws.placeSupplyTile(row, col, supplyLetter);
+    clearSupplySelection();
+    return;
+  }
+
   /* If a tile is selected in the rack, place it */
   const localIdx = getSelectedTileIdx();
   if (localIdx === null) return;
-
-  /* If the board cell is already occupied, ignore */
-  if (gameState.board[row][col] !== null) return;
 
   const serverRack = gameState.rack || [];
   const serverIdx = localToServerIdx(localIdx, serverRack);
@@ -1528,6 +1662,17 @@ function _handleBoardCellRightClick(row, col) {
     ws.removeTile(row, col);
   }
 }
+
+/* The words stand in the list of moves and in the line above the rack. With a
+   key held down the browser follows the link, as it does everywhere */
+gameView.addEventListener("click", (e) => {
+  const link = e.target.closest("a[data-word]");
+  if (!link || e.ctrlKey || e.metaKey || e.shiftKey) return;
+  if (toggleSlip(link)) e.preventDefault();
+});
+/* The word would move away from its slip */
+chatMessages.addEventListener("scroll", hideSlip);
+addEventListener("resize", hideSlip);
 
 function _toggleExchange(on) {
   setExchangeMode(on);
@@ -1664,6 +1809,41 @@ timerModeRow.querySelectorAll("[role=radio]").forEach((choice) => {
   });
 });
 
+/* --- Classic or with the forms; the browser keeps the choice for the next game --- */
+
+const KIND_KEY = "scrabble-kind";
+const kindRow = document.getElementById("kind-row");
+let formGame = false;
+
+function _chooseKind(kind) {
+  const chosen = kindRow.querySelector(`[data-kind="${kind}"]`);
+  if (!chosen) return;  /* nothing saved yet */
+  formGame = kind === "forms";
+  _choose(kindRow, chosen);
+  document.getElementById("kind-note").classList.toggle("hidden", !formGame);
+}
+
+kindRow.querySelectorAll("[role=radio]").forEach((choice) => {
+  choice.addEventListener("click", () => {
+    _chooseKind(choice.dataset.kind);
+    try {
+      localStorage.setItem(KIND_KEY, choice.dataset.kind);
+    } catch { /* no storage: the choice lasts until the page closes */ }
+  });
+});
+try {
+  _chooseKind(localStorage.getItem(KIND_KEY));
+} catch { /* no storage: the classic game */ }
+
+/** Offer only the games that this server can start; what the browser remembers stays for another day. */
+function _offerKinds(kinds) {
+  const choices = [...kindRow.querySelectorAll("[role=radio]")];
+  for (const choice of choices) choice.classList.toggle("hidden", !kinds.includes(choice.dataset.kind));
+  kindRow.parentElement.classList.toggle("hidden", kinds.length < 2);
+  const chosen = choices.find((choice) => choice.getAttribute("aria-checked") === "true");
+  if (!kinds.includes(chosen.dataset.kind)) _chooseKind("classic");
+}
+
 /** The chosen time limits: [per turn, per game]; at most one is set. */
 function _timeLimits() {
   return [timerMode === "turn" ? timerSeconds : null, timerMode === "game" ? timerSeconds : null];
@@ -1677,7 +1857,7 @@ async function _playAgainstComputer(difficulty) {
     soloDifficulty = null;
     return;
   }
-  ws.createRoom(nameInput.value.trim() || TEXT.soloName, false, ..._timeLimits());
+  ws.createRoom(nameInput.value.trim() || TEXT.soloName, false, ..._timeLimits(), true, formGame);
 }
 
 document.getElementById("solo-easy-btn").addEventListener("click", () => {
@@ -1692,7 +1872,7 @@ createBtn.addEventListener("click", async () => {
   if (!name) return;
   lobbyError.textContent = "";
   if (!(await _connectFromLobby())) return;
-  ws.createRoom(name, publicToggle.checked, ..._timeLimits(), hintsToggle.checked);
+  ws.createRoom(name, publicToggle.checked, ..._timeLimits(), hintsToggle.checked, formGame);
 });
 
 /* A friend who opened an invitation has only the name to enter */
@@ -1768,7 +1948,7 @@ async function _copyText(text) {
 }
 
 submitBtn.addEventListener("click", () => {
-  ws.commitTurn();
+  ws.commitTurn(_chosenOffer()?.field);
 });
 
 forceSubmitBtn.addEventListener("click", () => {
@@ -1899,12 +2079,25 @@ function _showHelpPart(tab) {
   infoModal.querySelector(".help__body").scrollTop = 0;
 }
 
-helpTabs.forEach((tab, i) => {
+drawFormTables(document.getElementById("help-cases-table"), document.getElementById("help-verb-table"));
+
+/** The part about the form game is there only in a form game. */
+function _showFormHelp(show) {
+  const tab = document.getElementById("help-tab-forms");
+  if (tab.classList.contains("hidden") !== show) return;
+  tab.classList.toggle("hidden", !show);
+  if (!show && tab.tabIndex === 0) _showHelpPart(helpTabs[0]);
+}
+
+helpTabs.forEach((tab) => {
   tab.addEventListener("click", () => _showHelpPart(tab));
   tab.addEventListener("keydown", (e) => {
     const step = { ArrowRight: 1, ArrowLeft: -1 }[e.key];
     if (!step) return;
-    const next = helpTabs[(i + step + helpTabs.length) % helpTabs.length];
+    let next = tab;
+    do {
+      next = helpTabs[(helpTabs.indexOf(next) + step + helpTabs.length) % helpTabs.length];
+    } while (next.classList.contains("hidden"));
     _showHelpPart(next);
     next.focus();
   });
@@ -2013,10 +2206,11 @@ function _isPhone() {
   return menuBtn.offsetParent !== null;
 }
 
-function _setSheets({ talkOpen = false, menuOpen = false }) {
+function _setSheets({ talkOpen = false, menuOpen = false, formsOpen = false }) {
+  showCards(formsOpen);
   talk.classList.toggle("talk--open", talkOpen);
   menu.classList.toggle("more--open", menuOpen);
-  gameView.classList.toggle("table--open", talkOpen || menuOpen);
+  gameView.classList.toggle("table--open", talkOpen || menuOpen || formsOpen);
   talkBtn.setAttribute("aria-expanded", String(talkOpen));
   menuBtn.setAttribute("aria-expanded", String(menuOpen));
   if (!talkOpen) _forgetNewMarks();
@@ -2047,7 +2241,8 @@ menu.addEventListener("click", (e) => {
 document.getElementById("talk-close").addEventListener("click", _closeSheets);
 document.getElementById("shade").addEventListener("click", _closeSheets);
 document.addEventListener("keydown", (e) => {
-  if (e.key === "Escape") _closeSheets();
+  /* The key closes the slip first, and the list under it stays */
+  if (e.key === "Escape" && !isSlipOpen()) _closeSheets();
 });
 
 /* ---- Unread messages ---- */
@@ -2114,9 +2309,14 @@ function _storyOf(move) {
   const words = move.words.map((entry) => entry.word);
   const main = words.reduce((best, word) => (word.length > best.length ? word : best));
   words.splice(words.indexOf(main), 1);
-  const more = [
+  const came = [
     ...(words.length ? [`+ ${words.join(", ").toUpperCase()}`] : []),
     ...(move.bonus ? [`+${move.bonus}`] : []),
+  ];
+  const marked = move.claim ? _fieldText(move.claim) : "";
+  const more = [
+    ...came,
+    marked && came.length ? `· ${marked}` : marked,
     ...(move.forced ? ["⚠"] : []),
     hint,
   ].filter(Boolean).join(" ");
@@ -2129,6 +2329,7 @@ function _eventText(move) {
 }
 
 function _resetClientState() {
+  hideSlip();
   myPlayerIndex = null;
   roomCode = null;
   isHost = false;
@@ -2152,6 +2353,7 @@ function _resetClientState() {
   while (rackContainer.firstChild) {
     rackContainer.removeChild(rackContainer.firstChild);
   }
+  cardArea.replaceChildren();
 
   /* Reset chat, sheets and clocks */
   finishTyping();
@@ -2193,12 +2395,13 @@ const publicRoomsList = document.getElementById("public-rooms-list");
 
 /** The public games, when there are any; an empty list would only take room. */
 async function _refreshPublicRooms() {
-  let rooms;
+  let rooms, kinds;
   try {
-    rooms = (await (await fetch("lobby")).json()).rooms;
+    ({ rooms, kinds } = await (await fetch("lobby")).json());
   } catch {
     return;  /* no answer: keep what is there */
   }
+  _offerKinds(kinds);
   /* A new list would take the button away from under a finger */
   const look = JSON.stringify(rooms);
   if (publicRoomsList.dataset.look === look || lobbyView.classList.contains("lobby--busy")) return;
@@ -2217,7 +2420,8 @@ function _publicRoomItem(room) {
     if (!name) return;
     _enterRoom(room.code, name);
   });
-  item.append(_span("", `${room.host} · ${room.players}/4`), button);
+  const what = [room.host, `${room.players}/4`, ...(room.form_game ? [TEXT.formGame] : [])];
+  item.append(_span("", what.join(" · ")), button);
   return item;
 }
 

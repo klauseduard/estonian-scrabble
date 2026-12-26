@@ -10,7 +10,7 @@ import random
 import time
 from contextlib import asynccontextmanager
 from pathlib import Path
-from typing import Any, Dict, List, Optional
+from typing import Any, Dict, List, Optional, Sequence
 
 from fastapi import FastAPI, WebSocket, WebSocketDisconnect
 from fastapi.responses import HTMLResponse
@@ -18,13 +18,15 @@ from fastapi.staticfiles import StaticFiles
 
 from game.ai_player import Move, select_move
 from game.constants import LETTER_DISTRIBUTION
+from game.form_card import FOREIGN_LETTERS, Offer, offers_for
+from game.forms import FormIndex, FormIndexUnavailableError
 from game.state import GameState
 from game.word_validator import Refusal
 from wordlist import make_wordlist
 
 from .admin import create_router
 from .room import Room, RoomManager
-from .serialization import serialize_game_over
+from .serialization import serialize_game_over, serialize_offer
 from .word_log import PATH_ENV, WordLog
 
 logger = logging.getLogger(__name__)
@@ -36,10 +38,42 @@ def _shared_wordlist():
     return make_wordlist()
 
 
+@functools.cache
+def _shared_form_index() -> FormIndex:
+    """Of which words a form can be: for the card of the form game, and for whoever asks."""
+    return FormIndex.load()
+
+
+def _playable_kinds() -> List[str]:
+    """The kinds of games that this server can start; Vormimäng needs the index of forms."""
+    try:
+        _shared_form_index()
+    except FormIndexUnavailableError:
+        return ["classic"]
+    return ["classic", "forms"]
+
+
+def _forms_of(word: str) -> List[Dict[str, str]]:
+    """The readings of a played word. Without the index the page links to Sõnaveeb only."""
+    try:
+        return [reading._asdict() for reading in _shared_form_index().readings_of(word)]
+    except FormIndexUnavailableError:
+        return []
+
+
 @asynccontextmanager
 async def _lifespan(_app: FastAPI):
-    """Load the word list before the first player comes, or fail to start at all."""
+    """Load the word list before the first player comes, or fail to start at all.
+
+    Without the index of forms only the form game and the explanations of the
+    words are missing, so the server starts, and whoever asks for that game
+    reads that it cannot be played.
+    """
     _shared_wordlist()
+    try:
+        _shared_form_index()
+    except FormIndexUnavailableError as e:
+        logger.warning("No form games and no forms of words: %s", e)
     yield
 
 
@@ -90,6 +124,8 @@ _ERR_HOST_ADDS_AI = "Arvutivastase saab lisada ainult toa looja"
 _ERR_SEATS_TAKEN = "Tuba on täis, neli mängijat on juba koos"
 _ERR_SQUARE_TAKEN = "Sellele ruudule ei saa tähte panna"
 _ERR_NOTHING_TO_REMOVE = "Sellelt ruudult ei ole midagi tagasi võtta"
+_ERR_NO_FORMS = "Vormimäng praegu ei tööta, aga tavalist mängu saad mängida"
+_ERR_SUPPLY = "Ühe käiguga saad laua kõrvalt võtta ainult ühe võõrtähe"
 _ERR_NO_HINTS = "Selles mängus ei saa vihjeid küsida"
 _ERR_NO_TILES_PLACED = "Pane kõigepealt tähed lauale"
 _ERR_BAG_TOO_EMPTY = "Kotis on vahetamiseks liiga vähe tähti"
@@ -142,7 +178,7 @@ _register_types()
 
 @app.get("/lobby")
 async def public_lobby():
-    """List public rooms waiting for players."""
+    """List public rooms waiting for players, and the kinds of games on offer."""
     rooms = []
     for room in room_manager.rooms.values():
         if (
@@ -156,9 +192,10 @@ async def public_lobby():
                     "code": room.code,
                     "host": room.players[0]["name"],
                     "players": room.player_count,
+                    "form_game": room.form_game,
                 }
             )
-    return {"rooms": rooms}
+    return {"rooms": rooms, "kinds": _playable_kinds()}
 
 
 @app.post("/seat")
@@ -381,12 +418,36 @@ async def _maybe_run_ai_turn(room: Room):
     asyncio.ensure_future(_execute_ai_turn(room))
 
 
-def _score_text(words: List[Dict[str, Any]], bonus: int) -> str:
+def _score_text(move: Dict[str, Any]) -> str:
     """The sum of a move for the chat."""
-    parts = [f"{w['word'].upper()}: {w['score']}" for w in words]
-    if bonus:
-        parts.append(f"{bonus} lisapunkti")
-    return f"{' + '.join(parts)} = {sum(w['score'] for w in words) + bonus} p."
+    parts = [f"{w['word'].upper()}: {w['score']}" for w in move["words"]]
+    if move["bonus"]:
+        parts.append(f"{move['bonus']} lisapunkti")
+    if move["claim"]:
+        parts.append(f"vormikaart: {_points_of(move['claim'])}")
+    return f"{' + '.join(parts)} = {move['total_score']} p."
+
+
+def _points_of(claim: Optional[Dict[str, Any]]) -> int:
+    return claim["points"] if claim else 0
+
+
+def _describe_move(game: GameState, force: bool, claim: Optional[Offer]) -> Dict[str, Any]:
+    """What the history says about the tiles on the board, before the commit clears them."""
+    scored = game.force_calculate_turn_score() if force else game.calculate_turn_score()
+    of_claim = serialize_offer(game, claim) if claim else None
+    return {
+        "action": "word",
+        "player_name": game.current_player.name,
+        "words": [
+            {"word": word, "score": score, "forms": _forms_of(word)} for word, score in scored
+        ],
+        "bonus": game.turn_bonus,
+        "claim": of_claim,
+        "total_score": sum(score for _, score in scored) + game.turn_bonus + _points_of(of_claim),
+        "tiles": [{"row": row, "col": col} for row, col in game.current_turn_tiles],
+        "forced": force,
+    }
 
 
 async def _choose_move(
@@ -407,20 +468,30 @@ async def _choose_move(
         letters = [tile for tile in rack if tile != "_"]
         rack = letters + ["_"] * min(max_blanks, len(rack) - len(letters))
     first_move = game.first_move
+    supply = tuple(game.supply)
+    taken = frozenset(game.form_card)
+
+    def claim_points(words: Sequence[str]) -> int:
+        return max((offer.points for offer in offers_for(words, taken, game.form_index)), default=0)
+
     return await asyncio.get_running_loop().run_in_executor(
         None,
-        lambda: select_move(board, rack, game.wordlist.strict, first_move, difficulty, avoid),
+        lambda: select_move(
+            board,
+            rack,
+            game.wordlist.strict,
+            first_move,
+            difficulty,
+            avoid,
+            supply,
+            claim_points if game.form_index is not None else None,
+        ),
     )
 
 
 def _lay_tiles(game: GameState, move: Move):
     """Put the move's tiles on the board as tiles of this turn."""
-    for row, col, letter in move.tiles:
-        rack = game.current_player.rack
-        if (row, col) in move.blanks:
-            game.place_tile(row, col, rack.index("_"), designated_letter=letter)
-        else:
-            game.place_tile(row, col, rack.index(letter))
+    game.lay_move(move)
     game.validate_current_placement()
 
 
@@ -489,17 +560,12 @@ async def _execute_ai_turn(room: Room):
         if room.one_human:
             room.save_snapshot(player_name)
         _lay_tiles(game, move)
-
-        # Capture score info before commit
-        score_breakdown = game.calculate_turn_score()
-        words = [{"word": w, "score": s} for w, s in score_breakdown]
-        bonus = game.turn_bonus
-        total_score = sum(s for _, s in score_breakdown) + bonus
-        placed_positions = [{"row": r, "col": c} for r, c in game.current_turn_tiles]
+        claim = next(iter(game.form_offers()), None)
+        described = _describe_move(game, force=False, claim=claim)
 
         # The new tiles are drawn at once: nobody sees the AI's rack, and the
         # snapshot puts them back into the bag.
-        success = game.commit_turn(force=False, defer_draw=False)
+        success = game.commit_turn(claim=claim.field if claim else None)
         if not success:
             # Shouldn't happen with AI-generated moves, but handle gracefully
             room.clear_challenge()
@@ -510,22 +576,10 @@ async def _execute_ai_turn(room: Room):
             await _maybe_run_ai_turn(room)
             return
 
-        room.record_move(
-            {
-                "action": "word",
-                "player_name": player_name,
-                "words": words,
-                "bonus": bonus,
-                "total_score": total_score,
-                "tiles": placed_positions,
-                "challengeable": room.one_human,
-                "forced": False,
-            }
-        )
+        room.record_move({**described, "challengeable": room.one_human})
 
         # Post move to chat
-        chat_text = _score_text(words, bonus)
-        await _announce(room, f"{player_name}: {chat_text}", about_move=True)
+        await _announce(room, f"{player_name}: {_score_text(described)}", about_move=True)
 
         if game.game_over:
             await room.broadcast_game_over()
@@ -541,7 +595,16 @@ async def _handle_create_room(ws: WebSocket, data: Dict[str, Any]) -> Optional[R
     if player_name is None:
         await _send_bad_request(ws, "Invalid player name")
         return None
+    form_game = bool(data.get("form_game", False))
+    if form_game:
+        try:
+            _shared_form_index()
+        except FormIndexUnavailableError as e:
+            logger.error("A player asked for a form game: %s", e)
+            await _send_error(ws, _ERR_NO_FORMS)
+            return None
     room = room_manager.create_room()
+    room.form_game = form_game
     room.public = bool(data.get("public", False))
     room.hints = bool(data.get("hints", True))
     game_limit = data.get("game_time_limit")
@@ -565,6 +628,7 @@ async def _handle_create_room(ws: WebSocket, data: Dict[str, Any]) -> Optional[R
             "room_code": room.code,
             "player_index": player_index,
             "players": [p["name"] for p in room.players],
+            "form_game": room.form_game,
             "seat_token": room.players[player_index]["token"],
         }
     )
@@ -581,6 +645,7 @@ async def _send_room_joined(ws: WebSocket, room: Room, player_index: int):
             "is_host": player_index == 0,
             "players": [p["name"] for p in room.players],
             "ai_players": [room.players[i]["name"] for i in sorted(room.ai_players)],
+            "form_game": room.form_game,
             "seat_token": room.players[player_index]["token"],
         }
     )
@@ -714,7 +779,11 @@ async def _start_game(room: Room):
 
     room.index_ai_players()
 
-    room.game = GameState(num_players=room.player_count, wordlist=_shared_wordlist())
+    room.game = GameState(
+        num_players=room.player_count,
+        wordlist=_shared_wordlist(),
+        form_index=_shared_form_index() if room.form_game else None,
+    )
     # Overwrite default player names with the ones chosen in the lobby
     for i, player_info in enumerate(room.players):
         room.game.players[i].name = player_info["name"]
@@ -874,6 +943,34 @@ async def _handle_place_tile(ws: WebSocket, room: Room, data: Dict[str, Any]):
     await room.broadcast_game_state()
 
 
+async def _handle_place_supply_tile(ws: WebSocket, room: Room, data: Dict[str, Any]):
+    """Place one of the foreign letters that lie beside the board of a form game."""
+    game = room.game
+    if game is None or game.game_over:
+        await _send_error(ws, _ERR_NO_GAME)
+        return
+    if room.get_player_index(ws) != game.current_player_idx:
+        await _send_error(ws, _ERR_NOT_YOUR_TURN)
+        return
+
+    pos = _get_board_position(game, data)
+    letter = data.get("letter")
+    if pos is None or not isinstance(letter, str) or letter not in FOREIGN_LETTERS:
+        await _send_bad_request(ws, "Missing or invalid row, col, or letter")
+        return
+    if room.force_pending:
+        await _send_error(ws, _ERR_AWAITING_FORCE_ACKS)
+        return
+
+    if not game.place_supply_tile(*pos, letter):
+        await _send_error(ws, _ERR_SQUARE_TAKEN if game.board[pos[0]][pos[1]] else _ERR_SUPPLY)
+        return
+    room.clear_challenge()  # as with every first tile of a turn
+
+    game.validate_current_placement()
+    await room.broadcast_game_state()
+
+
 async def _handle_remove_tile(ws: WebSocket, room: Room, data: Dict[str, Any]):
     """Remove a previously placed tile from the board."""
     game = room.game
@@ -984,8 +1081,12 @@ async def _handle_hint(ws: WebSocket, room: Room):
         await ws.send_json({"type": "no_hint"})
 
 
-async def _do_commit(ws: WebSocket, room: Room, force: bool = False):
-    """Shared commit logic for normal and forced commits."""
+async def _do_commit(ws: WebSocket, room: Room, force: bool = False, claim: Any = None):
+    """Shared commit logic for normal and forced commits.
+
+    *claim* is the field that the player claims in a form game. A forced move
+    has none: it holds a word that nobody knows, and so nobody knows its form.
+    """
     game = room.game
     if game is None or game.game_over:
         await _send_error(ws, _ERR_NO_GAME)
@@ -1003,43 +1104,30 @@ async def _do_commit(ws: WebSocket, room: Room, force: bool = False):
             await _refuse_move(ws, room, refusal)
             return
 
-    # Capture move details before commit (commit clears current_turn_tiles)
+    offer = None
+    if claim is not None:
+        offer = next((offer for offer in game.form_offers() if offer.field == claim), None)
+        if offer is None:
+            await _send_bad_request(ws, "The move does not offer this field")
+            return
+
     room.forced_unknown_words = list(game.word_validator.unknown_words)
     player_name = game.players[player_index].name
-    placed_positions = [{"row": r, "col": c} for r, c in game.current_turn_tiles]
-    if force:
-        score_breakdown = game.force_calculate_turn_score()
-    else:
-        score_breakdown = game.calculate_turn_score()
-    words = [{"word": w, "score": s} for w, s in score_breakdown]
-    bonus = game.turn_bonus
-    total_score = sum(s for _, s in score_breakdown) + bonus
+    described = _describe_move(game, force, offer)
 
     # Save snapshot for potential challenge undo
     room.save_snapshot(player_name)
 
-    success = game.commit_turn(force=force, defer_draw=True)
+    success = game.commit_turn(force=force, defer_draw=True, claim=claim)
     if not success:
         room.clear_challenge()
         await _send_error(ws, _ERR_NO_TILES_PLACED)
         return
 
-    room.record_move(
-        {
-            "action": "word",
-            "player_name": player_name,
-            "words": words,
-            "bonus": bonus,
-            "total_score": total_score,
-            "tiles": placed_positions,
-            "challengeable": True,
-            "forced": force,
-        }
-    )
+    room.record_move({**described, "challengeable": True})
 
     # Post move to chat with score breakdown
-    chat_text = _score_text(words, bonus)
-    await _announce(room, f"{player_name}: {chat_text}", about_move=True)
+    await _announce(room, f"{player_name}: {_score_text(described)}", about_move=True)
     if force:
         forced_words = ", ".join(room.forced_unknown_words).upper()
         notice = f"Sõna {forced_words} ei ole sõnastikus — vajab teiste mängijate heakskiitu."
@@ -1054,9 +1142,9 @@ async def _do_commit(ws: WebSocket, room: Room, force: bool = False):
         await _maybe_run_ai_turn(room)
 
 
-async def _handle_commit_turn(ws: WebSocket, room: Room):
+async def _handle_commit_turn(ws: WebSocket, room: Room, data: Optional[Dict[str, Any]] = None):
     """Commit the current turn if all words are valid."""
-    await _do_commit(ws, room, force=False)
+    await _do_commit(ws, room, claim=(data or {}).get("claim"))
 
 
 def _has_human_opponent(room: Room, player_index: Optional[int]) -> bool:
@@ -1450,6 +1538,9 @@ async def _dispatch(ws: WebSocket, room: Room | None, data: Dict[str, Any]) -> R
     elif action == "place_tile":
         await _handle_place_tile(ws, room, data)
 
+    elif action == "place_supply_tile":
+        await _handle_place_supply_tile(ws, room, data)
+
     elif action == "recall_tiles":
         await _handle_recall_tiles(ws, room)
 
@@ -1460,7 +1551,7 @@ async def _dispatch(ws: WebSocket, room: Room | None, data: Dict[str, Any]) -> R
         await _handle_remove_tile(ws, room, data)
 
     elif action == "commit_turn":
-        await _handle_commit_turn(ws, room)
+        await _handle_commit_turn(ws, room, data)
 
     elif action == "force_commit":
         await _handle_force_commit(ws, room)

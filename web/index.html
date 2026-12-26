@@ -26,17 +26,19 @@
   <link rel="preconnect" href="https://fonts.googleapis.com">
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
   <link href="https://fonts.googleapis.com/css2?family=JetBrains+Mono:wght@700&family=Noto+Sans:wght@400;600;700&display=swap" rel="stylesheet">
-  <link rel="stylesheet" href="css/style.css?v=20261226w">
-  <link rel="stylesheet" href="css/board.css?v=20261226w">
-  <link rel="stylesheet" href="css/table.css?v=20261226w">
-  <link rel="stylesheet" href="css/surface.css?v=20261226w">
-  <link rel="stylesheet" href="css/talk.css?v=20261226w">
-  <link rel="stylesheet" href="css/candle.css?v=20261226w">
-  <link rel="stylesheet" href="css/view3d.css?v=20261226w">
-  <link rel="stylesheet" href="css/first.css?v=20261226w">
-  <link rel="stylesheet" href="css/responsive.css?v=20261226w">
-  <link rel="stylesheet" href="css/help.css?v=20261226w">
-  <link rel="stylesheet" href="css/looks.css?v=20261226w">
+  <link rel="stylesheet" href="css/style.css?v=20261227b">
+  <link rel="stylesheet" href="css/board.css?v=20261227b">
+  <link rel="stylesheet" href="css/table.css?v=20261227b">
+  <link rel="stylesheet" href="css/surface.css?v=20261227b">
+  <link rel="stylesheet" href="css/card.css?v=20261227b">
+  <link rel="stylesheet" href="css/talk.css?v=20261227b">
+  <link rel="stylesheet" href="css/slip.css?v=20261227b">
+  <link rel="stylesheet" href="css/candle.css?v=20261227b">
+  <link rel="stylesheet" href="css/view3d.css?v=20261227b">
+  <link rel="stylesheet" href="css/first.css?v=20261227b">
+  <link rel="stylesheet" href="css/responsive.css?v=20261227b">
+  <link rel="stylesheet" href="css/help.css?v=20261227b">
+  <link rel="stylesheet" href="css/looks.css?v=20261227b">
 </head>
 <body>
 
@@ -63,6 +65,16 @@
       </div>
       <p id="lobby-error" class="first__error" aria-live="polite"></p>
       <div id="away-players" class="first__away"></div>
+
+      <!-- Which game: for the computers as well as for the others -->
+      <div class="first__row first__kind">
+        <p id="kind-label" class="first__label">Mäng</p>
+        <div class="choice" id="kind-row" role="radiogroup" aria-labelledby="kind-label">
+          <button type="button" class="key" role="radio" aria-checked="true" data-kind="classic">Tavaline</button>
+          <button type="button" class="key" role="radio" aria-checked="false" data-kind="forms">Vormimäng</button>
+        </div>
+        <p id="kind-note" class="kind-note hidden">Lisapunkte saad ka käänete ja pöörete eest, kui jõuad need enne teisi kaardile märkida. Võõrtähti F, Š, Z ja Ž võib laua kõrvalt võtta igaüks.</p>
+      </div>
 
       <section class="first__solo">
         <h2>Mängi arvuti vastu</h2>
@@ -122,6 +134,7 @@
         <span>Toa kood:</span>
         <span id="waiting-room-code" class="waiting__code"></span>
       </div>
+      <p id="waiting-kind" class="kind-note hidden">See on vormimäng. Lisapunkte saad ka käänete ja pöörete eest, kui jõuad need enne teisi kaardile märkida. Võõrtähti F, Š, Z ja Ž võib laua kõrvalt võtta igaüks.</p>
       <button id="invite-btn" class="key waiting__wide"></button>
 
       <h2>Mängijad</h2>
@@ -189,7 +202,11 @@
       <button id="forced-word-ok" class="key hidden">OK</button>
     </div>
 
-    <div id="rack-container" class="table__rack"></div>
+    <div class="table__rack">
+      <!-- The card and the foreign letters of the form game (card.js) -->
+      <section id="card-area" class="card-area hidden"></section>
+      <div id="rack-container"></div>
+    </div>
 
     <div id="controls" class="controls">
       <button id="menu-btn" class="key key--icon on-phone" aria-label="Muud tegevused" aria-expanded="false" aria-controls="more">
@@ -215,6 +232,9 @@
       <button id="exchange-ok-btn" class="key key--main"></button>
     </div>
     <div id="shade" class="shade"></div>
+
+    <!-- What a played word is a form of (slip.js) -->
+    <div id="word-slip" class="slip" popover role="group"></div>
 
     <!-- Error toast -->
     <div id="error-toast" class="toast hidden" aria-live="assertive"></div>
@@ -301,6 +321,7 @@
         </div>
         <div class="help__tabs" role="tablist" aria-label="Abi">
           <button type="button" id="help-tab-how" role="tab" aria-selected="true" aria-controls="help-how">Kuidas mängida</button>
+          <button type="button" id="help-tab-forms" class="hidden" role="tab" aria-selected="false" aria-controls="help-forms" tabindex="-1">Vormimäng</button>
           <button type="button" id="help-tab-words" role="tab" aria-selected="false" aria-controls="help-words" tabindex="-1">Sõnastik</button>
           <button type="button" id="help-tab-about" role="tab" aria-selected="false" aria-controls="help-about" tabindex="-1">Projektist</button>
         </div>
@@ -327,10 +348,30 @@
             <h3>Mängu lõpp</h3>
             <p>Mäng saab läbi, kui kott on tühi ja keegi on kõik oma tähed ära pannud, või kui kõik järjest käigu vahele jätavad. Riiulile jäänud tähtede punktid lähevad skoorist maha. Kui su aeg malekellaga mängides otsa saab, läheb iga alustatud lisaminuti eest maha 10 punkti.</p>
           </section>
+          <section id="help-forms" class="help__part hidden" role="tabpanel" aria-labelledby="help-tab-forms">
+            <p>Reeglid on samad mis tavalises mängus, aga lisapunkte saad ka käänete ja pöörete eest. Võõrtähed on laua kõrval ja neid võib võtta igaüks. Arvuti mängib samade reeglite järgi.</p>
+            <h3>Kaks kaarti</h3>
+            <p>Riiuli kohal on kaks kaarti, mis on kõigile ühised. Ühel on lahtrid käänete, teisel pöörete ja muude tegusõnavormide jaoks. Iga lahtrit saab mängus märkida ainult ühe korra: kes jõuab esimesena, see saab lisapunktid.</p>
+            <p>Kui laod uue sõna või pikendad vana, ilmub sinine ring ümber iga vaba lahtri, mida saad selle käiguga märkida. Arvesse lähevad ka ristuvad sõnad. Telefonis avad kaardid nupuga „Vormid“, aga sobiva vormi saad valida ka kaarte avamata, nupu kõrvalt.</p>
+            <ul>
+              <li>Ühe käiguga saad kahe kaardi peale kokku märkida ühe lahtri. See, mis annab kõige rohkem punkte, on juba valitud ja üleni sinine. Kui tahad mõnda teist, vajuta sellele. Kui vajutad valitud lahtrile, jääb see seekord märkimata.</li>
+              <li>Käändsõna võib olla ainsuses või mitmuses. Tegusõna olevikus on igal pöördel oma lahter: LOEN, LOED, LOEB ja nii edasi. Lihtmineviku, käskiva ja tingiva kõneviisi lahtrisse sobib iga pööre. Kaudne kõneviis (LUGEVAT) ja muutumatud sõnad lisapunkte ei too.</li>
+              <li>Vahel on võimalusi mitu: MAJA võib olla nimetav, omastav või osastav, TULI aga nimisõna TULI nimetav või tegusõna TULEMA lihtminevik. LOETI on nii lihtminevik kui ka umbisikuline vorm.</li>
+              <li>Märgitud lahtris on mängija nime esitähega klots, sama värvi mis tema nimi käikude loendis.</li>
+              <li>Kui vaidlustatud käik võetakse tagasi, on sellega märgitud lahter jälle vaba.</li>
+            </ul>
+            <h3>Võõrtähed</h3>
+            <p>F, Š, Z ja Ž ei ole kotis, vaid laua kõrval, igaüht üks. Oma käigu ajal võid ühe neist sõnasse panna. Kui oled käigu kinnitanud, ei saa teised seda tähte enam võtta. Kui võtad tähed tagasi, läheb võõrtäht laua kõrvale tagasi.</p>
+            <p>50 lisapunkti saad siis, kui laod ühe käiguga lauale kõik seitse tähte oma riiulilt. Laua kõrvalt võetud täht nende hulka ei lähe. Tühi klots võib olla ka võõrtäht. Võtmata jäänud võõrtähtede eest kelleltki punkte maha ei võeta.</p>
+            <h3>Käänded</h3>
+            <table id="help-cases-table" class="help__forms"></table>
+            <h3>Pöörded</h3>
+            <table id="help-verb-table" class="help__forms"></table>
+          </section>
           <section id="help-words" class="help__part help__words hidden" role="tabpanel" aria-labelledby="help-tab-words">
             <p>Mängu sõnastik põhineb Vabamorfil, Filosofti vabal tarkvaral, mis tunneb eesti keele sõnu ja nende vorme. Sõnastikus on nende sõnade kõik käände- ja pöördevormid, kuid gi- või ki‑liidet neile lisada ei saa: KASSKI ja TEEBKI ei ole lubatud. KEEGI, MIDAGI ja ISEGI on lubatud, sest need on omaette sõnad. Lisatud on liitsõnu ja mine-lõpulisi nimisõnu, mis esinevad eestikeelses Vikipeedias. Pärisnimesid sõnastikus ei ole. Arvuti mängib sama sõnastikuga.</p>
             <p>Mõni eesti sõna on siiski puudu. Et sõnastikku saaks parandada, salvestab mäng serverisse sõnad, mida ta ei tunne (ka need, mille mängijad ise heaks kiitsid), ja arvuti sõnad, mille mängija vaidlustas. Mängija nime ega toa koodi ei salvestata.</p>
-            <p>Lauale laotud sõna saad otsida Eesti Keele Instituudi Sõnaveebist: vajuta käikude loendis sõnale. Kui seda Sõnaveebis pole, ei pruugi sõna veel vale olla: kõiki liitsõnu seal ei ole.</p>
+            <p>Vajuta käikude loendis sõnale ja näed sedelilt, mis sõna see on ja mis vormis. Vahel on võimalusi mitu: TEED on nii sõna TEE kui ka sõna TEGEMA vorm ja mäng ei tea, kumba mängija mõtles. Iga sõna sedelil on link Eesti Keele Instituudi Sõnaveebi. Kui sõna seal pole, ei pruugi see veel vale olla: kõiki liitsõnu Sõnaveebis ei ole.</p>
             <details class="two-letter-words">
               <summary>Kahetähelised sõnad</summary>
               <p>Mäng tunneb 46 kahetähelist sõna. Neid tasub teada, sest nende abil saab uue sõna laduda rööbiti teise sõna kõrvale.</p>
@@ -374,6 +415,6 @@
     </div>
   </div>
 
-  <script type="module" src="js/app.js?v=20261226w"></script>
+  <script type="module" src="js/app.js?v=20261227b"></script>
 </body>
 </html>

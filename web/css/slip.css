@@ -1,0 +1,25 @@
+/* ================================================================
+   The paper slip that tells what a played word is a form of (slip.js)
+   ================================================================ */
+
+.slip {
+  position: fixed;
+  inset: auto;
+  margin: 0;
+  width: max-content;
+  max-width: min(330px, calc(100vw - 12px));
+  padding: 9px 15px 11px;
+  border: 0;
+  border-radius: 2px;
+  background: linear-gradient(170deg, #EFE8D6, #DDD5C2);
+  color: #1F2A35;
+  font-size: 14px;
+  line-height: 1.45;
+  box-shadow: 0 1px 0 rgba(255, 255, 255, 0.5) inset, 1px 2px 3px rgba(0, 0, 0, 0.45), 6px 12px 26px rgba(0, 0, 0, 0.5);
+}
+.slip:empty { display: none; }   /* a browser without popovers shows the element, and never fills it */
+.slip__word { color: #4A4739; font-size: 12px; font-weight: 600; letter-spacing: 0.08em; }
+.slip ul { list-style: none; }
+.slip li + li { margin-top: 5px; }
+.slip a { padding: 4px 0; color: #1D4F86; font-weight: 700; text-underline-offset: 2px; }   /* the padding is for a finger */
+.slip a:focus-visible { outline: 2px solid #1D4F86; outline-offset: 2px; }

@@ -63,6 +63,7 @@ class Room:
         self.viewers: List[Dict[str, Any]] = []
         self.absent: List[str] = []
         self.public: bool = False  # visible in lobby for strangers to join
+        self.form_game: bool = False  # with the supply and the cards of game/form_card.py
         self.hints: bool = True  # whether the button "Vihje" helps the players
         # The hint of this turn, once somebody asked: None before that, and a
         # list with the move, or an empty one when no word can be laid
@@ -368,9 +369,17 @@ class Room:
         self._pre_commit_snapshot = {
             "board": [row[:] for row in game.board],
             "players": [
-                {"name": p.name, "score": p.score, "rack": p.rack[:]} for p in game.players
+                {
+                    "name": p.name,
+                    "score": p.score,
+                    "rack": p.rack[:],
+                    "card_points": p.card_points,
+                }
+                for p in game.players
             ],
             "tile_bag": game.tile_bag[:],
+            "supply": game.supply[:],
+            "form_card": dict(game.form_card),
             "current_player_idx": game.current_player_idx,
             "current_turn_tiles": set(game.current_turn_tiles),
             "blank_designations": dict(game.blank_designations),
@@ -394,7 +403,10 @@ class Room:
             game.players[i].name = pdata["name"]
             game.players[i].score = pdata["score"]
             game.players[i].rack = pdata["rack"][:]
+            game.players[i].card_points = pdata["card_points"]
         game.tile_bag = snap["tile_bag"][:]
+        game.supply = snap["supply"][:]
+        game.form_card = dict(snap["form_card"])
         game.current_player_idx = snap["current_player_idx"]
         game.current_turn_tiles = set(snap["current_turn_tiles"])
         game.blank_designations = dict(snap["blank_designations"])

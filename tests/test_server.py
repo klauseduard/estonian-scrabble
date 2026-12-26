@@ -10,6 +10,7 @@ from unittest.mock import ANY, AsyncMock, MagicMock, patch
 from fastapi import WebSocketDisconnect
 
 from game.ai_player import Move
+from game.forms import FormIndexUnavailableError
 from game.state import GameState
 from server import app as app_module
 from server.room import Room, RoomManager, _generate_room_code
@@ -29,6 +30,10 @@ def setUpModule():
     patcher.start()
     unittest.addModuleCleanup(patcher.stop)
     unittest.addModuleCleanup(_shared_wordlist.cache_clear)
+    # Nor the index of forms, which only some machines have
+    forms = patch("server.app._shared_form_index", side_effect=FormIndexUnavailableError("test"))
+    forms.start()
+    unittest.addModuleCleanup(forms.stop)
 
 
 class MockWordList:
@@ -274,7 +279,7 @@ class TestWebSocketFlow(unittest.TestCase):
         self._run(self.start_game(ws1, room))
 
         self.assertTrue(room.started)
-        MockGS.assert_called_once_with(num_players=2, wordlist=ANY)
+        MockGS.assert_called_once_with(num_players=2, wordlist=ANY, form_index=None)
 
     def test_start_game_requires_two_players(self):
         ws = _make_ws()
@@ -1755,7 +1760,7 @@ class TestBonusForAllTiles(_RoomScenario):
         self.assertEqual(self._last_state(ws["Alice"])["turn_bonus"], 50)
         self._run(_handle_commit_turn(ws["Alice"], room))
         move = room.last_move
-        self.assertEqual(move["words"], [{"word": "SEITSET", "score": 14}])
+        self.assertEqual(move["words"], [{"word": "SEITSET", "score": 14, "forms": []}])
         self.assertEqual((move["bonus"], move["total_score"]), (50, 64))
         chat = self._frames(ws["Bob"], "chat")[-1]["text"]
         self.assertEqual(chat, "Alice: SEITSET: 14 + 50 lisapunkti = 64 p.")

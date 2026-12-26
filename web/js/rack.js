@@ -2,8 +2,8 @@
  * Tile rack rendering, drag-and-drop, and tap-to-select interaction.
  */
 
-import { getLetterPoints } from "./constants.js?v=20261226w";
-import { playRackTiles } from "./sound.js?v=20261226w";
+import { getLetterPoints } from "./constants.js?v=20261227b";
+import { playRackTiles } from "./sound.js?v=20261227b";
 
 /** How long a tile slides to its new place on the rack, in milliseconds. */
 const SLIDE = 200;
@@ -251,8 +251,7 @@ function _drawRack() {
       if (!touchReordering) return;
       e.preventDefault();
       const touch = e.touches[0];
-      const target = document.elementFromPoint(touch.clientX, touch.clientY);
-      const targetTile = target?.closest?.(".rack-tile");
+      const targetTile = _rackTileAt(touch);
       /* Highlight drop target */
       rackEl.querySelectorAll(".rack-tile--drop-target").forEach(
         (el) => el.classList.remove("rack-tile--drop-target")
@@ -271,8 +270,7 @@ function _drawRack() {
       touchReordering = false;
       tile.classList.remove("rack-tile--dragging");
       const touch = e.changedTouches[0];
-      const target = document.elementFromPoint(touch.clientX, touch.clientY);
-      const targetTile = target?.closest?.(".rack-tile");
+      const targetTile = _rackTileAt(touch);
       if (targetTile) {
         const targetIdx = parseInt(targetTile.dataset.idx, 10);
         if (targetIdx !== idx) {
@@ -294,6 +292,12 @@ function _drawRack() {
 
     rackEl.appendChild(tile);
   });
+}
+
+/** The tile of the rack under a finger; the foreign letters beside the board look alike. */
+function _rackTileAt({ clientX, clientY }) {
+  const tile = document.elementFromPoint(clientX, clientY)?.closest(".rack-tile");
+  return rackEl.contains(tile) ? tile : null;
 }
 
 /**

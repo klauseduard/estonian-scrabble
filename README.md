@@ -19,12 +19,13 @@ The game knows the inflected forms of Estonian words, and it has the letters õ,
 ## What it does
 
 - **Players:** two to four, people and computers in any mix. The computer plays an easy or a strong game.
+- **Vormimäng**, a second kind of game: two cards beside the board list the 14 cases and 14 forms of the verb. Who lays a word in one of these forms can claim it for 5, 10 or 15 extra points, before anybody else does. F, Š, Z and Ž are not in the bag but lie beside the board for everybody.
 - **Invitation:** a link or a code of four letters opens the room. Whoever opens the link enters only a name.
 - **Hints:** a player who is stuck can ask for a word. The others see that a hint was used, and the host can switch hints off.
 - **Refused words:** the game says why it refuses a move. Players can approve a word that the list lacks.
 - **Challenge:** a move can be challenged. Who plays alone against computers can challenge their moves too.
 - **Time:** optionally a limit for each turn, or a chess clock for the whole game.
-- **Messages and moves** stand in one list in the order of time, and a played word links to the dictionary [Sõnaveeb](https://sonaveeb.ee).
+- **Messages and moves** stand in one list in the order of time. A tap on a played word shows which word it is a form of, with a link to the dictionary [Sõnaveeb](https://sonaveeb.ee).
 - **The move of another player** begins with a knock on the table and is laid tile by tile. All sounds can be switched off.
 - **Settings:** two boards, six surfaces of the table, three looks of the list, and a 3D view for large windows.
 - **Return:** a reload brings the player back by itself. Later the first page offers the open game with one button. A game that everybody left is kept for six hours, but not through a restart of the server.
@@ -44,11 +45,13 @@ uv run uvicorn server.app:app
 
 Then open http://localhost:8000. The first start downloads the Hunspell dictionary and builds the word graph, which takes about 40 seconds. Later starts take a few seconds.
 
+Vormimäng needs the file `dict/forms.marshal`, which is not in this repository. Without it the first page offers the classic game only. [CLAUDE.md](CLAUDE.md) tells how to build the file, under "What a word is a form of".
+
 To play with others in the same network, start the server with `--host 0.0.0.0`. Then open the game yourself at the network address of your computer and not at `localhost`, because the invitation link repeats the address in your browser. For players elsewhere the server needs a public address with HTTPS, for example behind a reverse proxy.
 
 ### Docker
 
-The image uses the generated word list, which is not in this repository. `docker build` therefore stops at a fresh clone. First build `generated_forms.txt`, `generated_no_clitic.txt` and `attested_forms.txt` in `dict/`; the steps are in [CLAUDE.md](CLAUDE.md) under "Generated lexicon". Then:
+The image uses the generated word list, which is not in this repository. `docker build` therefore stops at a fresh clone. First build `generated_forms.txt`, `generated_no_clitic.txt`, `attested_forms.txt` and `forms.marshal` in `dict/`; the steps are in [CLAUDE.md](CLAUDE.md) under "Generated lexicon", and for `forms.marshal` under "What a word is a form of". Then:
 
 ```bash
 docker compose up --build

@@ -22,12 +22,13 @@ import itertools
 import random
 import time
 from dataclasses import dataclass, field
-from typing import AbstractSet, Dict, List, Optional, Set, Tuple
+from typing import AbstractSet, Callable, Dict, List, Optional, Sequence, Set, Tuple
 
 from .constants import (
     DOUBLE_LETTER_SCORE,
     DOUBLE_WORD_SCORE,
     LETTER_DISTRIBUTION,
+    RACK_SIZE,
     TRIPLE_LETTER_SCORE,
     TRIPLE_WORD_SCORE,
     VOWELS,
@@ -52,6 +53,7 @@ class Move:
     blanks: Set[Tuple[int, int]] = field(default_factory=set)  # blank-tile positions
     raw_score: int = 0
     heuristic_score: float = 0.0
+    supply_square: Optional[Tuple[int, int]] = None  # the tile that is not from the rack
 
     @property
     def positions(self) -> Set[Tuple[int, int]]:
@@ -483,6 +485,21 @@ def _find_all_moves_dawg(
     return list(moves.values())
 
 
+def _with_one_supply_tile(moves: List[Move], supply: Sequence[str]) -> List[Move]:
+    """The moves that take at most one tile of the supply, with its square marked.
+
+    One search with all the letters on the rack is cheaper than a search for
+    each of them, because few words have two.
+    """
+    allowed = []
+    for move in moves:
+        taken = [(r, c) for r, c, ch in move.tiles if ch in supply and (r, c) not in move.blanks]
+        if len(taken) <= 1:
+            move.supply_square = taken[0] if taken else None
+            allowed.append(move)
+    return allowed
+
+
 def _collect_moves(
     board,
     rack,
@@ -532,8 +549,12 @@ def find_all_moves(
     wordlist,
     first_move: bool = False,
     mode: str = "fast",
+    supply: Sequence[str] = (),
 ) -> List[Move]:
     """Find valid moves for the given rack on the current board.
+
+    *supply* holds the foreign letters beside the board of a form game: a move
+    may use one of them besides the rack. Only the search with a DAWG does.
 
     When the wordlist exposes a DAWG, the search is exhaustive and
     effectively instant — *mode* is irrelevant. Otherwise the legacy
@@ -549,7 +570,8 @@ def find_all_moves(
     """
     dawg = getattr(wordlist, "dawg", None)
     if dawg is not None:
-        return _find_all_moves_dawg(board, rack, dawg, first_move)
+        moves = _find_all_moves_dawg(board, [*rack, *supply], dawg, first_move)
+        return _with_one_supply_tile(moves, supply) if supply else moves
 
     anchors = _get_anchors(board, first_move)
     validation_cache: Dict[str, bool] = {}
@@ -681,7 +703,7 @@ def _calculate_move_score(
             total += word_score * word_mult
 
     # Bingo bonus
-    if len(move.tiles) == 7:
+    if len(move.tiles) - (move.supply_square is not None) == RACK_SIZE:
         total += 50
 
     move.raw_score = total
@@ -762,6 +784,8 @@ def select_move(
     first_move: bool = False,
     difficulty: str = "fast",
     avoid: AbstractSet[str] = frozenset(),
+    supply: Sequence[str] = (),
+    claim_points: Optional[Callable[[Sequence[str]], int]] = None,
 ) -> Optional[Move]:
     """Find and select a move for the given mode.
 
@@ -772,6 +796,11 @@ def select_move(
     No move forms a word of *avoid*, also not as a cross-word: a player has
     challenged those words.
 
+    In a form game, *supply* holds the foreign letters beside the board, and
+    *claim_points* tells what the best claim for the words of a move is worth.
+    Only "strong" plays for the claims. "easy" would avoid them instead: they
+    lift a word above the middle range that it picks from.
+
     Returns None if no valid move exists (AI should pass or exchange).
     """
     mode = {"medium": "strong", "hard": "strong", "fast": "strong"}.get(difficulty, difficulty)
@@ -780,7 +809,7 @@ def select_move(
 
     # For the brute-force fallback, easy only needs the quick search
     gen_mode = "fast" if mode == "easy" else "strong"
-    moves = find_all_moves(board, rack, wordlist, first_move, mode=gen_mode)
+    moves = find_all_moves(board, rack, wordlist, first_move, mode=gen_mode, supply=supply)
     if avoid:
         moves = [move for move in moves if avoid.isdisjoint(move.words_formed)]
 
@@ -801,6 +830,8 @@ def select_move(
 
     # Strong: raw score + heuristics
     for move in moves:
+        if claim_points is not None:
+            move.raw_score += claim_points(move.words_formed)
         remaining = rack[:]
         for r, c, letter in move.tiles:
             used = "_" if (r, c) in move.blanks else letter
