@@ -17,7 +17,8 @@ from fastapi.responses import HTMLResponse
 from fastapi.staticfiles import StaticFiles
 
 from game.ai_player import Move, select_move
-from game.constants import LETTER_DISTRIBUTION
+from game.constants import LETTER_DISTRIBUTION, RACK_SIZE
+from game.domino import RACK
 from game.form_card import FOREIGN_LETTERS, Offer, offers_for
 from game.forms import FormIndex, FormIndexUnavailableError
 from game.state import GameState
@@ -49,8 +50,8 @@ def _playable_kinds() -> List[str]:
     try:
         _shared_form_index()
     except FormIndexUnavailableError:
-        return ["classic"]
-    return ["classic", "forms"]
+        return [kind for kind in _KINDS if kind != "forms"]
+    return list(_KINDS)
 
 
 def _forms_of(word: str) -> List[Dict[str, str]]:
@@ -85,6 +86,9 @@ word_log = WordLog(os.environ.get(PATH_ENV))
 _VALID_LETTERS = frozenset(k for k in LETTER_DISTRIBUTION if k != "_")
 _MAX_NAME_LENGTH = 20
 _MAX_CHAT_LENGTH = 200
+
+# The kinds of games: Tavaline, Vormimäng (game/form_card.py) and Doomino (game/domino.py)
+_KINDS = ("classic", "forms", "domino")
 
 # Allowed per-turn time limits in seconds (issue #38); anything else → untimed
 _TURN_TIME_LIMITS = frozenset({60, 120, 300})
@@ -126,9 +130,11 @@ _ERR_SQUARE_TAKEN = "Sellele ruudule ei saa tähte panna"
 _ERR_NOTHING_TO_REMOVE = "Sellelt ruudult ei ole midagi tagasi võtta"
 _ERR_NO_FORMS = "Vormimäng praegu ei tööta, aga tavalist mängu saad mängida"
 _ERR_SUPPLY = "Ühe käiguga saad laua kõrvalt võtta ainult ühe võõrtähe"
+_ERR_PAIR_ROOM = "Klots ei mahu siia: teise tähe jaoks ei ole vaba ruutu"
 _ERR_NO_HINTS = "Selles mängus ei saa vihjeid küsida"
 _ERR_NO_TILES_PLACED = "Pane kõigepealt tähed lauale"
 _ERR_BAG_TOO_EMPTY = "Kotis on vahetamiseks liiga vähe tähti"
+_ERR_BAG_LACKS_SORT = "Neid klotse ei saa vahetada: kotis on sama liiki klotse liiga vähe"
 _ERR_NO_BLANK_THERE = "Sellel ruudul ei ole tühja klotsi"
 _ERR_NOT_CHALLENGEABLE = "Viimast käiku ei saa vaidlustada"
 _ERR_NOT_IN_ROOM = "Sa ei mängi selles mängus kaasa"
@@ -192,7 +198,7 @@ async def public_lobby():
                     "code": room.code,
                     "host": room.players[0]["name"],
                     "players": room.player_count,
-                    "form_game": room.form_game,
+                    "kind": room.kind,
                 }
             )
     return {"rooms": rooms, "kinds": _playable_kinds()}
@@ -595,8 +601,11 @@ async def _handle_create_room(ws: WebSocket, data: Dict[str, Any]) -> Optional[R
     if player_name is None:
         await _send_bad_request(ws, "Invalid player name")
         return None
-    form_game = bool(data.get("form_game", False))
-    if form_game:
+    kind = data.get("kind", "classic")
+    if kind not in _KINDS:
+        await _send_bad_request(ws, "Unknown kind of game")
+        return None
+    if kind == "forms":
         try:
             _shared_form_index()
         except FormIndexUnavailableError as e:
@@ -604,7 +613,7 @@ async def _handle_create_room(ws: WebSocket, data: Dict[str, Any]) -> Optional[R
             await _send_error(ws, _ERR_NO_FORMS)
             return None
     room = room_manager.create_room()
-    room.form_game = form_game
+    room.kind = kind
     room.public = bool(data.get("public", False))
     room.hints = bool(data.get("hints", True))
     game_limit = data.get("game_time_limit")
@@ -628,7 +637,7 @@ async def _handle_create_room(ws: WebSocket, data: Dict[str, Any]) -> Optional[R
             "room_code": room.code,
             "player_index": player_index,
             "players": [p["name"] for p in room.players],
-            "form_game": room.form_game,
+            "kind": room.kind,
             "seat_token": room.players[player_index]["token"],
         }
     )
@@ -645,7 +654,7 @@ async def _send_room_joined(ws: WebSocket, room: Room, player_index: int):
             "is_host": player_index == 0,
             "players": [p["name"] for p in room.players],
             "ai_players": [room.players[i]["name"] for i in sorted(room.ai_players)],
-            "form_game": room.form_game,
+            "kind": room.kind,
             "seat_token": room.players[player_index]["token"],
         }
     )
@@ -782,7 +791,8 @@ async def _start_game(room: Room):
     room.game = GameState(
         num_players=room.player_count,
         wordlist=_shared_wordlist(),
-        form_index=_shared_form_index() if room.form_game else None,
+        form_index=_shared_form_index() if room.kind == "forms" else None,
+        domino=room.kind == "domino",
     )
     # Overwrite default player names with the ones chosen in the lobby
     for i, player_info in enumerate(room.players):
@@ -936,7 +946,8 @@ async def _handle_place_tile(ws: WebSocket, room: Room, data: Dict[str, Any]):
 
     success = game.place_tile(row, col, tile_idx, designated_letter=designated_letter)
     if not success:
-        await _send_error(ws, _ERR_SQUARE_TAKEN)
+        is_taken = game.board[row][col] is not None
+        await _send_error(ws, _ERR_SQUARE_TAKEN if is_taken else _ERR_PAIR_ROOM)
         return
 
     game.validate_current_placement()
@@ -1202,6 +1213,13 @@ async def _handle_pass_turn(ws: WebSocket, room: Room):
         await _maybe_run_ai_turn(room)
 
 
+def _exchanged(game: GameState, count: int) -> str:
+    """What was exchanged; a tile of Doomino can hold two letters."""
+    if game.kind == "domino":
+        return "ühe klotsi" if count == 1 else f"{count} klotsi"
+    return "ühe tähe" if count == 1 else f"{count} tähte"
+
+
 async def _handle_exchange_tiles(ws: WebSocket, room: Room, data: Dict[str, Any]):
     """Exchange selected tiles with the bag."""
     game = room.game
@@ -1217,7 +1235,7 @@ async def _handle_exchange_tiles(ws: WebSocket, room: Room, data: Dict[str, Any]
     tile_indices = data.get("tile_indices")
     if (
         not isinstance(tile_indices, list)
-        or len(tile_indices) > 7
+        or len(tile_indices) > (sum(RACK.values()) if game.kind == "domino" else RACK_SIZE)
         or not all(isinstance(i, int) and not isinstance(i, bool) for i in tile_indices)
     ):
         await _send_bad_request(ws, "Missing or invalid tile_indices")
@@ -1233,7 +1251,8 @@ async def _handle_exchange_tiles(ws: WebSocket, room: Room, data: Dict[str, Any]
 
     success = game.exchange_tiles(tile_indices)
     if not success:
-        await _send_error(ws, _ERR_BAG_TOO_EMPTY)
+        is_domino = game.kind == "domino"
+        await _send_error(ws, _ERR_BAG_LACKS_SORT if is_domino else _ERR_BAG_TOO_EMPTY)
         return
 
     room.record_move(
@@ -1246,7 +1265,7 @@ async def _handle_exchange_tiles(ws: WebSocket, room: Room, data: Dict[str, Any]
 
     await _announce(
         room,
-        f"{player_name} vahetas {'ühe tähe' if count == 1 else f'{count} tähte'}.",
+        f"{player_name} vahetas {_exchanged(game, count)}.",
         about_move=True,
     )
 

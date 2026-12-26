@@ -1,0 +1,60 @@
+/* ================================================================
+   Doomino: tiles that hold a pair of letters (pairs.js)
+   On the rack the standing pairs are on the left, and beside them the lying
+   pairs above the single tiles. That is as wide as seven tiles in one row.
+   On the board a pair is one piece: its halves grow together over the line.
+   ================================================================ */
+
+.table--domino { --card: calc(var(--rack-tile-size) + var(--rack-gap)); }   /* one more row on a phone, see table.css */
+
+.table .rack--pairs {
+  display: grid;
+  grid-template-columns: repeat(7, var(--rack-tile-size));
+  grid-template-rows: repeat(2, var(--rack-tile-size));
+}
+.rack-pair { padding: 0; }
+.rack-pair--lies { width: calc(2 * var(--rack-tile-size) + var(--rack-gap)); }
+.rack-pair--stands { height: calc(2 * var(--rack-tile-size) + var(--rack-gap)); flex-direction: column; }
+.rack-pair__half { position: relative; flex: 1; align-self: stretch; display: grid; place-items: center; }
+.rack-pair--lies .rack-pair__half + .rack-pair__half { box-shadow: -1px 0 0 rgba(90, 55, 15, 0.3); }
+.rack-pair--stands .rack-pair__half + .rack-pair__half { box-shadow: 0 -1px 0 rgba(90, 55, 15, 0.3); }
+/* A darker wood than the single letters, so that a pair is known at a glance */
+#game-view[data-board] .rack .rack-tile.rack-pair { background: linear-gradient(160deg, #F0CF97, #D9AF6E); }
+/* Only the lower row stands behind the front edge of the rack */
+.table .rack-pair--lies .rack-tile__letter,
+.table .rack-pair--stands .rack-pair__half:first-child .rack-tile__letter { transform: none; }
+.table .rack-pair--lies .rack-tile__points,
+.table .rack-pair--stands .rack-pair__half:first-child .rack-tile__points { bottom: 2px; }
+
+/* ---- On the board ---- */
+
+/* The shade runs across the pair, so that two squares meet in the same colour */
+#game-view[data-board] .board-tile.board-tile--of-pair {
+  --round: calc(var(--cell-size) * 0.1);
+  --edge: 0px;           /* the ring of this turn or of the last move */
+  --reach: 3px;          /* the line between two squares */
+  background: linear-gradient(var(--shade), #EFCF99, #DCB377);
+}
+#game-view[data-board] .board-tile.board-tile--of-pair:is(.board-tile--current-turn, .board-tile--last-move) { --edge: max(2px, calc(var(--cell-size) * 0.055)); }
+#game-view[data-board] .board-tile.board-tile--across { --shade: 180deg; border-radius: 0; }
+#game-view[data-board] .board-tile.board-tile--down { --shade: 90deg; border-radius: 0; }
+#game-view[data-board] .board-tile.board-tile--across.board-tile--first { border-radius: var(--round) 0 0 var(--round); }
+#game-view[data-board] .board-tile.board-tile--across.board-tile--last { border-radius: 0 var(--round) var(--round) 0; }
+#game-view[data-board] .board-tile.board-tile--down.board-tile--first { border-radius: var(--round) var(--round) 0 0; }
+#game-view[data-board] .board-tile.board-tile--down.board-tile--last { border-radius: 0 0 var(--round) var(--round); }
+.board-tile__joint { position: absolute; z-index: 1; transform: translateZ(1px); background: linear-gradient(var(--shade), #EFCF99, #DCB377); }
+.board-tile--across .board-tile__joint { top: var(--inside, 0px); bottom: var(--inside, 0px); right: calc(-1 * var(--reach) - 2 * var(--edge)); width: calc(var(--reach) + 3 * var(--edge)); }
+.board-tile--down .board-tile__joint { left: var(--inside, 0px); right: var(--inside, 0px); bottom: calc(-1 * var(--reach) - 2 * var(--edge)); height: calc(var(--reach) + 3 * var(--edge)); }
+/* Here the ring is an outline within the tile, and not its border */
+#game-view[data-board="candle"] .board-tile.board-tile--of-pair { --inside: var(--edge); }
+.board-tile--of-pair .board-tile__points { z-index: 2; transform: translateZ(2px); }
+/* The light under the pointer would put the next square over the joint */
+#game-view .cell:hover:has(.board-tile__joint) { filter: none; }
+
+/* A phone on its side has no height to spare */
+@media (min-aspect-ratio: 5/4) and (min-width: 560px) and (max-height: 519px) {
+  .table--domino { --rack-tile-size: 34px; row-gap: 4px; }
+  .table--domino .scores { display: flex; flex-wrap: wrap; gap: 4px; }
+  .table--domino .player { flex: 1 1 0; padding: 1px 6px; }
+  .table--domino .scores__meta { flex: 1 0 100%; }
+}

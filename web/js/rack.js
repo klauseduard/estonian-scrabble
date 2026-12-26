@@ -2,8 +2,9 @@
  * Tile rack rendering, drag-and-drop, and tap-to-select interaction.
  */
 
-import { getLetterPoints } from "./constants.js?v=20261227b";
-import { playRackTiles } from "./sound.js?v=20261227b";
+import { getLetterPoints } from "./constants.js?v=20261227g";
+import { lettersOf, sortOf, stands } from "./pairs.js?v=20261227g";
+import { playRackTiles } from "./sound.js?v=20261227g";
 
 /** How long a tile slides to its new place on the rack, in milliseconds. */
 const SLIDE = 200;
@@ -45,6 +46,26 @@ let isDragging = false;
 let localRackOrder = [];
 
 /**
+ * Where the first tile of each sort lies on the rack of Doomino, and how far it
+ * is to the next one: the standing pairs on the left, beside them the lying
+ * pairs above and the single tiles below.
+ */
+const PLACES = {
+  "|": { row: "1 / span 2", col: 1, step: 1, span: 1, room: 2 },
+  "-": { row: "1", col: 3, step: 2, span: 2, room: 2 },
+  "": { row: "2", col: 3, step: 1, span: 1, room: 5 },
+};
+
+/** @type {boolean} Whether this is the rack of Doomino. */
+let hasPairs = false;
+
+/** Lay the rack out for the tiles of Doomino, or in one row. */
+export function setRackOfPairs(enabled) {
+  hasPairs = enabled;
+  rackEl.classList.toggle("rack--pairs", enabled);
+}
+
+/**
  * Initialize the rack inside the given container.
  * @param {HTMLElement} container
  * @param {object} callbacks
@@ -83,15 +104,15 @@ function _reconcileRackOrder(serverRack, gaps) {
   const places = localRackOrder.map((place) =>
     (typeof place !== "string" || take(place) ? place : { gapOf: place }));
 
-  const fill = (wanted) => places.forEach((place, i) => {
-    if (typeof place === "string" || left.length === 0) return;
-    if (wanted && !left.includes(place.gapOf)) return;
-    const letter = wanted ? place.gapOf : left[0];
+  const fill = (fits) => places.forEach((place, i) => {
+    if (typeof place === "string") return;
+    const letter = left.find((tile) => fits(place.gapOf, tile));
+    if (letter === undefined) return;
     take(letter);
     places[i] = letter;
   });
-  fill(true);
-  if (gaps === 0) fill(false);
+  fill((gapOf, tile) => gapOf === tile);
+  if (gaps === 0) fill((gapOf, tile) => sortOf(gapOf) === sortOf(tile));
   places.push(...left);
 
   let spare = gaps;
@@ -148,13 +169,27 @@ function _drawRack() {
     rackEl.removeChild(rackEl.firstChild);
   }
 
+  const laidOut = { "|": 0, "-": 0, "": 0 };
+  const add = (el, sort) => {
+    if (sort) el.classList.add(sort === "|" ? "rack-pair--stands" : "rack-pair--lies");
+    if (hasPairs) {
+      const { row, col, step, span, room } = PLACES[sort];
+      const i = laidOut[sort]++;
+      el.style.gridRow = row;
+      el.style.gridColumn = `${col + i * step} / span ${span}`;
+      el.classList.toggle("hidden", i >= room);  /* gaps of unknown sorts after a reload */
+    }
+    rackEl.appendChild(el);
+  };
+
   currentRack.forEach((letter, idx) => {
     if (typeof letter !== "string") {
       const gap = document.createElement("div");
       gap.className = "rack-gap";
-      rackEl.appendChild(gap);
+      add(gap, sortOf(letter.gapOf));
       return;
     }
+    const sort = sortOf(letter);
     const tile = document.createElement("div");
     tile.className = "rack-tile";
     tile.dataset.idx = String(idx);
@@ -172,16 +207,18 @@ function _drawRack() {
       tile.classList.add("rack-tile--selected");
     }
 
-    const letterSpan = document.createElement("span");
-    letterSpan.className = "rack-tile__letter";
-    letterSpan.textContent = letter === "_" ? " " : letter.toUpperCase();
-    tile.appendChild(letterSpan);
-
-    const points = getLetterPoints(letter);
-    const pointsSpan = document.createElement("span");
-    pointsSpan.className = "rack-tile__points";
-    pointsSpan.textContent = String(points);
-    tile.appendChild(pointsSpan);
+    const points = [...lettersOf(letter)].map(getLetterPoints);
+    if (sort) {
+      tile.classList.add("rack-pair");
+      tile.append(...[...lettersOf(letter)].map((part, i) => {
+        const half = document.createElement("span");
+        half.className = "rack-pair__half";
+        half.append(..._face(part, points[i]));
+        return half;
+      }));
+    } else {
+      tile.append(..._face(letter, points[0]));
+    }
 
     tile.addEventListener("click", () => {
       if (isDragging) return;  /* Suppress click after drag */
@@ -197,7 +234,7 @@ function _drawRack() {
       isDragging = true;
       reorderDragIdx = idx;
       selectedTileIdx = idx;
-      e.dataTransfer.setData("text/plain", String(idx));
+      e.dataTransfer.setData("text/plain", `${idx}/${sort ? _halfAt(tile, e, stands(letter)) : 0}`);
       e.dataTransfer.effectAllowed = "move";
       tile.classList.add("rack-tile--dragging");
       _refreshSelection();
@@ -211,7 +248,7 @@ function _drawRack() {
     });
 
     tile.addEventListener("dragover", (e) => {
-      if (reorderDragIdx === null || reorderDragIdx === idx) return;
+      if (reorderDragIdx === null || !_canSwap(reorderDragIdx, idx)) return;
       e.preventDefault();
       e.dataTransfer.dropEffect = "move";
       tile.classList.add("rack-tile--drop-target");
@@ -225,7 +262,7 @@ function _drawRack() {
       e.preventDefault();
       e.stopPropagation();
       tile.classList.remove("rack-tile--drop-target");
-      if (reorderDragIdx === null || reorderDragIdx === idx) return;
+      if (reorderDragIdx === null || !_canSwap(reorderDragIdx, idx)) return;
       _reorderTile(reorderDragIdx, idx);
       reorderDragIdx = null;
     });
@@ -256,7 +293,7 @@ function _drawRack() {
       rackEl.querySelectorAll(".rack-tile--drop-target").forEach(
         (el) => el.classList.remove("rack-tile--drop-target")
       );
-      if (targetTile && targetTile.dataset.idx !== String(idx)) {
+      if (targetTile && _canSwap(idx, Number(targetTile.dataset.idx))) {
         targetTile.classList.add("rack-tile--drop-target");
       }
     });
@@ -273,7 +310,7 @@ function _drawRack() {
       const targetTile = _rackTileAt(touch);
       if (targetTile) {
         const targetIdx = parseInt(targetTile.dataset.idx, 10);
-        if (targetIdx !== idx) {
+        if (_canSwap(idx, targetIdx)) {
           _reorderTile(idx, targetIdx);
         }
       }
@@ -283,15 +320,38 @@ function _drawRack() {
       reorderDragIdx = null;
     });
 
-    tile.setAttribute(
-      "aria-label",
-      letter === "_"
-        ? "Tühi klots, 0 punkti"
-        : `Täht ${letter.toUpperCase()}, ${points} ${points === 1 ? "punkt" : "punkti"}`
-    );
-
-    rackEl.appendChild(tile);
+    tile.setAttribute("aria-label", _nameOf(letter, points));
+    add(tile, sort);
   });
+}
+
+/** The letter and its points, as they stand on a tile or on half of a pair. */
+function _face(letter, points) {
+  return [["letter", letter === "_" ? " " : letter.toUpperCase()], ["points", String(points)]].map(([part, text]) => {
+    const span = document.createElement("span");
+    span.className = `rack-tile__${part}`;
+    span.textContent = text;
+    return span;
+  });
+}
+
+function _nameOf(tile, points) {
+  if (tile === "_") return "Tühi klots, 0 punkti";
+  const [first, second] = lettersOf(tile).toUpperCase();
+  const worth = (n) => `${n} ${n === 1 ? "punkt" : "punkti"}`;
+  if (second) return `${stands(tile) ? "Püstine" : "Rõhtne"} klots: ${first} ${worth(points[0])}, ${second} ${worth(points[1])}`;
+  return `Täht ${first}, ${worth(points[0])}`;
+}
+
+/** Which letter of a pair is under the pointer: that one comes to the square where it is dropped. */
+function _halfAt(tile, { clientX, clientY }, isUpright) {
+  const { left, top, width, height } = tile.getBoundingClientRect();
+  return Number(isUpright ? clientY > top + height / 2 : clientX > left + width / 2);
+}
+
+/** Whether a tile can be put in the place of another one: only within its sort. */
+function _canSwap(from, to) {
+  return from !== to && _sortAt(from) === _sortAt(to);
 }
 
 /** The tile of the rack under a finger; the foreign letters beside the board look alike. */
@@ -317,13 +377,13 @@ function _reorderTile(fromIdx, toIdx) {
  * @param {number[]} order - for each new place, the old place of its tile
  */
 function _rearrange(order) {
-  const before = [...rackEl.children].map((el) => el.getBoundingClientRect().left);
+  const before = [...rackEl.children].map((el) => el.getBoundingClientRect());
   localRackOrder = order.map((old) => localRackOrder[old]);
   selectedTileIdx = null;
   _drawRack();
   if (_wantsNoMotion()) return;
   [...rackEl.children].forEach((el, i) => {
-    const way = before[order[i]] - el.getBoundingClientRect().left;
+    const way = before[order[i]].left - el.getBoundingClientRect().left;
     if (Math.abs(way) < 1) return;
     el.animate([{ transform: `translateX(${way}px)` }, { transform: "none" }], { duration: SLIDE, easing: "ease" });
   });
@@ -377,16 +437,24 @@ export function getExchangeSelection() {
  * so it can change during the opponent's turn as well.
  */
 export function shuffleRack() {
-  if (exchangeMode || new Set(localRackOrder).size < 2) return;
+  /* The single tiles; a pair stays where the player's finger expects it */
+  const singles = [...localRackOrder.keys()].filter((i) => _sortAt(i) === "");
+  if (exchangeMode || new Set(singles.map((i) => localRackOrder[i])).size < 2) return;
   const order = [...localRackOrder.keys()];
   do {
-    for (let i = order.length - 1; i > 0; i--) {
-      const j = Math.floor(Math.random() * (i + 1));
-      [order[i], order[j]] = [order[j], order[i]];
+    for (let i = singles.length - 1; i > 0; i--) {
+      const [a, b] = [singles[i], singles[Math.floor(Math.random() * (i + 1))]];
+      [order[a], order[b]] = [order[b], order[a]];
     }
   } while (order.every((old, i) => localRackOrder[old] === localRackOrder[i]));  /* a tap must have a visible effect */
   _rearrange(order);
-  playRackTiles(order.map((_, i) => 40 + i * 45));
+  playRackTiles(singles.map((_, i) => 40 + i * 45));
+}
+
+/** The sort of the tile at this place, or of the one that left the gap there. */
+function _sortAt(idx) {
+  const place = localRackOrder[idx];
+  return sortOf(typeof place === "string" ? place : place.gapOf);
 }
 
 /** Reset local rack ordering (call when starting a new game). */

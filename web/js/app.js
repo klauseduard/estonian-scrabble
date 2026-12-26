@@ -3,8 +3,8 @@
  * Handles view routing (lobby <-> game) and orchestrates all modules.
  */
 
-import ScrabbleWebSocket from "./websocket.js?v=20261227b";
-import { initBoard, updateBoard, dropTile, showBlankPicker } from "./board.js?v=20261227b";
+import ScrabbleWebSocket from "./websocket.js?v=20261227g";
+import { initBoard, updateBoard, dropTile, showBlankPicker } from "./board.js?v=20261227g";
 import {
   fieldName,
   fieldOf,
@@ -16,12 +16,14 @@ import {
   isFromSupply,
   showCards,
   updateCard,
-} from "./card.js?v=20261227b";
-import { eitherOf } from "./forms.js?v=20261227b";
-import { finishLaying, firstMoveOnTheWay, initLaying, layMove, squaresOnTheWay, startLaying } from "./laying.js?v=20261227b";
-import { BAG_TIME, playArrival, playBag, playSignal, playTile, playTyping, setSound } from "./sound.js?v=20261227b";
+} from "./card.js?v=20261227g";
+import { eitherOf } from "./forms.js?v=20261227g";
+import { finishLaying, firstMoveOnTheWay, initLaying, layMove, squaresOnTheWay, startLaying } from "./laying.js?v=20261227g";
+import { BAG_TIME, playArrival, playBag, playSignal, playTile, playTyping, setSound } from "./sound.js?v=20261227g";
+import { sortOf, squaresOf, stands } from "./pairs.js?v=20261227g";
 import {
   initRack,
+  setRackOfPairs,
   updateRack,
   dropRackTiles,
   getSelectedTileIdx,
@@ -33,9 +35,9 @@ import {
   resetRackOrder,
   shuffleRack,
   localToServerIdx,
-} from "./rack.js?v=20261227b";
-import { hideSlip, isSlipOpen, learnForms, toggleSlip } from "./slip.js?v=20261227b";
-import { addMessage, addStoryMove, atEnd, colourClass, linkWords, typeMessage, typingTimes } from "./talk.js?v=20261227b";
+} from "./rack.js?v=20261227g";
+import { hideSlip, isSlipOpen, learnForms, toggleSlip } from "./slip.js?v=20261227g";
+import { addMessage, addStoryMove, atEnd, colourClass, linkWords, typeMessage, typingTimes } from "./talk.js?v=20261227g";
 
 /* ------------------------------------------------------------------ */
 /*  State                                                              */
@@ -144,19 +146,22 @@ const TEXT = {
   room: (code) => `Tuba: ${code}`,
   talk: "Vestlus ja käigud",
   unread: (n) => (n === 1 ? "1 lugemata sõnum" : `${n} lugemata sõnumit`),
-  chooseTiles: "Vali tähed, mille tahad vahetada.",
-  exchangeSome: (n) => `Vaheta ${n} täh${n === 1 ? "t" : "te"}`,
-  formGame: "vormimäng",
+  chooseTiles: () => `Vali ${_isDomino() ? "klotsid" : "tähed"}, mille tahad vahetada.`,
+  exchangeSome: (n) => (_isDomino() ? `Vaheta ${n} klots${n === 1 ? "" : "i"}` : `Vaheta ${n} täh${n === 1 ? "t" : "te"}`),
+  kinds: { forms: "vormimäng", domino: "doomino" },
   bonusPart: (points) => `${points} kõigi seitsme tähe eest`,
   fieldPart: ({ field: code, points, lemmas }) =>
     `${points} ${fieldOf(code)} eest${lemmas.length ? ` (${eitherOf(lemmas)})` : ""}`,
   passed: "jättis vahele",
   tookBack: "võttis käigu tagasi",
-  exchanged: (n) => `vahetas ${n === 1 ? "ühe tähe" : `${n} tähte`}`,
+  exchanged: (n) => {
+    const [one, some] = _isDomino() ? ["klotsi", "klotsi"] : ["tähe", "tähte"];
+    return `vahetas ${n === 1 ? `ühe ${one}` : `${n} ${some}`}`;
+  },
   hintPending: "Mäng otsib sõna...",
-  noHint: "Sobivat sõna ei leidunud. Vaheta tähti või jäta käik vahele.",
-  noHintNoExchange:
-    "Sobivat sõna ei leidunud ja tähti enam vahetada ei saa. Jäta käik vahele.",
+  noHint: () => `Sobivat sõna ei leidunud. Vaheta ${_isDomino() ? "klotse" : "tähti"} või jäta käik vahele.`,
+  noHintNoExchange: () =>
+    `Sobivat sõna ei leidunud ja ${_isDomino() ? "klotse" : "tähti"} enam vahetada ei saa. Jäta käik vahele.`,
   askedHint: "küsis vihjet",
   askPass: "Kas jätad käigu vahele?",
   askPassYes: "Jäta vahele",
@@ -176,6 +181,11 @@ function _listOf(words) {
 /** "alalütlev (väi)": the form, and its word when the letters can be a form of several. */
 function _fieldText({ field: code, lemmas }) {
   return fieldName(code) + (lemmas.length ? ` (${eitherOf(lemmas)})` : "");
+}
+
+/** In Doomino a tile can hold two letters, so some texts speak of tiles and not of letters. */
+function _isDomino() {
+  return gameState?.kind === "domino";
 }
 
 /** ", neist 50 kõigi seitsme tähe eest ja 15 kaasaütleva käände eest": what a move brought besides its words. */
@@ -223,6 +233,13 @@ const addAiStrongBtn = document.getElementById("add-ai-strong-btn");
 const inviteBtn = document.getElementById("invite-btn");
 const waitingStatus = document.getElementById("waiting-status");
 const waitingKind = document.getElementById("waiting-kind");
+
+/** Show the note about this kind of game, if there is one. */
+function _showNote(container, kind) {
+  container.querySelectorAll(".kind-note").forEach((note) => {
+    note.classList.toggle("hidden", note.dataset.kind !== kind);
+  });
+}
 
 /* Game elements */
 const boardContainer = document.getElementById("board-container");
@@ -629,7 +646,7 @@ function _onConnectionLost() {
 
 function _onRoomCreated(msg) {
   roomCode = msg.room_code;
-  waitingKind.classList.toggle("hidden", !msg.form_game);
+  _showNote(waitingKind, msg.kind);
   myPlayerIndex = msg.player_index;
   isHost = true;
   waitingPlayers = msg.players;
@@ -645,7 +662,7 @@ function _onRoomCreated(msg) {
 
 function _onRoomJoined(msg) {
   roomCode = msg.room_code;
-  waitingKind.classList.toggle("hidden", !msg.form_game);
+  _showNote(waitingKind, msg.kind);
   myPlayerIndex = msg.player_index;
   isHost = msg.is_host;
   waitingPlayers = msg.players;
@@ -1008,7 +1025,9 @@ function _renderGame() {
   }
   if (!rackInitialized) {
     initRack(rackContainer, {
-      onTileSelect: clearSupplySelection,
+      onTileSelect: () => {
+        clearSupplySelection();
+      },
       onExchangeChange: _renderActions,
     });
     initCard(cardArea, {
@@ -1036,7 +1055,10 @@ function _renderGame() {
   _dropOwnTiles();
 
   const fromRack = (gameState.current_turn_tiles || []).filter((tile) => !_isSupplyTile(tile));
-  const drawn = updateRack(gameState.rack || [], fromRack.length, played);
+  gameView.classList.toggle("table--domino", _isDomino());
+  setRackOfPairs(_isDomino());
+  /* A pair is one tile on two squares */
+  const drawn = updateRack(gameState.rack || [], fromRack.length - gameState.current_pairs.length, played);
 
   /* One after another, in milliseconds: the bag is shaken, for the first tiles
      and when somebody exchanges some; the new tiles come to the rack; and then
@@ -1056,15 +1078,26 @@ function _renderGame() {
 /** Whether this tile of the current turn came from beside the board. */
 function _isSupplyTile({ row, col }) {
   const isBlank = gameState.blanks.some((blank) => blank.row === row && blank.col === col);
-  return gameState.form_game && isFromSupply(gameState.board[row][col], isBlank);
+  return gameState.kind === "forms" && isFromSupply(gameState.board[row][col], isBlank);
+}
+
+/** The pairs of letters on the board, with those of this turn. */
+function _pairs() {
+  return [...gameState.laid_pairs, ...gameState.current_pairs];
+}
+
+/** For the board: which squares belong to a pair, and to which half of it. */
+function _pairSquares() {
+  return new Map(_pairs().flatMap((pair) => squaresOf(pair).map(({ row, col }, i) =>
+    [`${row},${col}`, { down: pair.down, isFirst: i === 0 }])));
 }
 
 /** The card and the supply of a form game; the classic game has neither. */
 function _renderCard() {
-  gameView.classList.toggle("table--forms", gameState.form_game);
-  cardArea.classList.toggle("hidden", !gameState.form_game);
-  _showFormHelp(gameState.form_game);
-  if (!gameState.form_game) return;
+  const isShown = gameState.kind === "forms";
+  gameView.classList.toggle("table--forms", isShown);
+  cardArea.classList.toggle("hidden", !isShown);
+  if (!isShown) return;
   const canAct = _isMyTurn() && !gameState.approval;
   updateCard({
     supply: gameState.supply,
@@ -1115,6 +1148,7 @@ function _drawBoard() {
     blanks: gameState.blanks,
     placement: refusal ? "refused" : gameState.score_preview.length > 0 ? "valid" : "open",
     onTheWay: squaresOnTheWay(),
+    pairs: _pairSquares(),
     isMyTurn: _isMyTurn(),
   });
 }
@@ -1131,9 +1165,9 @@ let knownMoves = null;
 let ownTiles = null;
 
 initLaying({
-  onTile: (square, fall) => {
+  onPiece: (squares, fall) => {
     _drawBoard();
-    dropTile(square, fall);
+    dropTile(squares, fall);
   },
   onMove: _renderNews,
 });
@@ -1160,8 +1194,23 @@ function _noticeMoves() {
     return { theyLay: false, exchanged, played: fresh.some((move) => mine(move) && move.action === "word") };
   }
   const theirs = fresh.filter((move) => move.action === "word");
-  theirs.forEach((move) => layMove(history.indexOf(move), move.tiles));
+  theirs.forEach((move) => layMove(history.indexOf(move), _pieces(move.tiles)));
   return { theyLay: theirs.length > 0, exchanged, played: false };
+}
+
+/** The squares of these tiles in the order of reading; a pair is one piece of two squares. */
+function _pieces(squares) {
+  const rest = [...squares].sort((a, b) => a.row - b.row || a.col - b.col);
+  const pairs = _pairs().map(squaresOf);
+  const pieces = [];
+  while (rest.length > 0) {
+    const [first] = rest;
+    const isFirst = ([start]) => start.row === first.row && start.col === first.col;
+    const piece = pairs.find(isFirst) ?? [first];
+    pieces.push(piece);
+    rest.splice(0, rest.length, ...rest.filter((square) => !piece.some((p) => p.row === square.row && p.col === square.col)));
+  }
+  return pieces;
 }
 
 /** The player's own tiles fall one by one too; there are several after a hint. */
@@ -1171,8 +1220,8 @@ function _dropOwnTiles() {
   ownTiles = tiles;
   const isIn = (list, tile) => list.some((other) => other.row === tile.row && other.col === tile.col);
   const added = tiles.filter((tile) => !isIn(before, tile));
-  added.forEach((tile, i) => {
-    dropTile(tile, 110, i * 130);
+  _pieces(added).forEach((squares, i) => {
+    dropTile(squares, 110, i * 130);
     playTile((i * 130 + 90) / 1000);
   });
   /* Taken back; after a move the tiles stay on the board and only change their owner */
@@ -1332,7 +1381,7 @@ function _renderClocks() {
  */
 function _lineContent(isMyTurn) {
   const { approval, last_move: lastMove, recent_moves: recent } = gameState;
-  if (isExchangeMode()) return { text: TEXT.chooseTiles };
+  if (isExchangeMode()) return { text: TEXT.chooseTiles() };
   if (hintPending) return { text: TEXT.hintPending };
 
   if (approval) {
@@ -1360,7 +1409,7 @@ function _lineContent(isMyTurn) {
 
   if (gameState.score_preview?.length > 0) return { kind: "good", text: _previewText() };
   if (_hasTilesPlaced()) return { text: "" };
-  if (noHint) return { text: _canExchange() ? TEXT.noHint : TEXT.noHintNoExchange };
+  if (noHint) return { text: _canExchange() ? TEXT.noHint() : TEXT.noHintNoExchange() };
 
   /* Placing a tile accepts the last move, so the button goes with it */
   const canChallenge = lastMove?.challengeable && lastMove.player_name !== _getMyName();
@@ -1424,6 +1473,7 @@ function _hasTilesPlaced() {
 function _renderControls(canAct) {
   const hasTilesPlaced = _hasTilesPlaced();
   _renderCard();
+  _showKindHelp(gameState.kind);
 
   /* Open also for a move that will be refused, because the answer says what is
      wrong; the same tiles need no second answer */
@@ -1583,19 +1633,24 @@ function _renderGameOver(scores) {
 function _handleBoardTileDrop(row, col, dragged) {
   if (!gameState || gameState.current_player_index !== myPlayerIndex) return;
   if (isExchangeMode()) return;
-  if (gameState.board[row][col] !== null) return;
 
   const supplyLetter = draggedSupplyLetter(dragged);
   if (supplyLetter) {
-    ws.placeSupplyTile(row, col, supplyLetter);
+    if (gameState.board[row][col] === null) ws.placeSupplyTile(row, col, supplyLetter);
     return;
   }
-  const localIdx = parseInt(dragged, 10);
+  /* The place on the rack, and which letter of a pair the player holds */
+  const [localIdx, half] = dragged.split("/").map(Number);
   const serverRack = gameState.rack || [];
   const serverIdx = localToServerIdx(localIdx, serverRack);
-  if (serverIdx < 0 || serverIdx >= serverRack.length) return;
+  if (!(serverIdx >= 0 && serverIdx < serverRack.length)) return;
 
   const letter = serverRack[serverIdx];
+  if (sortOf(letter) && half === 1) {
+    if (stands(letter)) row -= 1;
+    else col -= 1;
+  }
+  if (row < 0 || col < 0 || gameState.board[row][col] !== null) return;
   if (letter === "_") {
     showBlankPicker((chosenLetter) => {
       ws.placeTile(row, col, serverIdx, chosenLetter);
@@ -1813,14 +1868,14 @@ timerModeRow.querySelectorAll("[role=radio]").forEach((choice) => {
 
 const KIND_KEY = "scrabble-kind";
 const kindRow = document.getElementById("kind-row");
-let formGame = false;
+let kindOfGame = "classic";
 
 function _chooseKind(kind) {
   const chosen = kindRow.querySelector(`[data-kind="${kind}"]`);
   if (!chosen) return;  /* nothing saved yet */
-  formGame = kind === "forms";
+  kindOfGame = kind;
   _choose(kindRow, chosen);
-  document.getElementById("kind-note").classList.toggle("hidden", !formGame);
+  _showNote(kindRow.parentElement, kind);
 }
 
 kindRow.querySelectorAll("[role=radio]").forEach((choice) => {
@@ -1857,7 +1912,7 @@ async function _playAgainstComputer(difficulty) {
     soloDifficulty = null;
     return;
   }
-  ws.createRoom(nameInput.value.trim() || TEXT.soloName, false, ..._timeLimits(), true, formGame);
+  ws.createRoom(nameInput.value.trim() || TEXT.soloName, false, ..._timeLimits(), true, kindOfGame);
 }
 
 document.getElementById("solo-easy-btn").addEventListener("click", () => {
@@ -1872,7 +1927,7 @@ createBtn.addEventListener("click", async () => {
   if (!name) return;
   lobbyError.textContent = "";
   if (!(await _connectFromLobby())) return;
-  ws.createRoom(name, publicToggle.checked, ..._timeLimits(), hintsToggle.checked, formGame);
+  ws.createRoom(name, publicToggle.checked, ..._timeLimits(), hintsToggle.checked, kindOfGame);
 });
 
 /* A friend who opened an invitation has only the name to enter */
@@ -2081,12 +2136,13 @@ function _showHelpPart(tab) {
 
 drawFormTables(document.getElementById("help-cases-table"), document.getElementById("help-verb-table"));
 
-/** The part about the form game is there only in a form game. */
-function _showFormHelp(show) {
-  const tab = document.getElementById("help-tab-forms");
-  if (tab.classList.contains("hidden") !== show) return;
-  tab.classList.toggle("hidden", !show);
-  if (!show && tab.tabIndex === 0) _showHelpPart(helpTabs[0]);
+/** Each kind of game but the classic one has a part of its own in the help, which only that game shows. */
+function _showKindHelp(kind) {
+  for (const of of ["forms", "domino"]) {
+    const tab = document.getElementById(`help-tab-${of}`);
+    tab.classList.toggle("hidden", of !== kind);
+    if (of !== kind && tab.tabIndex === 0) _showHelpPart(helpTabs[0]);
+  }
 }
 
 helpTabs.forEach((tab) => {
@@ -2420,7 +2476,7 @@ function _publicRoomItem(room) {
     if (!name) return;
     _enterRoom(room.code, name);
   });
-  const what = [room.host, `${room.players}/4`, ...(room.form_game ? [TEXT.formGame] : [])];
+  const what = [room.host, `${room.players}/4`, ...(TEXT.kinds[room.kind] ? [TEXT.kinds[room.kind]] : [])];
   item.append(_span("", what.join(" · ")), button);
   return item;
 }

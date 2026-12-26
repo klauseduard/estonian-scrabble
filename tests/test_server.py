@@ -266,6 +266,7 @@ class TestWebSocketFlow(unittest.TestCase):
         mock_game.board = [[None] * 15 for _ in range(15)]
         mock_game.tile_bag = ["a"] * 80
         mock_game.current_turn_tiles = set()
+        mock_game.current_pairs = []
         mock_game.players = [
             MagicMock(name="Alice", score=0, rack=["a", "b"]),
             MagicMock(name="Bob", score=0, rack=["c", "d"]),
@@ -279,7 +280,7 @@ class TestWebSocketFlow(unittest.TestCase):
         self._run(self.start_game(ws1, room))
 
         self.assertTrue(room.started)
-        MockGS.assert_called_once_with(num_players=2, wordlist=ANY, form_index=None)
+        MockGS.assert_called_once_with(num_players=2, wordlist=ANY, form_index=None, domino=False)
 
     def test_start_game_requires_two_players(self):
         ws = _make_ws()
@@ -304,6 +305,7 @@ class TestWebSocketFlow(unittest.TestCase):
             mock_game.board = [[None] * 15 for _ in range(15)]
             mock_game.tile_bag = ["a"] * 80
             mock_game.current_turn_tiles = set()
+            mock_game.current_pairs = []
             mock_game.players = [
                 MagicMock(name="Alice", score=0, rack=["a"]),
                 MagicMock(name="Bob", score=0, rack=["b"]),
@@ -329,6 +331,7 @@ class TestWebSocketFlow(unittest.TestCase):
             mock_game.board = [[None] * 15 for _ in range(15)]
             mock_game.tile_bag = ["a"] * 80
             mock_game.current_turn_tiles = set()
+            mock_game.current_pairs = []
             mock_game.players = [
                 MagicMock(name="Alice", score=0, rack=["a"]),
                 MagicMock(name="Bob", score=0, rack=["b"]),

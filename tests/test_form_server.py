@@ -34,7 +34,7 @@ class _FormScenario(_RoomScenario):
     def _form_game(self, *names, words=("maja", "majaga", "šokk"), racks=(), **create_payload):
         """A started form game; the racks are given, the rest is in the bag."""
         with patch("server.app._shared_form_index", return_value=INDEX):
-            room, ws = self._start(*names, form_game=True, **create_payload)
+            room, ws = self._start(*names, kind="forms", **create_payload)
         words_known = MockWordList()
         words_known.words = set(words)
         words_known.dawg = Dawg.build(sorted(words))  # the search needs it to use the supply
@@ -74,19 +74,19 @@ class TestSwitch(_FormScenario):
 
     def test_a_game_is_classic_unless_its_creator_asks(self):
         room, ws = self._create()
-        self.assertFalse(room.form_game)
-        self.assertFalse(self._frames(ws, "room_created")[0]["form_game"])
+        self.assertEqual(room.kind, "classic")
+        self.assertEqual(self._frames(ws, "room_created")[0]["kind"], "classic")
 
     def test_everybody_in_the_waiting_room_hears_which_game_it_is(self):
-        room, ws = self._create(form_game=True)
-        self.assertTrue(self._frames(ws, "room_created")[0]["form_game"])
+        room, ws = self._create(kind="forms")
+        self.assertEqual(self._frames(ws, "room_created")[0]["kind"], "forms")
         bob, _room = self._join(room, "Bob")
-        self.assertTrue(self._frames(bob, "room_joined")[0]["form_game"])
+        self.assertEqual(self._frames(bob, "room_joined")[0]["kind"], "forms")
 
     def test_the_list_of_public_games_says_it_too(self):
         app_module.room_manager.rooms.clear()
-        self._create(form_game=True, public=True)
-        self.assertTrue(self._run(app_module.public_lobby())["rooms"][0]["form_game"])
+        self._create(kind="forms", public=True)
+        self.assertEqual(self._run(app_module.public_lobby())["rooms"][0]["kind"], "forms")
 
     def test_the_started_game_follows_the_switch_and_so_does_the_next_one(self):
         with (
@@ -94,21 +94,30 @@ class TestSwitch(_FormScenario):
             patch("server.app._shared_wordlist", return_value=MockWordList()),
             patch("server.app._maybe_run_ai_turn", AsyncMock()),
         ):
-            for switch in (True, False):
-                room, ws = self._create(form_game=switch)
+            for kind in ("forms", "domino", "classic"):
+                room, ws = self._create(kind=kind)
                 self._join(room, "Bob")
                 self._run(app_module._handle_start_game(ws, room))
-                self.assertEqual(room.game.form_index is INDEX, switch)
-                self.assertEqual(self._last_state(ws)["form_game"], switch)
+                self.assertEqual(room.game.form_index is INDEX, kind == "forms")
+                self.assertEqual(self._last_state(ws)["kind"], kind)
                 room.open_rematch()
-                self.assertEqual(room.form_game, switch)
+                self.assertEqual(room.kind, kind)
+
+    def test_a_kind_that_does_not_exist_is_a_bad_request(self):
+        app_module.room_manager.rooms.clear()
+        for kind in ("tetris", None, 7, ["forms"]):
+            room, ws = self._create(kind=kind)
+            self.assertIsNone(room, kind)
+            self.assertEqual(len(self._frames(ws, "error")), 1)
+        self.assertEqual(app_module.room_manager.rooms, {})
 
     def test_the_first_page_learns_which_games_this_server_has(self):
         """Without the file of the forms it must not offer a game that cannot start."""
         with patch("server.app._shared_form_index", return_value=INDEX):
-            self.assertEqual(self._run(app_module.public_lobby())["kinds"], ["classic", "forms"])
+            kinds = self._run(app_module.public_lobby())["kinds"]
+        self.assertEqual(kinds, ["classic", "forms", "domino"])
         with patch("server.app._shared_form_index", side_effect=FormIndexUnavailableError("x")):
-            self.assertEqual(self._run(app_module.public_lobby())["kinds"], ["classic"])
+            self.assertEqual(self._run(app_module.public_lobby())["kinds"], ["classic", "domino"])
 
     def test_without_the_file_of_the_cases_the_player_reads_why(self):
         app_module.room_manager.rooms.clear()
@@ -116,7 +125,7 @@ class TestSwitch(_FormScenario):
         with patch("server.app._shared_form_index", side_effect=FormIndexUnavailableError("x")):
             with self.assertLogs("server.app", "ERROR"):
                 room = self._run(
-                    app_module._handle_create_room(ws, {"player_name": "A", "form_game": True})
+                    app_module._handle_create_room(ws, {"player_name": "A", "kind": "forms"})
                 )
         self.assertIsNone(room)
         self.assertEqual(app_module.room_manager.rooms, {})
@@ -128,7 +137,7 @@ class TestState(_FormScenario):
         room, ws = self._start("Alice", "Bob")
         self._run(room.broadcast_game_state())
         state = self._last_state(ws["Alice"])
-        self.assertFalse(state["form_game"])
+        self.assertEqual(state["kind"], "classic")
         self.assertEqual((state["supply"], state["form_offers"]), ([], []))
         self.assertEqual(state["form_card"], {})
 

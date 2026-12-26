@@ -6,8 +6,8 @@
  * attribute of the table, so changing it does not touch the items.
  */
 
-import { getLetterPoints } from "./constants.js?v=20261227b";
-import { wordLink } from "./slip.js?v=20261227b";
+import { getLetterPoints } from "./constants.js?v=20261227g";
+import { wordLink } from "./slip.js?v=20261227g";
 
 /** @type {Map<string, number>} The colour of each player, 1 to 4, by the order of appearance. */
 const colours = new Map();
