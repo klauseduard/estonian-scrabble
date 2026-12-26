@@ -56,15 +56,21 @@ _TURN_TIME_LIMITS = frozenset({60, 120, 300})
 _GAME_TIME_LIMITS = frozenset({300, 900, 1500})
 
 # How long a room without a connected player is kept. A reload takes a second,
-# but phones also drop the connection while the player is in another app.
-_EMPTY_GAME_SECONDS = 30 * 60
+# but phones also drop the connection while the player is in another app, and
+# the first page offers the way back to a game that was closed in the morning.
+_EMPTY_GAME_SECONDS = 6 * 60 * 60
 _EMPTY_WAITING_SECONDS = 10 * 60
 
 # What a player reads when the server refuses something. The texts are short,
 # because most of them are seen for a few seconds in a small box.
 _ERR_GAME_RUNNING = (
     "See mäng juba käib, uued mängijad enam liituda ei saa. "
-    "Kui olid juba mängus, sisesta sama nimi mis enne."
+    "Kui oled üks mängijatest, pane mäng kinni seal, kus see praegu lahti on, ja proovi uuesti."
+)
+# Above the names of the players who are away; each is a button
+_ERR_GAME_RUNNING_WHO = (
+    "See mäng juba käib, uued mängijad enam liituda ei saa. "
+    "Kui oled üks mängijatest, vajuta oma nimele."
 )
 _ERR_ROOM_FULL = "See tuba on juba täis, aga võid ise luua uue mängu."
 
@@ -150,6 +156,24 @@ async def public_lobby():
                 }
             )
     return {"rooms": rooms}
+
+
+@app.post("/seat")
+async def seat_status(data: Dict[str, Any]):
+    """Whether a player who kept the token of a seat can go on with that game.
+
+    The token comes in the body and not in the address, so that it does not
+    get into the logs.
+    """
+    code = data.get("room_code")
+    room = room_manager.get_room(code) if isinstance(code, str) else None
+    seat = room.seat_of(data.get("seat_token")) if room is not None else None
+    if seat is None or (room.game is not None and room.game.game_over):
+        return {"open": False, "started": False, "others": []}
+    # In a waiting room a second page often belongs to a second player
+    is_open = room.started or room.players[seat]["ws"] is None
+    others = [p["name"] for i, p in enumerate(room.players) if i != seat]
+    return {"open": is_open, "started": room.started, "others": others if is_open else []}
 
 
 @app.get("/stats")
@@ -302,13 +326,13 @@ async def _announce(room: Room, text: str, about_move: bool = False):
     )
 
 
-async def _send_error(ws: WebSocket, message: str, code: Optional[str] = None):
+async def _send_error(ws: WebSocket, message: str, code: Optional[str] = None, **details: Any):
     """Send an error message to a single client.
 
     *code* names the errors that the client reacts to by itself, so that it
-    does not have to compare message texts.
+    does not have to compare message texts. *details* is what it needs for that.
     """
-    frame = {"type": "error", "message": message}
+    frame = {"type": "error", "message": message, **details}
     if code is not None:
         frame["code"] = code
     await ws.send_json(frame)
@@ -618,6 +642,7 @@ async def _handle_create_room(ws: WebSocket, data: Dict[str, Any]) -> Optional[R
             "room_code": room.code,
             "player_index": player_index,
             "players": [p["name"] for p in room.players],
+            "seat_token": room.players[player_index]["token"],
         }
     )
     return room
@@ -633,6 +658,7 @@ async def _send_room_joined(ws: WebSocket, room: Room, player_index: int):
             "is_host": player_index == 0,
             "players": [p["name"] for p in room.players],
             "ai_players": [room.players[i]["name"] for i in sorted(room.ai_players)],
+            "seat_token": room.players[player_index]["token"],
         }
     )
 
@@ -655,8 +681,8 @@ async def _announce_player(room: Room, index: int):
 async def _handle_join_room(ws: WebSocket, data: Dict[str, Any]) -> Room | None:
     """Handle the ``join_room`` action and return the Room if successful.
 
-    If the game has started and a disconnected player with the same name exists,
-    reconnect them to their existing slot instead of rejecting.
+    The token of a seat opens it again at any time. Without the token, for
+    example on another device, the name opens the seat of a disconnected player.
     """
     room_code = data.get("room_code", "")
     player_name = _clean_player_name(data, "Player")
@@ -669,10 +695,15 @@ async def _handle_join_room(ws: WebSocket, data: Dict[str, Any]) -> Room | None:
         await _send_error(ws, f"Koodiga {room_code} ei ole ühtegi tuba.", code="room_not_found")
         return None
 
-    # Reconnection: a player with the same name is disconnected
-    if room.has_disconnected_player(player_name):
+    seat = room.seat_of(data.get("seat_token"))
+    if seat is not None or room.has_disconnected_player(player_name):
         nobody_was_here = room.connected_count == 0
-        player_index = room.reconnect_player(player_name, ws)
+        if seat is not None:
+            player_index = seat
+            await room.move_seat(seat, ws)
+        else:
+            player_index = room.reconnect_player(player_name, ws)
+        player_name = room.players[player_index]["name"]
         room.cancel_removal()
         if not room.started:
             await _send_room_joined(ws, room, player_index)
@@ -683,6 +714,7 @@ async def _handle_join_room(ws: WebSocket, data: Dict[str, Any]) -> Room | None:
                 "room_code": room.code,
                 "player_index": player_index,
                 "players": [p["name"] for p in room.players],
+                "seat_token": room.players[player_index]["token"],
             }
         )
         await room.broadcast(
@@ -701,9 +733,11 @@ async def _handle_join_room(ws: WebSocket, data: Dict[str, Any]) -> Room | None:
         return room
 
     if room.started:
-        # Also the answer to a player whose old connection the server still
-        # holds as alive, so the client tries again for a while.
-        await _send_error(ws, _ERR_GAME_RUNNING, code="game_started")
+        # Also the answer to a player without the token whose old connection
+        # the server still holds as alive, so the client tries again for a while.
+        away = room.names_away
+        message = _ERR_GAME_RUNNING_WHO if away else _ERR_GAME_RUNNING
+        await _send_error(ws, message, code="game_started", room_code=room.code, away=away)
         return None
 
     if room.player_count >= 4:

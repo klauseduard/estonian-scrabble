@@ -3,6 +3,7 @@
 import asyncio
 import logging
 import random
+import secrets
 import string
 from typing import Any, Callable, Dict, List, Optional, Set, Tuple
 
@@ -43,7 +44,8 @@ class Room:
 
     def __init__(self, room_code: str):
         self.code: str = room_code
-        # Each entry: {"name": str, "ws": WebSocket | None, "difficulty": str | None}
+        # Each entry: {"name": str, "ws": WebSocket | None, "difficulty": str | None}.
+        # A person's entry also has the "token" that opens this seat again.
         self.players: List[Dict[str, Any]] = []
         self.game: Optional[GameState] = None
         self.started: bool = False
@@ -115,7 +117,7 @@ class Room:
     def add_player(self, name: str, ws: WebSocket) -> int:
         """Seat a player after the people and before the computers. Return the index."""
         index = len(self.players) - len(self.ai_players)
-        self.players.insert(index, {"name": name, "ws": ws})
+        self.players.insert(index, {"name": name, "ws": ws, "token": secrets.token_urlsafe(16)})
         self.index_ai_players()
         return index
 
@@ -192,11 +194,47 @@ class Room:
 
     def reconnect_player(self, name: str, ws: WebSocket) -> Optional[int]:
         """Reconnect a disconnected player by name. Return index or None."""
-        for i, player in enumerate(self.players):
-            if player["name"] == name and player["ws"] is None:
-                player["ws"] = ws
-                return i
-        return None
+        index = self._free_seat(name)
+        if index is not None:
+            self.players[index]["ws"] = ws
+        return index
+
+    def _free_seat(self, name: str) -> Optional[int]:
+        """The seat of a disconnected person: of this very name, or of one in other case."""
+        away = {
+            p["name"]: i
+            for i, p in enumerate(self.players)
+            if p["ws"] is None and i not in self.ai_players
+        }
+        if name in away:
+            return away[name]
+        return next((i for n, i in away.items() if n.casefold() == name.casefold()), None)
+
+    def seat_of(self, token: Any) -> Optional[int]:
+        """The seat that this token opens, whether its player is connected or not."""
+        if not isinstance(token, str) or not token:
+            return None
+        return next((i for i, p in enumerate(self.players) if p.get("token") == token), None)
+
+    async def move_seat(self, index: int, ws: WebSocket):
+        """Give the seat to a new connection of the same player, who proved it with the token.
+
+        The old connection may be a page that is still open, or one that is
+        dead without the server knowing it yet.
+        """
+        player = self.players[index]
+        old, player["ws"] = player["ws"], ws
+        if old is not None:
+            await _send(old, {"type": "seat_moved"})
+
+    @property
+    def names_away(self) -> List[str]:
+        """The people whose seats wait for their return."""
+        return [
+            p["name"]
+            for i, p in enumerate(self.players)
+            if p["ws"] is None and i not in self.ai_players
+        ]
 
     def get_player_index(self, ws: WebSocket) -> Optional[int]:
         """Return the index of the player associated with the given WebSocket."""
@@ -207,10 +245,7 @@ class Room:
 
     def has_disconnected_player(self, name: str) -> bool:
         """Check if a human player with this name is disconnected and can reconnect."""
-        return any(
-            p["name"] == name and p["ws"] is None and i not in self.ai_players
-            for i, p in enumerate(self.players)
-        )
+        return self._free_seat(name) is not None
 
     def schedule_removal(self, seconds: float, remove: Callable[[], None]):
         """Call *remove* after *seconds*, unless somebody returns before that."""

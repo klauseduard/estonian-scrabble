@@ -131,9 +131,10 @@ class ScrabbleWebSocket {
   /**
    * @param {string} roomCode
    * @param {string} playerName
+   * @param {string|null} [seatToken] - opens the seat that this player had before
    */
-  joinRoom(roomCode, playerName) {
-    this.send({ action: "join_room", room_code: roomCode, player_name: playerName });
+  joinRoom(roomCode, playerName, seatToken = null) {
+    this.send({ action: "join_room", room_code: roomCode, player_name: playerName, seat_token: seatToken });
   }
 
   /** Another game with the same people, after a game is over. */

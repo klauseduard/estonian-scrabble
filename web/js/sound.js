@@ -30,7 +30,7 @@ export function setSound(on) {
 const files = new Map();
 
 async function _fetch(name) {
-  const response = await fetch(`snd/${name}.wav?v=20261226u`);
+  const response = await fetch(`snd/${name}.wav?v=20261226v`);
   if (!response.ok) throw new Error(`${response.status} ${name}`);
   return response.arrayBuffer();
 }
