@@ -5,6 +5,7 @@ import logging
 import random
 import secrets
 import string
+import time
 from typing import Any, Callable, Dict, List, Optional, Set, Tuple
 
 from fastapi import WebSocket, WebSocketDisconnect
@@ -49,6 +50,10 @@ class Room:
         self.players: List[Dict[str, Any]] = []
         self.game: Optional[GameState] = None
         self.started: bool = False
+        self.created_at: float = time.time()
+        self.started_at: Optional[float] = None
+        self.last_move_at: Optional[float] = None
+        self.empty_since: Optional[float] = None  # set while nobody is connected
         self.last_move: Optional[Dict[str, Any]] = None
         self.move_history: List[Dict[str, Any]] = []
         # Between a finished game and the next one in this room, the people who
@@ -165,6 +170,8 @@ class Room:
         self.clear_challenge(force_check=False)
         self.game = None
         self.started = False
+        self.started_at = None
+        self.last_move_at = None
         self.last_move = None
         self.move_history = []
         self.turn_hint = None
@@ -250,6 +257,7 @@ class Room:
     def schedule_removal(self, seconds: float, remove: Callable[[], None]):
         """Call *remove* after *seconds*, unless somebody returns before that."""
         self.cancel_removal()
+        self.empty_since = time.time()
 
         async def wait():
             await asyncio.sleep(seconds)
@@ -259,6 +267,7 @@ class Room:
 
     def cancel_removal(self):
         """Keep the room: a player is back."""
+        self.empty_since = None
         if self._removal_task is not None:
             self._removal_task.cancel()
             self._removal_task = None
@@ -278,6 +287,7 @@ class Room:
             move["hint"] = True
         self.turn_hint = None
         self.last_move = move
+        self.last_move_at = time.time()
         self.move_history.append(move)
 
     def turn_time_remaining(self) -> Optional[int]:
