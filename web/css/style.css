@@ -524,7 +524,8 @@ body {
   font-size: 13px;
   line-height: 1.6;
 }
-.two-letter-words summary {
+.two-letter-words summary,
+.looks summary {
   font-size: 14px;
   font-weight: 700;
   color: var(--text-gold);
