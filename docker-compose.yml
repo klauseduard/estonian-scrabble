@@ -3,4 +3,7 @@ services:
     build: .
     ports:
       - "${PORT:-8080}:8080"
+    environment:  # passed on when they are set, see README.md
+      - SCRABBLE_ADMIN_PASSWORD
+      - SCRABBLE_WORD_LOG
     restart: unless-stopped

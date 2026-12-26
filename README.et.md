@@ -1,130 +1,124 @@
 # Eesti Scrabble
 
-Eestikeelne Scrabble mitmekesi veebis mängimiseks. Toetab eesti keele eritähti (õ, ä, ö, ü, š, ž) ja kasutab Hunspelli sõnastikku morfoloogiliseks sõnade kontrolliks.
+Eestikeelne Scrabble, mida mängitakse brauseris: üksi arvuti vastu või kuni neljakesi, igaüks oma seadmes. Üks inimene käivitab serveri ja saadab teistele lingi. Teised ei pea midagi paigaldama ega kontot looma.
 
-**Mängi kohe**: [klauseduard.duckdns.org/scrabble](https://klauseduard.duckdns.org/scrabble/)
+Mäng tunneb eesti sõnade käände- ja pöördevorme. Tähtede valik ja arv, ka õ, ä, ö, ü, š ja ž puhul, vastab eestikeelse Scrabble'i ametlikule tähejaotusele.
 
-> **Märkus**: See projekt loodi algselt tehisintellekti abil (Cursor IDE + Claude) 2025. aastal. Veebipõhine mitmikmängu versioon loodi Claude Code'iga 2026. aastal.
+> [README in English](README.md)
 
-> [English documentation (README in English)](README.md)
+![Mäng nelja mängijaga: mängulaud, punktid, käigud ja sõnumid](screenshots/web_game.webp)
 
-## Funktsioonid
+| Avaleht | Ootesaal | Telefonis |
+|---|---|---|
+| ![Avaleht: mängulaud ja küünal](screenshots/web_first_page.webp) | ![Ootesaal: toa kood ja neli mängijat](screenshots/web_waiting_room.webp) | ![Sama mäng telefonis](screenshots/web_phone.webp) |
 
-- **2-4 mängijat** eraldi seadmetel WebSocketi kaudu
-- **Reaalajas** laua uuendused, punktide eelvaade, käiguteated
-- **Mängusisene vestlus** süsteemiteadetega käikude ja vaidlustuste kohta
-- **Käigu vaidlustamine** — vaidlusta mis tahes käik, palu mängijal tagasi võtta
-- **Heakskiidu palumine** — mängi sõnu, mida programm ei tunne, kui kõik mängijad nõustuvad
-- **Taasühendamine** — liitu mänguga uuesti, kui brauser jookseb kokku
-- **Resti ümberjärjestamine** — lohista tähti ümber järjestamiseks
-- **Tähtede vahetamine** — vaheta tähti kotist
-- **Avalik fuajee** — leia avatud mänge või loo enda oma
-- **Eestikeelne liides**
+## Võimalused
 
-## Ekraanipildid
+- **Mängijad.** Mängijaid on kaks kuni neli, nende seas võib olla nii inimesi kui ka arvutivastaseid. Arvutivastane on kas lihtne või tugev.
+- **Kutse.** Mänguga saab liituda lingi või neljatähelise koodiga.
+- **Vihje.** Kui sa ise sõna ei leia, küsi vihjet. Teised näevad, et sa seda tegid. Mängu looja saab vihjed välja lülitada.
+- **Lubamatu käik.** Kui käik ei sobi, ütleb mäng, miks.
+- **Heakskiit.** Sõna, mida sõnastikus ei ole, võib siiski lauale panna, kui teised mängijad selle heaks kiidavad.
+- **Vaidlustamine.** Viimase käigu saab vaidlustada. Arvuti käigu saad vaidlustada siis, kui oled mängus ainus inimene.
+- **Aeg.** Soovi korral saab mängu luues valida käiguaja või malekella.
+- **Vestlus ja käigud.** Sõnumid ja käigud on ühes loendis ajalises järjekorras. Vajuta loendis sõnale ja see avaneb [Sõnaveebis](https://sonaveeb.ee).
+- **Teise mängija käik.** Kui keegi teine käib, kostab kõigepealt koputus ja siis ilmuvad tähed ükshaaval lauale. Helid saab välja lülitada.
+- **Sätted.** Valida on kaks mängulauda, kuus tausta ja kolm loendi kujundust. Kui aken on piisavalt suur, saab valida ka 3D-vaate.
+- **Tagasi mängu.** Kui laadid lehe uuesti, oled kohe mängus tagasi. Kui tuled hiljem, on avalehel nupp, millega saad pooleli jäänud mängu jätkata. Kui kõik on mängust lahkunud, hoiab server seda alles veel kuus tundi, aga serveri taaskäivitamisel läheb mäng kaotsi.
 
-### Veebiversioon
+## Käivitamine
 
-![Fuajee](screenshots/web_lobby.png)
-*Fuajee — loo uus mäng või liitu toa koodiga*
-
-![Ootesaal](screenshots/web_waiting_room.png)
-*Ootesaal — jaga toa koodi sõpradega*
-
-![Mängulaud](screenshots/web_game_board.png)
-*Mängulaud koos punktidega, täherida ja vestlus*
-
-![Mäng vestlusega](screenshots/web_game_with_chat.png)
-*Mängusisene vestlus süsteemi käiguteadetega*
-
-### Töölauaversioon (Pygame)
-
-> *Ekraanipildid näitavad Pygame töölauaversiooni, mis on endiselt saadaval.*
-
-![Mängu algus](screenshots/game_start.png)
-*Töölaua mängulaud preemiumruutudega*
-
-![Korrektne sõna](screenshots/valid_word.png)
-*Korrektne sõna asetamine (roheline esiletõst)*
-
-## Kuidas mängida
-
-### Veebiversioon
-1. Ava mäng aadressil [klauseduard.duckdns.org/scrabble](https://klauseduard.duckdns.org/scrabble/)
-2. Sisesta oma nimi ja loo uus mäng või liitu toa koodiga
-3. Jaga 4-tähelist toa koodi sõpradega
-4. Klõpsa või lohista tähti restilt lauale
-5. Paremklõps (või puudutus) asetatud tähtedel, et need restile tagasi tuua
-6. Klõpsa **Kinnita käik** sõna esitamiseks
-7. Kui sõnastik ei tunne sõna, klõpsa **Palu heakskiitu** teiste mängijate nõusoleku küsimiseks
-
-### Töölauaversioon (Pygame)
-1. Käivita `python main.py`
-2. Vali mängijate arv (2-4) ja sisesta nimed
-3. Lohista tähti restilt lauale, paremklõps eemaldamiseks
-4. Klõpsa "Kinnita käik" või "Jäta vahele"
-
-## Veebiversioon
-
-Mäng sisaldab veebipõhist mitmikmängu režiimi WebSocketite kaudu.
-
-### Käivita lokaalselt
+Vaja on [uv](https://docs.astral.sh/uv/)-d ja Pythoni versiooni 3.12.
 
 ```bash
+git clone https://github.com/klauseduard/estonian-scrabble.git
+cd estonian-scrabble
 uv sync --group server
-uvicorn server.app:app
+uv run uvicorn server.app:app
 ```
 
-Ava http://localhost:8000 brauseris.
+Seejärel ava brauseris http://localhost:8000. Esimesel korral võtab käivitamine umbes 40 sekundit, sest server laadib alla Hunspelli sõnastiku ja koostab sõnagraafi, mille järgi arvuti käike otsib. Edaspidi kulub selleks mõni sekund.
 
-### Käivita Dockeriga
+Kui tahad mängida teistega samas võrgus, lisa viimasele käsule `--host 0.0.0.0`. Ava siis ka ise mäng oma arvuti võrguaadressil (näiteks `http://192.168.1.10:8000`), mitte aadressil localhost, sest kutselink võtab aadressi sinu brauseri aadressiribalt.
+
+Kui mõni mängija ei ole sinuga samas võrgus, peab serveril olema avalik HTTPS-aadress, näiteks pöördproksi (ingl *reverse proxy*) kaudu.
+
+### Docker
+
+Dockeris kasutab mäng sõnastikku `generated`, mida siin hoidlas ei ole. Seepärast katkeb `docker build` värskelt alla laaditud koopias. Koosta kõigepealt failid `generated_forms.txt`, `generated_no_clitic.txt` ja `attested_forms.txt`; need peavad olema kaustas `dict/`. Juhised on failis [CLAUDE.md](CLAUDE.md) lõigus „Generated lexicon“ (inglise keeles). Seejärel käivita:
 
 ```bash
 docker compose up --build
 ```
 
-Ava http://localhost:8080 brauseris.
+Mäng on aadressil http://localhost:8080.
 
-## Projekti struktuur
+### Serveri seaded
 
+Serverit saab seadistada keskkonnamuutujatega.
+
+| Muutuja | Tähendus |
+|---|---|
+| `SCRABBLE_LEXICON` | sõnastik: `hunspell` (vaikimisi) või `generated` |
+| `SCRABBLE_ADMIN_PASSWORD` | lehe `/admin` parool (ilma selleta on leht välja lülitatud); lehel on näha, kes mängib ja mis ajast saadik |
+| `SCRABBLE_WORD_LOG` | fail, kuhu server kogub sõnad, mida mäng ei tundnud (ilma mängijate nimedeta) |
+
+## Kuidas mängida
+
+1. Sisesta oma nimi.
+2. Vali arvutivastane või loo mäng ja saada teistele link.
+3. Vali riiulilt täht ja siis laualt ruut, kuhu selle paned. Arvutis saad tähti ka lohistada.
+4. Kuni käik on kinnitamata, saad tähe tagasi võtta: vajuta laual selle peale.
+5. Kui sõna on valmis, vajuta **Kinnita käik**.
+
+Mäng käib tavaliste Scrabble'i reeglite järgi, ainult tähed on eesti omad. Kui paned ühe käiguga lauale kõik seitse tähte, saad 50 lisapunkti. Reeglid leiad nupu **?** alt, sätted selle kõrvalt hammasratta alt.
+
+## Sõnastik
+
+Sõnastikke on kaks ja mõlemad tunnevad sõnade muutevorme.
+
+- **`hunspell`** on LibreOffice'i eesti sõnastik, mida on Scrabble'i jaoks parandatud. Server laadib selle alla esimesel käivitamisel. See sõnastik moodustab liitsõnu ise, ka selliseid, mida keegi ei kasuta. Inimene võib neid lauale panna, arvuti liitsõnu ei kasuta.
+- **`generated`** sisaldab 3,2 miljonit vormi: [Vabamorfi](https://github.com/Filosoft/vabamorf) leksikoni sõnad ja liitsõnad, mida on kasutatud eestikeelses Vikipeedias. See on rangem ja parem, aga tuleb eraldi koostada. Selle sõnastikuga on inimestel ja arvutil lubatud samad sõnad.
+
+[docs/algorithms.md](docs/algorithms.md) (inglise keeles) seletab, kuidas miljonid vormid mahuvad ühte megabaiti ja kuidas arvuti leiab kõik lubatud käigud.
+
+## Töölauaversioon
+
+Projekt algas 2025. aastal Pygame'i programmina, millega saab mängida mitmekesi ühe arvuti taga. Programm töötab endiselt, nii eesti kui ka inglise keeles:
+
+```bash
+uv sync
+uv run python main.py
 ```
-├── game/                   # Mängu loogika (Pygame-sõltumatu)
-│   ├── constants.py        # Tähtede jaotus, preemiumruudud
-│   ├── state.py            # Mängu oleku haldamine
-│   └── word_validator.py   # Sõnade valideerimise loogika
-├── server/                 # FastAPI WebSocket server
-│   ├── app.py              # WebSocket endpoindid ja mängu tegevused
-│   ├── room.py             # Tubade haldamine, taasühendamine
-│   └── serialization.py    # Mängu oleku JSON serialiseerimine
-├── web/                    # Veebi kasutajaliides
-│   ├── index.html          # Üheleheline rakendus
-│   ├── css/                # Stiililehed
-│   └── js/                 # Kliendipoolne loogika
-├── ui/                     # Pygame töölaua kasutajaliides
-├── tests/                  # Ühiktestid
-├── main.py                 # Pygame mängu käivitamine
-├── wordlist.py             # Hunspelli sõnastiku integratsioon
-├── Dockerfile              # Docker konteineriseerimiseks
-├── pyproject.toml          # Sõltuvused ja ruff/black seaded
-└── uv.lock                 # Lukustatud sõltuvuste versioonid
+
+![Töölauaversioon: laual on sõna HÕLM](screenshots/valid_word.png)
+
+## Kood
+
+| Kaust või fail | Sisu |
+|---|---|
+| `game/` | reeglid, sõnade kontroll, käikude otsimine |
+| `server/` | FastAPI server: mängutoad, WebSocketi sõnumid, admin-leht |
+| `web/` | veebileht: tavaline JavaScript ja CSS, kompileerida ei ole vaja midagi |
+| `wordlist.py`, `tools/`, `data/` | sõnastikud ja nende koostamine |
+| `main.py`, `ui/` | töölauaversioon |
+| `tests/` | testid |
+| `docs/` | dokumentatsioon |
+
+Testid käivitab käsk:
+
+```bash
+uv run python -m unittest discover tests
 ```
 
-## Veaotsing
+Koodi ülesehitust ja projekti reegleid kirjeldab põhjalikult [CLAUDE.md](CLAUDE.md) (inglise keeles).
 
-- **Veebiversioon**: Töötab igas kaasaegses brauseris. Kui WebSocket ühendus ebaõnnestub, kontrolli et sinu võrk ei blokeeri WebSocket liiklust.
-- **Töölauaversioon**: Vajab Python 3.12 ja Pygame. Käivita `uv sync` sõltuvuste installimiseks.
+Kui leiad vea või tahad midagi ette panna, kirjuta sellest [GitHubis](https://github.com/klauseduard/estonian-scrabble/issues) või aadressil klaus.eduard@gmail.com.
 
-## Tulevased ideed
+## Päritolu ja litsents
 
-- Tehisintellekti vastane reguleeritava raskusastmega
-- Statistika jälgimine (kõrgeimad punktid, pikimad sõnad)
-- Mängude salvestamine/jätkamine üle serveri taaskäivituste
-- Sõnade valideerimise parandamine (spylls'il on [teadaolevaid valepositiivseid](https://github.com/klauseduard/estonian-scrabble/issues/32))
+See on hobiprojekt ja ühtlasi katse programmeerida tehisaru abil. Töölauaversioon valmis 2025. aastal Cursoriga, veebiversioon 2026. aastal Claude Code'iga. Avalehe küünlapildi tegi OpenAI Codex.
 
-## Abi
+Koodi võib kasutada MIT-litsentsi tingimustel.
 
-Vigadest teatamine ja ettepanekud: [GitHub Issues](https://github.com/klauseduard/estonian-scrabble/issues) või email klaus.eduard@gmail.com
-
-## Litsents
-
-See projekt on avatud lähtekoodiga ja saadaval MIT litsentsi all.
+Helid kaustas `web/snd/` on vabalt kasutatavad (CC0). Need on pärit Kenney pakkidest [Casino Audio](https://kenney.nl/assets/casino-audio), [Impact Sounds](https://kenney.nl/assets/impact-sounds) ja [RPG Audio](https://kenney.nl/assets/rpg-audio), klahvide helid aga unicaegames'i pakist [Keyboard Soundpack 1](https://opengameart.org/content/keyboard-soundpack-1-typing-and-single-keystrokes).
