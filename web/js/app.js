@@ -3,8 +3,8 @@
  * Handles view routing (lobby <-> game) and orchestrates all modules.
  */
 
-import ScrabbleWebSocket from "./websocket.js?v=20261226l";
-import { initBoard, updateBoard, showBlankPicker } from "./board.js?v=20261226l";
+import ScrabbleWebSocket from "./websocket.js?v=20261226m";
+import { initBoard, updateBoard, showBlankPicker } from "./board.js?v=20261226m";
 import {
   initRack,
   updateRack,
@@ -17,8 +17,8 @@ import {
   resetRackOrder,
   shuffleRack,
   localToServerIdx,
-} from "./rack.js?v=20261226l";
-import { addMessage, addStoryMove, atEnd, colourClass, nameTile } from "./talk.js?v=20261226l";
+} from "./rack.js?v=20261226m";
+import { addMessage, addStoryMove, atEnd, colourClass, linkWords, nameTile } from "./talk.js?v=20261226m";
 
 /* ------------------------------------------------------------------ */
 /*  State                                                              */
@@ -1043,7 +1043,8 @@ function _renderClocks() {
  * What the line says and which of its buttons it needs. All of it comes from
  * the state, so that a reload cannot make a question disappear while the game
  * still waits for the answer.
- * @returns {{text: string, kind?: "good"|"refused", buttons?: HTMLElement[]}}
+ * @returns {{text: string, kind?: "good"|"refused", buttons?: HTMLElement[], moves?: object[]}}
+ *   *moves* are those whose words the text names
  */
 function _lineContent(isMyTurn) {
   const { approval, last_move: lastMove, recent_moves: recent } = gameState;
@@ -1081,18 +1082,21 @@ function _lineContent(isMyTurn) {
   const canChallenge = lastMove?.challengeable && lastMove.player_name !== _getMyName();
   const buttons = canChallenge ? [challengeBtn] : [];
   if (isMyTurn && recent.length === 0) return { text: TEXT.yourTurn, buttons };
-  if (isMyTurn && recent.length === 1) return { text: _moveText(recent[0]), buttons };
+  if (isMyTurn && recent.length === 1) return { text: _moveText(recent[0]), buttons, moves: recent };
 
   const parts = recent.map((move) => `${move.player_name}: ${_shortMoveText(move)}`);
   if (!isMyTurn) {
     parts.unshift(TEXT.waiting(gameState.players[gameState.current_player_index].name));
   }
-  return { text: parts.join(" · "), buttons };
+  return { text: parts.join(" · "), buttons, moves: recent };
 }
 
 function _renderLine(isMyTurn) {
-  const { text, kind, buttons = [] } = _lineContent(isMyTurn);
-  if (lineText.textContent !== text) lineText.textContent = text;  /* read aloud once */
+  const { text, kind, buttons = [], moves = [] } = _lineContent(isMyTurn);
+  if (lineText.textContent !== text) {  /* read aloud once */
+    const words = moves.flatMap((move) => (move.words || []).map((entry) => entry.word));
+    lineText.replaceChildren(...linkWords(text, words));
+  }
   line.classList.toggle("line--good", kind === "good");
   line.classList.toggle("line--refused", kind === "refused");
   for (const button of [forceSubmitBtn, challengeBtn, forcedWordOk]) {
@@ -1884,7 +1888,7 @@ function _storyOf(move) {
     ...(move.forced ? ["⚠"] : []),
     hint,
   ].filter(Boolean).join(" ");
-  return { name: move.player_name, word: main, more, score: move.total_score };
+  return { name: move.player_name, word: main, more, others: words, score: move.total_score };
 }
 
 /** A pass or an exchange, for a list where the name stands before it. */
@@ -1904,13 +1908,13 @@ function _moveItem(move) {
     name.textContent = move.challenged;
     what.textContent = TEXT.tookBack;
   } else if (move.action === "word") {
-    what.textContent = _wordsOf(move);
+    what.append(...linkWords(_wordsOf(move), move.words.map((entry) => entry.word)));
     if (move.bonus) {
-      what.textContent += ` (+${move.bonus})`;
+      what.append(` (+${move.bonus})`);
       what.title = `${move.bonus} lisapunkti kõigi seitsme tähe eest`;
     }
     if (move.forced) {
-      what.textContent += " ⚠";
+      what.append(" ⚠");
       what.title = "Sõnastikuväline sõna, mängijate heakskiidul";
     }
     const score = document.createElement("em");
@@ -1919,7 +1923,7 @@ function _moveItem(move) {
   } else {
     what.textContent = _eventText(move);
   }
-  if (move.hint) what.textContent += ` (${TEXT.askedHint})`;
+  if (move.hint) what.append(` (${TEXT.askedHint})`);
   return item;
 }
 

@@ -65,6 +65,18 @@
   .table:not(.table--solo) .story-move--long b { grid-column: 1 / 3; }
   .table:not(.table--solo) .story-move--long .story-move__word { order: 1; grid-column: 1 / -1; }
 }
+/* ---- A played word leads to Sõnaveeb, and hardly shows it ---- */
+
+.word-link {
+  color: inherit;
+  text-decoration: underline dotted 1px rgba(255, 255, 255, 0.38);
+  text-underline-offset: 0.22em;
+}
+.table[data-talk="paper"] .talk .word-link { text-decoration-color: rgba(31, 42, 53, 0.42); }
+.word-link:hover, .word-link:focus-visible { text-decoration: underline solid 1px currentColor; }
+.story-move__word { color: inherit; text-decoration: none; }
+.story-move__word:hover .mini-tile, .story-move__word:focus-visible .mini-tile { border-color: var(--text-gold); }
+
 .story-move--last .mini-tile { border-color: #E8A030; box-shadow: 0 0 0 1px #E8A030; }
 /* After a move the name is needed again */
 .table[data-talk="story"] .msg--after-move { padding-top: 0.32em; }

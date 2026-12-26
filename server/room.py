@@ -84,6 +84,8 @@ class Room:
         # Words of this game that the word log already holds, and those of the
         # forced move that are not in the dictionary
         self.logged_words: Set[Tuple[str, str]] = set()
+        # Words of the computer that the player challenged; it leaves them alone in this game
+        self.challenged_words: Set[str] = set()
         self.forced_unknown_words: List[str] = []
         self._removal_task: Optional[Any] = None  # asyncio.Task, set while nobody is connected
 
@@ -100,6 +102,15 @@ class Room:
             for i, p in enumerate(self.players)
             if p["ws"] is not None and i not in self.ai_players
         )
+
+    @property
+    def one_human(self) -> bool:
+        """Whether a single person plays, against one or more computers."""
+        return len(self.players) - len(self.ai_players) == 1
+
+    @property
+    def computer_names(self) -> Set[str]:
+        return {self.players[i]["name"] for i in self.ai_players}
 
     def add_player(self, name: str, ws: WebSocket) -> int:
         """Seat a player after the people and before the computers. Return the index."""
@@ -157,6 +168,7 @@ class Room:
         self.turn_hint = None
         self.clock_remaining = []
         self.logged_words.clear()
+        self.challenged_words.clear()
         self.forced_unknown_words = []
 
     def seat_viewer(self, ws: WebSocket) -> int:

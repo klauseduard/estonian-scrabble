@@ -22,7 +22,7 @@ import itertools
 import random
 import time
 from dataclasses import dataclass, field
-from typing import Dict, List, Optional, Set, Tuple
+from typing import AbstractSet, Dict, List, Optional, Set, Tuple
 
 from .constants import (
     DOUBLE_LETTER_SCORE,
@@ -761,12 +761,16 @@ def select_move(
     wordlist,
     first_move: bool = False,
     difficulty: str = "fast",
+    avoid: AbstractSet[str] = frozenset(),
 ) -> Optional[Move]:
     """Find and select a move for the given mode.
 
     Modes: "easy" (deliberately mild — picks a mid-range move, never
     the best) and "strong" (heuristic best). Legacy names are mapped:
     easy = easy; medium, hard and fast = strong.
+
+    No move forms a word of *avoid*, also not as a cross-word: a player has
+    challenged those words.
 
     Returns None if no valid move exists (AI should pass or exchange).
     """
@@ -777,6 +781,8 @@ def select_move(
     # For the brute-force fallback, easy only needs the quick search
     gen_mode = "fast" if mode == "easy" else "strong"
     moves = find_all_moves(board, rack, wordlist, first_move, mode=gen_mode)
+    if avoid:
+        moves = [move for move in moves if avoid.isdisjoint(move.words_formed)]
 
     if not moves:
         return None

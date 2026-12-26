@@ -6,7 +6,7 @@ import tempfile
 import unittest
 
 from server.word_log import WordLog
-from tools.refused_words import summarise
+from tools.refused_words import challenged, summarise
 
 
 class TestWordLog(unittest.TestCase):
@@ -57,6 +57,19 @@ class TestSummary(unittest.TestCase):
     def test_words_that_the_list_holds_by_now_are_left_out(self):
         lines = ["2026-12-25\trefused\triidepuu", "2026-12-25\trefused\tks"]
         self.assertEqual(summarise(lines, known=lambda w: w == "riidepuu"), [("ks", 1, 0)])
+
+    def test_challenged_words_have_a_list_of_their_own(self):
+        lines = [
+            "2026-12-26\tchallenged\ttöökarule",
+            "2026-12-26\tchallenged\tuigi",
+            "2026-12-26\tchallenged\tuigi",
+            "2026-12-26\tchallenged\tblorg",
+            "2026-12-26\trefused\tks",
+        ]
+        self.assertEqual(summarise(lines, known=lambda w: False), [("ks", 1, 0)])
+        self.assertEqual(
+            challenged(lines, known=lambda w: w != "blorg"), [("uigi", 2), ("töökarule", 1)]
+        )
 
 
 if __name__ == "__main__":

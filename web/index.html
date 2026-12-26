@@ -14,15 +14,15 @@
   <link rel="preconnect" href="https://fonts.googleapis.com">
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
   <link href="https://fonts.googleapis.com/css2?family=JetBrains+Mono:wght@700&family=Noto+Sans:wght@400;600;700&display=swap" rel="stylesheet">
-  <link rel="stylesheet" href="css/style.css?v=20261226l">
-  <link rel="stylesheet" href="css/board.css?v=20261226l">
-  <link rel="stylesheet" href="css/table.css?v=20261226l">
-  <link rel="stylesheet" href="css/surface.css?v=20261226l">
-  <link rel="stylesheet" href="css/talk.css?v=20261226l">
-  <link rel="stylesheet" href="css/candle.css?v=20261226l">
-  <link rel="stylesheet" href="css/view3d.css?v=20261226l">
-  <link rel="stylesheet" href="css/first.css?v=20261226l">
-  <link rel="stylesheet" href="css/responsive.css?v=20261226l">
+  <link rel="stylesheet" href="css/style.css?v=20261226m">
+  <link rel="stylesheet" href="css/board.css?v=20261226m">
+  <link rel="stylesheet" href="css/table.css?v=20261226m">
+  <link rel="stylesheet" href="css/surface.css?v=20261226m">
+  <link rel="stylesheet" href="css/talk.css?v=20261226m">
+  <link rel="stylesheet" href="css/candle.css?v=20261226m">
+  <link rel="stylesheet" href="css/view3d.css?v=20261226m">
+  <link rel="stylesheet" href="css/first.css?v=20261226m">
+  <link rel="stylesheet" href="css/responsive.css?v=20261226m">
 </head>
 <body>
 
@@ -273,7 +273,7 @@
           <li><strong>Vihje</strong> — mäng laob sinu tähtedest prooviks lauale ühe lubatud sõna ja sina otsustad, kas kinnitad käigu või võtad tähed tagasi. Teised näevad, et küsisid vihjet.</li>
           <li><strong>Vaheta</strong> — pane tähti kotti tagasi ja võta sama palju uusi (kotis peab olema vähemalt 7 tähte); sellega on käik tehtud.</li>
           <li><strong>Palu heakskiitu</strong> — ilmub, kui sõna ei ole sõnastikus ja mängus on peale sinu veel mõni inimene. Teised kas kiidavad sõna heaks või vaidlustavad selle.</li>
-          <li><strong>Vaidlusta</strong> — teise inimese viimase käigu saad vaidlustada, kuni järgmine mängija oma käiku alustab. Kas käik tagasi võtta, otsustab see, kes selle tegi.</li>
+          <li><strong>Vaidlusta</strong> — viimase käigu saad vaidlustada, kuni järgmine mängija esimese tähe lauale paneb. Kui mängid üksi arvuti vastu, võtab arvuti vaidlustatud käigu alati tagasi, teeb uue ja samu sõnu selles mängus enam ei kasuta. Kui mängus on mitu inimest, saad vaidlustada ainult inimese käigu ja käigu tegija otsustab ise, kas võtab selle tagasi.</li>
         </ul>
         <h3>Mängu lõpp</h3>
         <p>Mäng saab läbi, kui kott on tühi ja keegi on kõik oma tähed ära pannud, või kui kõik järjest käigu vahele jätavad. Riiulile jäänud tähtede punktid lähevad skoorist maha. Kui su aeg malekellaga mängides otsa saab, läheb iga alustatud lisaminuti eest maha 10 punkti.</p>
@@ -298,7 +298,8 @@
         </details>
         <h3>Sõnastik</h3>
         <p>Mängu sõnastik põhineb Vabamorfil, Filosofti vabal tarkvaral, mis tunneb eesti keele sõnu ja nende vorme. Sõnastikus on nende sõnade kõik vormid, ka gi- ja ki-liitega. Lisatud on liitsõnu ja mine-lõpulisi nimisõnu, mis esinevad eestikeelses Vikipeedias. Pärisnimesid sõnastikus ei ole. Arvuti mängib sama sõnastikuga.</p>
-        <p>Mõni eesti keele sõna on siiski puudu. Sõnad, mida mäng ei tunne või mille mängijad heaks kiidavad, salvestatakse serverisse, et puuduvad sõnad saaks hiljem sõnastikku lisada. Mängija nime ega toa koodi ei salvestata.</p>
+        <p>Mõni eesti sõna on siiski puudu. Et sõnastikku saaks parandada, salvestab mäng serverisse sõnad, mida ta ei tunne (ka need, mille mängijad ise heaks kiitsid), ja arvuti sõnad, mille mängija vaidlustas. Mängija nime ega toa koodi ei salvestata.</p>
+        <p>Lauale laotud sõna saad otsida Eesti Keele Instituudi Sõnaveebist: vajuta käikude loendis sõnale. Kui seda Sõnaveebis pole, ei pruugi sõna veel vale olla: gi- ja ki-liitega vorme ega kõiki liitsõnu seal ei ole.</p>
         <h3>Projektist</h3>
         <p>See on hobiprojekt ja ühtlasi katse programmeerida tehisaru abil. Töölauaversioon (Pygame) valmis 2025. aastal Cursoriga, veebiversioon ja võrgumäng lisandusid 2026. aastal Claude Code'iga. Avalehe küünlapildi tegi OpenAI Codex. Kui eestikeelsed tekstid tunduvad kohati kohmakad, siis selgituseks olgu öeldud, et need kirjutas Claude, mille emakeel ei ole eesti keel. Lähtekood: <a href="https://github.com/klauseduard/estonian-scrabble" target="_blank">GitHub</a></p>
         <h3>Vead ja ettepanekud</h3>
@@ -321,6 +322,6 @@
     </div>
   </div>
 
-  <script type="module" src="js/app.js?v=20261226l"></script>
+  <script type="module" src="js/app.js?v=20261226m"></script>
 </body>
 </html>

@@ -443,14 +443,17 @@ def _score_text(words: List[Dict[str, Any]], bonus: int) -> str:
 
 
 async def _choose_move(
-    game: GameState, difficulty: str, max_blanks: Optional[int] = None
+    room: Room, difficulty: str, max_blanks: Optional[int] = None
 ) -> Optional[Move]:
     """Search a move for the current player in a thread, so that other games go on.
 
-    With *max_blanks* the move uses at most so many blank tiles.
+    With *max_blanks* the move uses at most so many blank tiles. It never
+    forms a word that a player has challenged in this game.
     game.wordlist.strict is resolved in there too: its first access may load
     the strict dictionary, which takes seconds.
     """
+    game = room.game
+    avoid = frozenset(room.challenged_words)
     board = [row[:] for row in game.board]
     rack = list(game.current_player.rack)
     if max_blanks is not None:
@@ -459,7 +462,7 @@ async def _choose_move(
     first_move = game.first_move
     return await asyncio.get_running_loop().run_in_executor(
         None,
-        lambda: select_move(board, rack, game.wordlist.strict, first_move, difficulty),
+        lambda: select_move(board, rack, game.wordlist.strict, first_move, difficulty, avoid),
     )
 
 
@@ -479,10 +482,11 @@ async def _execute_ai_turn(room: Room):
 
     The AI validates its candidate words against the STRICT dictionary
     (compounding disabled) — brute-force move generation finds compound
-    seams a human never would (see issue #33). Its moves are committed
-    with an immediate tile draw and no challenge snapshot: AI moves are
-    not challengeable (#37); the recourse for a bad word is the
-    blocklist.
+    seams a human never would (see issue #33).
+
+    Against a single person its moves can be challenged, and the person
+    decides. Among several people they cannot (#37): one of them could take
+    every move from the computer.
     """
     game = room.game
     if game is None or game.game_over:
@@ -492,18 +496,25 @@ async def _execute_ai_turn(room: Room):
     if player_idx not in room.ai_players:
         return
 
+    turn = len(room.move_history)
+
+    def overtaken() -> bool:
+        """Whether this turn is over: time ran out, or a move before it was taken back."""
+        return (
+            room.game is not game
+            or game.game_over
+            or game.current_player_idx != player_idx
+            or len(room.move_history) != turn
+        )
+
     # Small delay for natural feel
     await asyncio.sleep(1.5)
-
-    # Re-check after delay (game state may have changed)
-    if game.game_over or game.current_player_idx != player_idx:
+    if overtaken():
         return
 
     difficulty = room.players[player_idx].get("difficulty", "medium")
-    move = await _choose_move(game, difficulty)
-
-    # Re-check again after executor completes
-    if game.game_over or game.current_player_idx != player_idx:
+    move = await _choose_move(room, difficulty)
+    if overtaken():
         return
 
     player_name = game.players[player_idx].name
@@ -527,6 +538,9 @@ async def _execute_ai_turn(room: Room):
             await _maybe_run_ai_turn(room)
     else:
         room.clear_challenge()
+        # Before the tiles are laid, or a move taken back would leave them on the board
+        if room.one_human:
+            room.save_snapshot(player_name)
         _lay_tiles(game, move)
 
         # Capture score info before commit
@@ -536,11 +550,12 @@ async def _execute_ai_turn(room: Room):
         total_score = sum(s for _, s in score_breakdown) + bonus
         placed_positions = [{"row": r, "col": c} for r, c in game.current_turn_tiles]
 
-        # No snapshot and no deferred draw: AI moves are not challengeable
-        # and nobody can peek at the AI's rack.
+        # The new tiles are drawn at once: nobody sees the AI's rack, and the
+        # snapshot puts them back into the bag.
         success = game.commit_turn(force=False, defer_draw=False)
         if not success:
             # Shouldn't happen with AI-generated moves, but handle gracefully
+            room.clear_challenge()
             game.next_player()
             room.record_move({"action": "pass", "player_name": player_name})
             _arm_turn_timer(room)
@@ -556,7 +571,7 @@ async def _execute_ai_turn(room: Room):
                 "bonus": bonus,
                 "total_score": total_score,
                 "tiles": placed_positions,
-                "challengeable": False,
+                "challengeable": room.one_human,
                 "forced": False,
             }
         )
@@ -996,7 +1011,7 @@ async def _handle_hint(ws: WebSocket, room: Room):
         turn = len(room.move_history)
         # A blank is worth keeping, and each one makes the search ten times longer
         for max_blanks in range(game.current_player.rack.count("_") + 1):
-            move = await _choose_move(game, "easy", max_blanks)
+            move = await _choose_move(room, "easy", max_blanks)
             if room.game is not game or game.game_over or len(room.move_history) != turn:
                 return  # the time ran out meanwhile, and the turn is over
             if move is not None:
@@ -1302,7 +1317,11 @@ async def _settle_dropped_challenge(room: Room):
 
 
 async def _handle_challenge(ws: WebSocket, room: Room):
-    """A player challenges the last committed word. Asks the challenged player to undo."""
+    """A player challenges the last committed word.
+
+    The challenged person is asked to take the move back. A computer has
+    nobody to ask, so its move goes at once.
+    """
     game = room.game
     if game is None or game.game_over:
         await _send_error(ws, _ERR_NO_GAME)
@@ -1326,6 +1345,13 @@ async def _handle_challenge(ws: WebSocket, room: Room):
     # Already a pending challenge
     if room._challenge_pending is not None:
         await _send_error(ws, _ERR_CHALLENGE_PENDING)
+        return
+
+    if room._challengeable_player in room.computer_names:
+        words = [entry["word"].lower() for entry in room.move_history[-1]["words"]]
+        room.challenged_words.update(words)
+        _log_words(room, "challenged", words)
+        await _take_move_back(room, challenger_name, room._challengeable_player)
         return
 
     room._challenge_pending = {
@@ -1364,10 +1390,15 @@ async def _handle_challenge_accept(ws: WebSocket, room: Room):
     challenger = room._challenge_pending["challenger"]
     challenged = room._challenge_pending["challenged"]
 
-    if not room.restore_snapshot():
+    if room._pre_commit_snapshot is None:
         await _send_error(ws, _ERR_CANNOT_UNDO)
         return
+    await _take_move_back(room, challenger, challenged)
 
+
+async def _take_move_back(room: Room, challenger: str, challenged: str):
+    """Undo the last move and let the one who made it play again."""
+    room.restore_snapshot()
     room.record_move(
         {
             "action": "challenge_accepted",
@@ -1384,7 +1415,7 @@ async def _handle_challenge_accept(ws: WebSocket, room: Room):
             "challenged": challenged,
         }
     )
-    await _announce(room, f"{challenged} võttis käigu tagasi.")
+    await _announce(room, f"{challenged} võttis käigu tagasi.", about_move=True)
     _arm_turn_timer(room)
     await room.broadcast_game_state()
     await _maybe_run_ai_turn(room)
