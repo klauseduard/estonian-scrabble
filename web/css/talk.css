@@ -131,8 +131,8 @@
 .table[data-talk="paper"] #chat-messages li { padding: 0 2px calc(var(--square) / 2); line-height: var(--square); }
 .table[data-talk="paper"] .msg { color: var(--p); }
 .table[data-talk="paper"] .msg__name::after { content: ":"; }
-.table[data-talk="paper"] .talk__write .field { background: rgba(255, 255, 255, 0.55); }
-.table[data-talk="paper"] .talk__write .key { border-color: transparent; background: #2f4254; color: #FFFFFF; }
+.table[data-talk="paper"]:not(.table--solo) .talk__write .field { background: rgba(255, 255, 255, 0.55); }
+.table[data-talk="paper"]:not(.table--solo) .talk__write .key { border-color: transparent; background: #2f4254; color: #FFFFFF; }
 
 /* ---- A wide window: the messages grow from below, instead of standing empty ---- */
 
