@@ -102,31 +102,3 @@
 .surface__end:first-child { left: 0; }
 .surface__end:last-child { right: 0; }
 .surface__end i { position: absolute; left: 50%; top: 50%; width: 200vh; height: 100px; transform: translate(-50%, -50%) rotate(90deg); background-position: 0 120px; filter: brightness(1.12); }
-
-/* ---- The choice in the help window ---- */
-
-.surfaces { display: grid; grid-template-columns: repeat(6, minmax(0, 1fr)); gap: 8px; }
-.surfaces button {
-  aspect-ratio: 1;
-  min-height: 44px;
-  padding: 0;
-  border: 2px solid rgba(255, 255, 255, 0.25);
-  border-radius: 8px;
-  background-size: 190px auto;
-  background-position: 50% 30%;
-  cursor: pointer;
-}
-.surfaces button[aria-checked="true"] { border-color: var(--text-gold); box-shadow: 0 0 0 2px var(--text-gold); }
-.surfaces button:focus-visible { outline: 2px solid #FFFFFF; outline-offset: 3px; }
-.surfaces [data-surface="rag"] { background-image: url("../img/rag.webp"); }
-.surfaces [data-surface="wood"] { background: #43372e url("../img/wood.webp") 0 0 / 300px auto; background-blend-mode: soft-light; }
-.surfaces [data-surface="knit"] { background-image: url("../img/knit.webp"); }
-.surfaces [data-surface="plaid"] { background-image: url("../img/plaid.webp"); }
-.surfaces [data-surface="check"] { background-image: url("../img/check.webp"); }
-.surfaces [data-surface="plain"] { background: var(--page-bg); }
-.surfaces__name { margin: 6px 0 0; }
-
-@media (max-width: 599px) {
-  .surfaces { grid-template-columns: repeat(3, minmax(0, 1fr)); }
-  .surfaces button { aspect-ratio: 5 / 3; }
-}

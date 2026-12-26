@@ -2,7 +2,7 @@
  * Tile rack rendering, drag-and-drop, and tap-to-select interaction.
  */
 
-import { getLetterPoints } from "./constants.js?v=20261226o";
+import { getLetterPoints } from "./constants.js?v=20261226p";
 
 /** @type {HTMLElement|null} */
 let rackEl = null;

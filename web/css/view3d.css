@@ -16,7 +16,7 @@
 .cloth, .view3d-choice { display: none; }
 
 @media (min-aspect-ratio: 5/4) and (min-width: 1000px) and (min-height: 560px) {
-  .view3d-choice { display: block; }
+  .view3d-choice { display: flex; }
 
   #game-view[data-view="3d"] {
     --margin: var(--cell-size);                    /* of the table, before and behind the board */

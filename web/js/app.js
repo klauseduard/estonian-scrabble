@@ -3,8 +3,8 @@
  * Handles view routing (lobby <-> game) and orchestrates all modules.
  */
 
-import ScrabbleWebSocket from "./websocket.js?v=20261226o";
-import { initBoard, updateBoard, showBlankPicker } from "./board.js?v=20261226o";
+import ScrabbleWebSocket from "./websocket.js?v=20261226p";
+import { initBoard, updateBoard, showBlankPicker } from "./board.js?v=20261226p";
 import {
   initRack,
   updateRack,
@@ -17,8 +17,8 @@ import {
   resetRackOrder,
   shuffleRack,
   localToServerIdx,
-} from "./rack.js?v=20261226o";
-import { addMessage, addStoryMove, atEnd, colourClass, linkWords, nameTile } from "./talk.js?v=20261226o";
+} from "./rack.js?v=20261226p";
+import { addMessage, addStoryMove, atEnd, colourClass, linkWords, nameTile } from "./talk.js?v=20261226p";
 
 /* ------------------------------------------------------------------ */
 /*  State                                                              */
@@ -380,6 +380,7 @@ function _backToLobby() {
   lobbyView.classList.remove("lobby--invited");
   gameOverOverlay.classList.add("hidden");
   infoModal.classList.add("hidden");
+  _showLooks(false);
   showView(lobbyView);
   _resetClientState();
 }
@@ -1670,7 +1671,9 @@ document.getElementById("open-test-tab").addEventListener("click", (e) => {
 
 /* Info / Help modal */
 infoBtn.addEventListener("click", () => {
+  _showLooks(false);
   infoModal.classList.remove("hidden");
+  helpTabs.find((tab) => tab.tabIndex === 0).focus();
 });
 infoClose.addEventListener("click", () => {
   infoModal.classList.add("hidden");
@@ -1679,7 +1682,28 @@ infoModal.addEventListener("click", (e) => {
   if (e.target === infoModal) infoModal.classList.add("hidden");
 });
 document.addEventListener("keydown", (e) => {
-  if (e.key === "Escape") infoModal.classList.add("hidden");
+  if (e.key !== "Escape") return;
+  infoModal.classList.add("hidden");
+  _showLooks(false);
+});
+
+/* The panel for the looks */
+const looksPanel = document.getElementById("looks");
+const looksBtn = document.getElementById("looks-btn");
+
+function _showLooks(show) {
+  looksPanel.classList.toggle("hidden", !show);
+  looksBtn.setAttribute("aria-expanded", String(show));
+  if (show) looksPanel.querySelector(".looks").focus();
+}
+
+looksBtn.addEventListener("click", () => _showLooks(true));
+looksPanel.addEventListener("click", (e) => {
+  if (e.target === looksPanel) _showLooks(false);
+});
+document.getElementById("looks-close").addEventListener("click", () => {
+  _showLooks(false);
+  if (looksBtn.offsetParent) looksBtn.focus();
 });
 
 /* The parts of the help window behind their tabs; it stays where the player left it */
@@ -1738,11 +1762,29 @@ function _keepChoice(row, attribute, storageKey, onChange = () => {}) {
 
 const surfaceRow = document.getElementById("surface-row");
 surfaceRow.querySelectorAll("button").forEach((button) => { button.title = button.getAttribute("aria-label"); });
-_keepChoice(surfaceRow, "surface", "scrabble-surface", (button) => {
-  document.getElementById("surface-name").textContent = button.title;
-});
+_keepChoice(surfaceRow, "surface", "scrabble-surface");
 _keepChoice(document.getElementById("board-look-row"), "board", "scrabble-board");
-_keepChoice(document.getElementById("view-row"), "view", "scrabble-view");
+
+/* The 3D view is on or off, so it has a switch */
+const viewSwitch = document.getElementById("view-switch");
+
+function _setView(view) {
+  gameView.dataset.view = view;
+  viewSwitch.setAttribute("aria-checked", String(view === "3d"));
+  document.getElementById("view-state").textContent = view === "3d" ? "Sees" : "Väljas";
+}
+
+viewSwitch.addEventListener("click", () => {
+  _setView(gameView.dataset.view === "3d" ? "flat" : "3d");
+  try {
+    localStorage.setItem("scrabble-view", gameView.dataset.view);
+  } catch { /* no storage: the choice lasts until the page closes */ }
+});
+_setView(gameView.dataset.view);
+try {
+  if (localStorage.getItem("scrabble-view") === "flat") _setView("flat");
+} catch { /* no storage: the first view stays */ }
+
 /* The story has the moves in it, so the tab that shows them must not stay chosen */
 _keepChoice(document.getElementById("talk-look-row"), "talk", "scrabble-talk", () => _showMoves(false));
 
