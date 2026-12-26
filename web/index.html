@@ -14,14 +14,14 @@
   <link rel="preconnect" href="https://fonts.googleapis.com">
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
   <link href="https://fonts.googleapis.com/css2?family=JetBrains+Mono:wght@700&family=Noto+Sans:wght@400;600;700&display=swap" rel="stylesheet">
-  <link rel="stylesheet" href="css/style.css?v=20261226g">
-  <link rel="stylesheet" href="css/board.css?v=20261226g">
-  <link rel="stylesheet" href="css/table.css?v=20261226g">
-  <link rel="stylesheet" href="css/surface.css?v=20261226g">
-  <link rel="stylesheet" href="css/talk.css?v=20261226g">
-  <link rel="stylesheet" href="css/candle.css?v=20261226g">
-  <link rel="stylesheet" href="css/first.css?v=20261226g">
-  <link rel="stylesheet" href="css/responsive.css?v=20261226g">
+  <link rel="stylesheet" href="css/style.css?v=20261226h">
+  <link rel="stylesheet" href="css/board.css?v=20261226h">
+  <link rel="stylesheet" href="css/table.css?v=20261226h">
+  <link rel="stylesheet" href="css/surface.css?v=20261226h">
+  <link rel="stylesheet" href="css/talk.css?v=20261226h">
+  <link rel="stylesheet" href="css/candle.css?v=20261226h">
+  <link rel="stylesheet" href="css/first.css?v=20261226h">
+  <link rel="stylesheet" href="css/responsive.css?v=20261226h">
 </head>
 <body>
 
@@ -115,7 +115,7 @@
   </div>
 
   <!-- ===== GAME VIEW ===== -->
-  <div id="game-view" class="table hidden" data-surface="rag" data-board="plain" data-talk="story">
+  <div id="game-view" class="table hidden" data-surface="rag" data-board="candle" data-talk="story">
     <!-- What the board lies on (surface.css): the material, the edge of the table,
          the candlelight, and a glow of it over everything -->
     <div class="surface" aria-hidden="true">
@@ -141,7 +141,7 @@
          column beside the board, and in a wide window the messages on their own -->
     <section id="talk" class="talk" aria-label="Vestlus ja käigud">
       <div class="talk__head" role="tablist">
-        <button id="tab-chat" class="talk__tab" role="tab" aria-selected="true" aria-controls="chat-section"><span class="for-chat">Vestlus</span><span class="for-story">Vestlus ja käigud</span> <span class="unread hidden" aria-hidden="true"></span></button>
+        <button id="tab-chat" class="talk__tab" role="tab" aria-selected="true" aria-controls="chat-section"><span class="for-chat">Vestlus</span><span class="for-story">Vestlus ja käigud</span><span class="for-solo">Käigud</span> <span class="unread hidden" aria-hidden="true"></span></button>
         <button id="tab-history" class="talk__tab" role="tab" aria-selected="false" aria-controls="history-section">Käigud</button>
         <button id="talk-close" class="talk__close" aria-label="Sulge">✕</button>
       </div>
@@ -225,8 +225,8 @@
         <h2>Eesti Scrabble</h2>
         <h3 id="board-look-label">Mängu kujundus</h3>
         <div id="board-look-row" class="choice" role="radiogroup" aria-labelledby="board-look-label">
-          <button type="button" class="key" role="radio" data-board="plain">Tavaline</button>
           <button type="button" class="key" role="radio" data-board="candle">Küünlavalgel</button>
+          <button type="button" class="key" role="radio" data-board="plain">Tavaline</button>
         </div>
         <h3 id="surface-label">Mängulaua taust</h3>
         <div id="surface-row" class="surfaces" role="radiogroup" aria-labelledby="surface-label">
@@ -302,6 +302,6 @@
     </div>
   </div>
 
-  <script type="module" src="js/app.js?v=20261226g"></script>
+  <script type="module" src="js/app.js?v=20261226h"></script>
 </body>
 </html>

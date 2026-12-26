@@ -3,8 +3,8 @@
  * Handles view routing (lobby <-> game) and orchestrates all modules.
  */
 
-import ScrabbleWebSocket from "./websocket.js?v=20261226g";
-import { initBoard, updateBoard, showBlankPicker } from "./board.js?v=20261226g";
+import ScrabbleWebSocket from "./websocket.js?v=20261226h";
+import { initBoard, updateBoard, showBlankPicker } from "./board.js?v=20261226h";
 import {
   initRack,
   updateRack,
@@ -17,8 +17,8 @@ import {
   resetRackOrder,
   shuffleRack,
   localToServerIdx,
-} from "./rack.js?v=20261226g";
-import { addMessage, addStoryMove, atEnd, colourClass } from "./talk.js?v=20261226g";
+} from "./rack.js?v=20261226h";
+import { addMessage, addStoryMove, atEnd, colourClass, nameTile } from "./talk.js?v=20261226h";
 
 /* ------------------------------------------------------------------ */
 /*  State                                                              */
@@ -1761,6 +1761,8 @@ function _closeSheets() {
 }
 
 function _showMoves(show) {
+  /* Alone against computers there are only moves; the story keeps them among the messages */
+  if (gameView.classList.contains("table--solo")) show = gameView.dataset.talk !== "story";
   talk.classList.toggle("talk--moves", show);
   tabChatBtn.setAttribute("aria-selected", String(!show));
   tabHistoryBtn.setAttribute("aria-selected", String(show));
@@ -1891,7 +1893,7 @@ function _moveItem(move) {
   item.className = `move ${colourClass(move.challenged || move.player_name)}`;
   const name = document.createElement("b");
   const what = document.createElement("span");
-  item.append(name, what);
+  item.append(nameTile(move.challenged || move.player_name), name, what);
   name.textContent = move.player_name;
 
   if (move.action === "challenge_accepted") {

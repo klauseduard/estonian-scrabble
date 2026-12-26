@@ -6,7 +6,7 @@
  * attribute of the table, so changing it does not touch the items.
  */
 
-import { getLetterPoints } from "./constants.js?v=20261226g";
+import { getLetterPoints } from "./constants.js?v=20261226h";
 
 /** @type {Map<string, number>} The colour of each player, 1 to 4, by the order of appearance. */
 const colours = new Map();
@@ -30,6 +30,14 @@ function _tile(letter) {
   return tile;
 }
 
+/** The first letter of a player's name as a tile, for the look "Klotsid". */
+export function nameTile(name) {
+  const tile = _tile(name[0]);
+  const points = getLetterPoints(name[0].toLowerCase());
+  if (points) tile.append(_element("sub", "", String(points)));
+  return tile;
+}
+
 /** Add a message of a player, or of the game when *name* is null. */
 export function addMessage(list, name, text) {
   if (name === null) {
@@ -44,10 +52,7 @@ export function addMessage(list, name, text) {
     if (previous !== list.lastElementChild) item.classList.add("msg--after-move");
   }
   item.dataset.name = name;
-  const tile = _tile(name[0]);
-  const points = getLetterPoints(name[0].toLowerCase());
-  if (points) tile.append(_element("sub", "", String(points)));
-  item.append(tile, _element("b", "msg__name", name), _element("span", "msg__text", text));
+  item.append(nameTile(name), _element("b", "msg__name", name), _element("span", "msg__text", text));
   list.append(item);
   return item;
 }
