@@ -9,6 +9,8 @@
 .first {
   --floor: #0D0B0B;
   --line: #75695A;            /* the borders of fields and buttons */
+  --chosen: #E8C58A;
+  color-scheme: dark;         /* an empty checkbox must not be the brightest thing here */
   --text-muted: #D0C6B8;
   --panel-border: rgba(255, 220, 170, 0.2);
   min-height: var(--screen);
@@ -64,6 +66,14 @@
 
 .first .field { border-color: var(--line); background: rgba(8, 8, 10, 0.62); }
 .first .key:not(.key--main):not([aria-checked="true"]) { border-color: var(--line); background: rgba(50, 42, 36, 0.72); }
+/* What starts a game looks like a letter tile of the picture */
+.first .key--main:not(:disabled) {
+  border: 0;
+  background: linear-gradient(#F3E1BB, #E6CB98);
+  color: #1F1710;
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.6), 0 3px 0 #B4945F, 0 7px 12px rgba(0, 0, 0, 0.55);
+}
+.first .key--main:active:not(:disabled) { transform: translateY(2px); box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.6), 0 1px 0 #B4945F, 0 3px 6px rgba(0, 0, 0, 0.55); }
 
 .first__page {
   width: 100%;
@@ -86,24 +96,49 @@
 .first section + section { margin-top: 20px; padding-top: 16px; border-top: 1px solid var(--panel-border); }
 
 .first__pair { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; align-items: center; }
-.first__create .first__pair { margin-top: 8px; }
-.first__make .key { grid-column: 1 / -1; }
+.first__create > .key { width: 100%; min-height: 48px; }
+
+/* Most games need none of the settings, so they wait behind one line */
+.first__settings { margin-top: 6px; }
+.first__settings summary {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  min-height: 44px;
+  color: var(--text-muted);
+  cursor: pointer;
+  list-style: none;
+}
+.first__settings summary::-webkit-details-marker { display: none; }
+.first__settings summary::after {
+  content: "";
+  width: 0.5em;
+  height: 0.5em;
+  margin-right: 0.3em;
+  border: solid currentColor;
+  border-width: 0 2px 2px 0;
+  transform: translateY(-0.15em) rotate(45deg);
+}
+.first__settings[open] summary::after { transform: translateY(0.1em) rotate(225deg); }
+.first__settings summary:focus-visible { outline: 2px solid var(--chosen); outline-offset: 2px; border-radius: 4px; }
+.first__settings .first__pair { margin-top: 4px; }
 .first__pair .key { min-height: 48px; }
 
-/* One of several: the chosen one looks like a tile */
+/* One of several: the chosen one has a bright edge, like the chosen surface */
 .choice { display: grid; grid-auto-flow: column; grid-auto-columns: 1fr; gap: 6px; }
 .choice + .choice { margin-top: 6px; }
 .info-modal__card .choice .key { margin: 0; }
 .choice .key { padding: 0 4px; font-weight: 400; color: var(--text-muted); }
 .choice .key[aria-checked="true"] {
-  background: var(--tile-face);
-  border-color: var(--tile-border);
-  color: var(--text-dark);
+  border-color: var(--chosen, var(--text-gold));
+  background: rgba(240, 200, 130, 0.14);
+  color: var(--text-light);
   font-weight: 600;
+  box-shadow: inset 0 0 0 1px var(--chosen, var(--text-gold));
 }
 
 .check { display: flex; align-items: center; gap: 10px; min-height: 48px; cursor: pointer; }
-.check input { width: 22px; height: 22px; accent-color: var(--btn-primary); }
+.check input { width: 22px; height: 22px; accent-color: var(--chosen); }
 
 .first__rooms ul { list-style: none; }
 .first__rooms li { display: flex; align-items: center; gap: 8px; padding: 4px 0; }
@@ -133,18 +168,18 @@
     --picture: max(100vw, calc(var(--screen) * 1.5));
     flex-direction: row;
     font-size: var(--text);
-    background: var(--floor) url("../img/first.webp") 0 0 / var(--picture) auto no-repeat fixed;
   }
-  .first__picture { flex: 1 1 60%; height: auto; max-height: none; background: none; }
+  /* A layer of its own and not a fixed background: iPhones scroll those */
+  .first__picture { position: fixed; inset: 0; height: auto; max-height: none; background-position: 0 0; background-size: var(--picture) auto; }
   .first__picture::after { content: none; }
-  .first__glow { position: fixed; left: calc(var(--picture) * 0.2885); top: calc(var(--picture) * 0.038); width: 34vw; height: 34vw; }
+  .first__glow { left: calc(var(--picture) * 0.2885); top: calc(var(--picture) * 0.038); width: 34vw; height: 34vw; }
   .first__page {
     flex: 0 0 clamp(330px, 38vw, 560px);
     display: flex;
     flex-direction: column;
     justify-content: center;
     max-width: none;
-    margin: 0;
+    margin: 0 0 0 auto;
     padding: 14px clamp(20px, 2.6vw, 48px);
     background: linear-gradient(90deg, rgba(12, 10, 10, 0), rgba(12, 10, 10, 0.8) 14%, rgba(12, 10, 10, 0.9) 40%);
   }
@@ -157,9 +192,6 @@
   .first section + section { margin-top: 1em; padding-top: 0.9em; }
   .first__note { margin-top: 0.8em; font-size: 0.9em; }
   .first .key, .first .field, .first .check { min-height: 44px; height: 44px; }
-
-  .first__make { grid-template-columns: 1fr 1fr 2fr; }
-  .first__make .key { grid-column: auto; }
 
   /* What a field is stands on the left, the field on the right */
   .first__row { display: grid; grid-template-columns: 7.4em 1fr; align-items: center; }
