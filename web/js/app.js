@@ -3,10 +3,10 @@
  * Handles view routing (lobby <-> game) and orchestrates all modules.
  */
 
-import ScrabbleWebSocket from "./websocket.js?v=20261226v";
-import { initBoard, updateBoard, dropTile, showBlankPicker } from "./board.js?v=20261226v";
-import { finishLaying, firstMoveOnTheWay, initLaying, layMove, squaresOnTheWay, startLaying } from "./laying.js?v=20261226v";
-import { BAG_TIME, playBag, playChime, playSignal, playTile, playTyping, setSound } from "./sound.js?v=20261226v";
+import ScrabbleWebSocket from "./websocket.js?v=20261226w";
+import { initBoard, updateBoard, dropTile, showBlankPicker } from "./board.js?v=20261226w";
+import { finishLaying, firstMoveOnTheWay, initLaying, layMove, squaresOnTheWay, startLaying } from "./laying.js?v=20261226w";
+import { BAG_TIME, playArrival, playBag, playSignal, playTile, playTyping, setSound } from "./sound.js?v=20261226w";
 import {
   initRack,
   updateRack,
@@ -20,8 +20,8 @@ import {
   resetRackOrder,
   shuffleRack,
   localToServerIdx,
-} from "./rack.js?v=20261226v";
-import { addMessage, addStoryMove, atEnd, linkWords, typeMessage, typingTimes } from "./talk.js?v=20261226v";
+} from "./rack.js?v=20261226w";
+import { addMessage, addStoryMove, atEnd, linkWords, typeMessage, typingTimes } from "./talk.js?v=20261226w";
 
 /* ------------------------------------------------------------------ */
 /*  State                                                              */
@@ -508,7 +508,7 @@ function handleServerMessage(msg) {
       break;
     case "player_reconnected":
       _showEvent({ action: "reconnected_other", player_name: msg.player_name });
-      playChime();
+      playArrival();
       break;
     case "game_started":
       _onGameStarted();
@@ -623,7 +623,7 @@ function _onPlayerJoined(msg) {
   }
   if (soloDifficulty !== null) return;
   _renderWaitingPlayers();
-  playChime();
+  if (!msg.is_ai) playArrival();
 }
 
 function _onPlayerLeft(msg) {
@@ -738,7 +738,7 @@ function _onChallengeResolved(msg) {
       player_name: msg.challenged,
       challenger: msg.challenger,
     });
-    playChime();
+    playTile(0, 0.45);  /* the tiles leave the board */
   } else if (msg.result === "refused") {
     _showEvent({
       action: "challenge_refused",
