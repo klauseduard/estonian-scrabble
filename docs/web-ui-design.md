@@ -393,6 +393,7 @@ web/
     talk.css          -- the three looks of the message window
     candle.css        -- the board, panels and buttons by candlelight, a player's choice
     view3d.css        -- the table and the board seen from a chair, in large windows; can be switched off
+    help.css          -- the help window: a squared sheet with four parts behind tabs
     first.css         -- the first page and the waiting room: a board by candlelight behind the form
     responsive.css    -- phones: the windows over the game
   js/

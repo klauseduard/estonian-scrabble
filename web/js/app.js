@@ -3,8 +3,8 @@
  * Handles view routing (lobby <-> game) and orchestrates all modules.
  */
 
-import ScrabbleWebSocket from "./websocket.js?v=20261226n";
-import { initBoard, updateBoard, showBlankPicker } from "./board.js?v=20261226n";
+import ScrabbleWebSocket from "./websocket.js?v=20261226o";
+import { initBoard, updateBoard, showBlankPicker } from "./board.js?v=20261226o";
 import {
   initRack,
   updateRack,
@@ -17,8 +17,8 @@ import {
   resetRackOrder,
   shuffleRack,
   localToServerIdx,
-} from "./rack.js?v=20261226n";
-import { addMessage, addStoryMove, atEnd, colourClass, linkWords, nameTile } from "./talk.js?v=20261226n";
+} from "./rack.js?v=20261226o";
+import { addMessage, addStoryMove, atEnd, colourClass, linkWords, nameTile } from "./talk.js?v=20261226o";
 
 /* ------------------------------------------------------------------ */
 /*  State                                                              */
@@ -1677,6 +1677,33 @@ infoClose.addEventListener("click", () => {
 });
 infoModal.addEventListener("click", (e) => {
   if (e.target === infoModal) infoModal.classList.add("hidden");
+});
+document.addEventListener("keydown", (e) => {
+  if (e.key === "Escape") infoModal.classList.add("hidden");
+});
+
+/* The parts of the help window behind their tabs; it stays where the player left it */
+const helpTabs = [...infoModal.querySelectorAll("[role=tab]")];
+
+function _showHelpPart(tab) {
+  for (const other of helpTabs) {
+    const chosen = other === tab;
+    other.setAttribute("aria-selected", String(chosen));
+    other.tabIndex = chosen ? 0 : -1;
+    document.getElementById(other.getAttribute("aria-controls")).classList.toggle("hidden", !chosen);
+  }
+  infoModal.querySelector(".help__body").scrollTop = 0;
+}
+
+helpTabs.forEach((tab, i) => {
+  tab.addEventListener("click", () => _showHelpPart(tab));
+  tab.addEventListener("keydown", (e) => {
+    const step = { ArrowRight: 1, ArrowLeft: -1 }[e.key];
+    if (!step) return;
+    const next = helpTabs[(i + step + helpTabs.length) % helpTabs.length];
+    _showHelpPart(next);
+    next.focus();
+  });
 });
 
 /* ---- The player's own choices of looks, kept in this browser ---- */

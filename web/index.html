@@ -14,15 +14,16 @@
   <link rel="preconnect" href="https://fonts.googleapis.com">
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
   <link href="https://fonts.googleapis.com/css2?family=JetBrains+Mono:wght@700&family=Noto+Sans:wght@400;600;700&display=swap" rel="stylesheet">
-  <link rel="stylesheet" href="css/style.css?v=20261226n">
-  <link rel="stylesheet" href="css/board.css?v=20261226n">
-  <link rel="stylesheet" href="css/table.css?v=20261226n">
-  <link rel="stylesheet" href="css/surface.css?v=20261226n">
-  <link rel="stylesheet" href="css/talk.css?v=20261226n">
-  <link rel="stylesheet" href="css/candle.css?v=20261226n">
-  <link rel="stylesheet" href="css/view3d.css?v=20261226n">
-  <link rel="stylesheet" href="css/first.css?v=20261226n">
-  <link rel="stylesheet" href="css/responsive.css?v=20261226n">
+  <link rel="stylesheet" href="css/style.css?v=20261226o">
+  <link rel="stylesheet" href="css/board.css?v=20261226o">
+  <link rel="stylesheet" href="css/table.css?v=20261226o">
+  <link rel="stylesheet" href="css/surface.css?v=20261226o">
+  <link rel="stylesheet" href="css/talk.css?v=20261226o">
+  <link rel="stylesheet" href="css/candle.css?v=20261226o">
+  <link rel="stylesheet" href="css/view3d.css?v=20261226o">
+  <link rel="stylesheet" href="css/first.css?v=20261226o">
+  <link rel="stylesheet" href="css/responsive.css?v=20261226o">
+  <link rel="stylesheet" href="css/help.css?v=20261226o">
 </head>
 <body>
 
@@ -227,84 +228,107 @@
 
     <!-- Info modal -->
     <div id="info-modal" class="info-modal hidden">
-      <div class="info-modal__card">
-        <h2>Eesti Scrabble</h2>
-        <details class="looks">
-          <summary>Kujundus</summary>
-          <h3 id="board-look-label">Mängulaud</h3>
-          <div id="board-look-row" class="choice" role="radiogroup" aria-labelledby="board-look-label">
-            <button type="button" class="key" role="radio" data-board="candle">Küünlavalgel</button>
-            <button type="button" class="key" role="radio" data-board="plain">Tavaline</button>
-          </div>
-          <div class="view3d-choice">
-            <h3 id="view-label">3D-vaade</h3>
-            <div id="view-row" class="choice" role="radiogroup" aria-labelledby="view-label">
-              <button type="button" class="key" role="radio" data-view="3d">Sees</button>
-              <button type="button" class="key" role="radio" data-view="flat">Väljas</button>
+      <!-- A squared sheet like the one of the messages (help.css) -->
+      <div class="info-modal__card" role="dialog" aria-modal="true" aria-label="Abi ja kujundus">
+        <div class="help__head">
+          <h2 class="help__title" aria-label="Eesti Scrabble"><span aria-hidden="true"><span>E</span><span>E</span><span>S</span><span>T</span><span>I</span></span><span aria-hidden="true"><span>S</span><span>C</span><span>R</span><span>A</span><span>B</span><span>B</span><span>L</span><span>E</span></span></h2>
+          <button type="button" id="info-close" class="help__close" aria-label="Sulge">✕</button>
+        </div>
+        <div class="help__tabs" role="tablist" aria-label="Abi ja kujundus">
+          <button type="button" id="help-tab-looks" role="tab" aria-selected="true" aria-controls="help-looks">Kujundus</button>
+          <button type="button" id="help-tab-how" role="tab" aria-selected="false" aria-controls="help-how" tabindex="-1">Kuidas mängida</button>
+          <button type="button" id="help-tab-words" role="tab" aria-selected="false" aria-controls="help-words" tabindex="-1">Sõnastik</button>
+          <button type="button" id="help-tab-about" role="tab" aria-selected="false" aria-controls="help-about" tabindex="-1">Projektist</button>
+        </div>
+        <div class="help__body">
+          <section id="help-looks" class="help__part help__looks" role="tabpanel" aria-labelledby="help-tab-looks">
+            <div class="help__look">
+              <h3 id="board-look-label">Mängulaud</h3>
+              <div id="board-look-row" class="choice" role="radiogroup" aria-labelledby="board-look-label">
+                <button type="button" class="key" role="radio" data-board="candle">Küünlavalgel</button>
+                <button type="button" class="key" role="radio" data-board="plain">Tavaline</button>
+              </div>
             </div>
-          </div>
-          <h3 id="surface-label">Mängulaua taust</h3>
-          <div id="surface-row" class="surfaces" role="radiogroup" aria-labelledby="surface-label">
-            <button type="button" role="radio" data-surface="rag" aria-label="Kaltsuvaip"></button>
-            <button type="button" role="radio" data-surface="wood" aria-label="Puulaud"></button>
-            <button type="button" role="radio" data-surface="knit" aria-label="Kindakiri"></button>
-            <button type="button" role="radio" data-surface="plaid" aria-label="Šoti pleed"></button>
-            <button type="button" role="radio" data-surface="check" aria-label="Köögirätik"></button>
-            <button type="button" role="radio" data-surface="plain" aria-label="Tumesinine"></button>
-          </div>
-          <p id="surface-name" class="surfaces__name" aria-hidden="true"></p>
-          <h3 id="talk-look-label">Vestluse ja käikude aken</h3>
-          <div id="talk-look-row" class="choice" role="radiogroup" aria-labelledby="talk-look-label">
-            <button type="button" class="key" role="radio" data-talk="story">Mängu lugu</button>
-            <button type="button" class="key" role="radio" data-talk="paper">Paber</button>
-            <button type="button" class="key" role="radio" data-talk="tiles">Klotsid</button>
-          </div>
-        </details>
-        <h3>Kuidas mängida</h3>
-        <ul>
-          <li>Vali riiulilt täht ja siis laualt ruut, kuhu selle paned. Arvutis saad tähti ka lohistada.</li>
-          <li>Kuni käik on kinnitamata, saad tähe tagasi võtta: vajuta laual selle peale.</li>
-          <li>Riiulil saad tähti lohistades ümber järjestada. Telefonis hoia enne lohistamist sõrme hetk tähel.</li>
-          <li>Värvilised ruudud: <strong>3×S</strong> ja <strong>2×S</strong> annavad kogu sõna punktid kolme- või kahekordselt, <strong>3×T</strong> ja <strong>2×T</strong> ainult sellel ruudul oleva tähe punktid.</li>
-          <li>Kui paned ühe käiguga lauale kõik seitse tähte, saad 50 lisapunkti.</li>
-        </ul>
-        <h3>Nupud</h3>
-        <ul>
-          <li><strong>Vihje</strong> — mäng laob sinu tähtedest prooviks lauale ühe lubatud sõna ja sina otsustad, kas kinnitad käigu või võtad tähed tagasi. Teised näevad, et küsisid vihjet.</li>
-          <li><strong>Vaheta</strong> — pane tähti kotti tagasi ja võta sama palju uusi (kotis peab olema vähemalt 7 tähte); sellega on käik tehtud.</li>
-          <li><strong>Palu heakskiitu</strong> — ilmub, kui sõna ei ole sõnastikus ja mängus on peale sinu veel mõni inimene. Teised kas kiidavad sõna heaks või vaidlustavad selle.</li>
-          <li><strong>Vaidlusta</strong> — viimase käigu saad vaidlustada, kuni järgmine mängija esimese tähe lauale paneb. Kui mängid üksi arvuti vastu, võtab arvuti vaidlustatud käigu alati tagasi, teeb uue ja samu sõnu selles mängus enam ei kasuta. Kui mängus on mitu inimest, saad vaidlustada ainult inimese käigu ja käigu tegija otsustab ise, kas võtab selle tagasi.</li>
-        </ul>
-        <h3>Mängu lõpp</h3>
-        <p>Mäng saab läbi, kui kott on tühi ja keegi on kõik oma tähed ära pannud, või kui kõik järjest käigu vahele jätavad. Riiulile jäänud tähtede punktid lähevad skoorist maha. Kui su aeg malekellaga mängides otsa saab, läheb iga alustatud lisaminuti eest maha 10 punkti.</p>
-        <details class="two-letter-words">
-          <summary>Kahetähelised sõnad</summary>
-          <p>Mäng tunneb 46 kahetähelist sõna. Neid tasub teada, sest nende abil saab uue sõna laduda rööbiti teise sõna kõrvale.</p>
-          <dl>
-            <dt>Nimisõnad</dt>
-            <dd>AU, ÕU, ÖÖ, ÄI (abikaasa isa), UI (nõel võrkude ja vööde kudumiseks)</dd>
-            <dt>Nimisõnad omastavas (kelle? mille?)</dt>
-            <dd>AO (agu ehk koit), EA (iga ehk vanus), EO (idu), OA (uba), ÕE (õde)</dd>
-            <dt>Noodinimed</dt>
-            <dd>DO, RE, MI, FA, LA, SI</dd>
-            <dt>Asesõnad</dt>
-            <dd>MA, SA, TA, ME, TE, MU, SU</dd>
-            <dt>Muud sõnad</dt>
-            <dd>ON, EI, ET, JA, KA, JU, OK, NA (kõnekeelne „nii“), VA (kõnekeelne, nagu „va kelm“), EP (vananenud sõna: „ei“ või „just“)</dd>
-            <dt>Hüüdsõnad</dt>
-            <dd>AA, AE (hõige), AH, AI, EE, EH, NO, OH, OI, OO, UH, UU (hõige), ÄH</dd>
-          </dl>
-          <p>Nipp: kui lisad nimisõna ainsuse omastava lõppu D, S või L, saad peaaegu alati uue sõna (TAIME → TAIMED, TAIMES, TAIMEL).</p>
-        </details>
-        <h3>Sõnastik</h3>
-        <p>Mängu sõnastik põhineb Vabamorfil, Filosofti vabal tarkvaral, mis tunneb eesti keele sõnu ja nende vorme. Sõnastikus on nende sõnade kõik käände- ja pöördevormid, kuid gi- või ki-liidet neile lisada ei saa: KASSKI ja TEEBKI ei ole lubatud. KEEGI, MIDAGI ja ISEGI on lubatud, sest need on omaette sõnad. Lisatud on liitsõnu ja mine-lõpulisi nimisõnu, mis esinevad eestikeelses Vikipeedias. Pärisnimesid sõnastikus ei ole. Arvuti mängib sama sõnastikuga.</p>
-        <p>Mõni eesti sõna on siiski puudu. Et sõnastikku saaks parandada, salvestab mäng serverisse sõnad, mida ta ei tunne (ka need, mille mängijad ise heaks kiitsid), ja arvuti sõnad, mille mängija vaidlustas. Mängija nime ega toa koodi ei salvestata.</p>
-        <p>Lauale laotud sõna saad otsida Eesti Keele Instituudi Sõnaveebist: vajuta käikude loendis sõnale. Kui seda Sõnaveebis pole, ei pruugi sõna veel vale olla: kõiki liitsõnu seal ei ole.</p>
-        <h3>Projektist</h3>
-        <p>See on hobiprojekt ja ühtlasi katse programmeerida tehisaru abil. Töölauaversioon (Pygame) valmis 2025. aastal Cursoriga, veebiversioon ja võrgumäng lisandusid 2026. aastal Claude Code'iga. Avalehe küünlapildi tegi OpenAI Codex. Kui eestikeelsed tekstid tunduvad kohati kohmakad, siis selgituseks olgu öeldud, et need kirjutas Claude, mille emakeel ei ole eesti keel. Lähtekood: <a href="https://github.com/klauseduard/estonian-scrabble" target="_blank">GitHub</a></p>
-        <h3>Vead ja ettepanekud</h3>
-        <p>Kirjuta: <a href="mailto:klaus.eduard@gmail.com">klaus.eduard@gmail.com</a></p>
-        <button id="info-close" class="btn btn--primary btn--full">Sulge</button>
+            <div class="help__look view3d-choice">
+              <h3 id="view-label">3D-vaade</h3>
+              <div id="view-row" class="choice" role="radiogroup" aria-labelledby="view-label">
+                <button type="button" class="key" role="radio" data-view="3d">Sees</button>
+                <button type="button" class="key" role="radio" data-view="flat">Väljas</button>
+              </div>
+            </div>
+            <div class="help__look">
+              <h3 id="surface-label">Mängulaua taust</h3>
+              <div id="surface-row" class="surfaces" role="radiogroup" aria-labelledby="surface-label">
+                <button type="button" role="radio" data-surface="rag" aria-label="Kaltsuvaip"></button>
+                <button type="button" role="radio" data-surface="wood" aria-label="Puulaud"></button>
+                <button type="button" role="radio" data-surface="knit" aria-label="Kindakiri"></button>
+                <button type="button" role="radio" data-surface="plaid" aria-label="Šoti pleed"></button>
+                <button type="button" role="radio" data-surface="check" aria-label="Köögirätik"></button>
+                <button type="button" role="radio" data-surface="plain" aria-label="Tumesinine"></button>
+              </div>
+              <p id="surface-name" class="surfaces__name" aria-hidden="true"></p>
+            </div>
+            <div class="help__look">
+              <h3 id="talk-look-label">Vestluse ja käikude aken</h3>
+              <div id="talk-look-row" class="choice" role="radiogroup" aria-labelledby="talk-look-label">
+                <button type="button" class="key" role="radio" data-talk="story">Mängu lugu</button>
+                <button type="button" class="key" role="radio" data-talk="paper">Paber</button>
+                <button type="button" class="key" role="radio" data-talk="tiles">Klotsid</button>
+              </div>
+            </div>
+          </section>
+          <section id="help-how" class="help__part help__how hidden" role="tabpanel" aria-labelledby="help-tab-how">
+            <ul>
+              <li>Vali riiulilt täht ja siis laualt ruut, kuhu selle paned. Arvutis saad tähti ka lohistada.</li>
+              <li>Kuni käik on kinnitamata, saad tähe tagasi võtta: vajuta laual selle peale.</li>
+              <li>Riiulil saad tähti lohistades ümber järjestada. Telefonis hoia enne lohistamist sõrme hetk tähel.</li>
+              <li>Värvilised ruudud: <span class="help__square help__square--tw">3×S</span> ja <span class="help__square help__square--dw">2×S</span> annavad kogu sõna punktid kolme- või kahekordselt, <span class="help__square help__square--tl">3×T</span> ja <span class="help__square help__square--dl">2×T</span> ainult sellel ruudul oleva tähe punktid.</li>
+              <li>Kui paned ühe käiguga lauale kõik seitse tähte, saad 50 lisapunkti.</li>
+            </ul>
+            <h3>Nupud</h3>
+            <dl class="help__keys">
+              <dt>Vihje</dt>
+              <dd>Mäng laob sinu tähtedest prooviks lauale ühe lubatud sõna ja sina otsustad, kas kinnitad käigu või võtad tähed tagasi. Teised näevad, et küsisid vihjet.</dd>
+              <dt>Vaheta</dt>
+              <dd>Pane tähti kotti tagasi ja võta sama palju uusi (kotis peab olema vähemalt 7 tähte); sellega on käik tehtud.</dd>
+              <dt>Palu heakskiitu</dt>
+              <dd>Ilmub, kui sõna ei ole sõnastikus ja mängus on peale sinu veel mõni inimene. Teised kas kiidavad sõna heaks või vaidlustavad selle.</dd>
+              <dt>Vaidlusta</dt>
+              <dd>Viimase käigu saad vaidlustada, kuni järgmine mängija esimese tähe lauale paneb. Kui mängid üksi arvuti vastu, võtab arvuti vaidlustatud käigu alati tagasi, teeb uue ja samu sõnu selles mängus enam ei kasuta. Kui mängus on mitu inimest, saad vaidlustada ainult inimese käigu ja käigu tegija otsustab ise, kas võtab selle tagasi.</dd>
+            </dl>
+            <h3>Mängu lõpp</h3>
+            <p>Mäng saab läbi, kui kott on tühi ja keegi on kõik oma tähed ära pannud, või kui kõik järjest käigu vahele jätavad. Riiulile jäänud tähtede punktid lähevad skoorist maha. Kui su aeg malekellaga mängides otsa saab, läheb iga alustatud lisaminuti eest maha 10 punkti.</p>
+          </section>
+          <section id="help-words" class="help__part help__words hidden" role="tabpanel" aria-labelledby="help-tab-words">
+            <p>Mängu sõnastik põhineb Vabamorfil, Filosofti vabal tarkvaral, mis tunneb eesti keele sõnu ja nende vorme. Sõnastikus on nende sõnade kõik käände- ja pöördevormid, kuid gi- või ki‑liidet neile lisada ei saa: KASSKI ja TEEBKI ei ole lubatud. KEEGI, MIDAGI ja ISEGI on lubatud, sest need on omaette sõnad. Lisatud on liitsõnu ja mine-lõpulisi nimisõnu, mis esinevad eestikeelses Vikipeedias. Pärisnimesid sõnastikus ei ole. Arvuti mängib sama sõnastikuga.</p>
+            <p>Mõni eesti sõna on siiski puudu. Et sõnastikku saaks parandada, salvestab mäng serverisse sõnad, mida ta ei tunne (ka need, mille mängijad ise heaks kiitsid), ja arvuti sõnad, mille mängija vaidlustas. Mängija nime ega toa koodi ei salvestata.</p>
+            <p>Lauale laotud sõna saad otsida Eesti Keele Instituudi Sõnaveebist: vajuta käikude loendis sõnale. Kui seda Sõnaveebis pole, ei pruugi sõna veel vale olla: kõiki liitsõnu seal ei ole.</p>
+            <details class="two-letter-words">
+              <summary>Kahetähelised sõnad</summary>
+              <p>Mäng tunneb 46 kahetähelist sõna. Neid tasub teada, sest nende abil saab uue sõna laduda rööbiti teise sõna kõrvale.</p>
+              <dl>
+                <dt>Nimisõnad</dt>
+                <dd>AU, ÕU, ÖÖ, ÄI (abikaasa isa), UI (nõel võrkude ja vööde kudumiseks)</dd>
+                <dt>Nimisõnad omastavas (kelle? mille?)</dt>
+                <dd>AO (agu ehk koit), EA (iga ehk vanus), EO (idu), OA (uba), ÕE (õde)</dd>
+                <dt>Noodinimed</dt>
+                <dd>DO, RE, MI, FA, LA, SI</dd>
+                <dt>Asesõnad</dt>
+                <dd>MA, SA, TA, ME, TE, MU, SU</dd>
+                <dt>Muud sõnad</dt>
+                <dd>ON, EI, ET, JA, KA, JU, OK, NA (kõnekeelne „nii“), VA (kõnekeelne, nagu „va kelm“), EP (vananenud sõna: „ei“ või „just“)</dd>
+                <dt>Hüüdsõnad</dt>
+                <dd>AA, AE (hõige), AH, AI, EE, EH, NO, OH, OI, OO, UH, UU (hõige), ÄH</dd>
+              </dl>
+              <p>Nipp: kui lisad nimisõna ainsuse omastava lõppu D, S või L, saad peaaegu alati uue sõna (TAIME → TAIMED, TAIMES, TAIMEL).</p>
+            </details>
+          </section>
+          <section id="help-about" class="help__part help__about hidden" role="tabpanel" aria-labelledby="help-tab-about">
+            <p>See on hobiprojekt ja ühtlasi katse programmeerida tehisaru abil. Töölauaversioon (Pygame) valmis 2025. aastal Cursoriga, veebiversioon ja võrgumäng lisandusid 2026. aastal Claude Code'iga. Avalehe küünlapildi tegi OpenAI Codex. Kui eestikeelsed tekstid tunduvad kohati kohmakad, siis selgituseks olgu öeldud, et need kirjutas Claude, mille emakeel ei ole eesti keel. Lähtekood: <a href="https://github.com/klauseduard/estonian-scrabble" target="_blank">GitHub</a></p>
+            <h3>Vead ja ettepanekud</h3>
+            <p>Kirjuta: <a href="mailto:klaus.eduard@gmail.com">klaus.eduard@gmail.com</a></p>
+          </section>
+        </div>
       </div>
     </div>
 
@@ -322,6 +346,6 @@
     </div>
   </div>
 
-  <script type="module" src="js/app.js?v=20261226n"></script>
+  <script type="module" src="js/app.js?v=20261226o"></script>
 </body>
 </html>
