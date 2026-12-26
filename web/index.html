@@ -26,17 +26,18 @@
   <link rel="preconnect" href="https://fonts.googleapis.com">
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
   <link href="https://fonts.googleapis.com/css2?family=JetBrains+Mono:wght@700&family=Noto+Sans:wght@400;600;700&display=swap" rel="stylesheet">
-  <link rel="stylesheet" href="css/style.css?v=20261226w">
-  <link rel="stylesheet" href="css/board.css?v=20261226w">
-  <link rel="stylesheet" href="css/table.css?v=20261226w">
-  <link rel="stylesheet" href="css/surface.css?v=20261226w">
-  <link rel="stylesheet" href="css/talk.css?v=20261226w">
-  <link rel="stylesheet" href="css/candle.css?v=20261226w">
-  <link rel="stylesheet" href="css/view3d.css?v=20261226w">
-  <link rel="stylesheet" href="css/first.css?v=20261226w">
-  <link rel="stylesheet" href="css/responsive.css?v=20261226w">
-  <link rel="stylesheet" href="css/help.css?v=20261226w">
-  <link rel="stylesheet" href="css/looks.css?v=20261226w">
+  <link rel="stylesheet" href="css/style.css?v=20261226y">
+  <link rel="stylesheet" href="css/board.css?v=20261226y">
+  <link rel="stylesheet" href="css/table.css?v=20261226y">
+  <link rel="stylesheet" href="css/surface.css?v=20261226y">
+  <link rel="stylesheet" href="css/cases.css?v=20261226y">
+  <link rel="stylesheet" href="css/talk.css?v=20261226y">
+  <link rel="stylesheet" href="css/candle.css?v=20261226y">
+  <link rel="stylesheet" href="css/view3d.css?v=20261226y">
+  <link rel="stylesheet" href="css/first.css?v=20261226y">
+  <link rel="stylesheet" href="css/responsive.css?v=20261226y">
+  <link rel="stylesheet" href="css/help.css?v=20261226y">
+  <link rel="stylesheet" href="css/looks.css?v=20261226y">
 </head>
 <body>
 
@@ -63,6 +64,16 @@
       </div>
       <p id="lobby-error" class="first__error" aria-live="polite"></p>
       <div id="away-players" class="first__away"></div>
+
+      <!-- Which game: for the computers as well as for the others -->
+      <div class="first__row first__kind">
+        <p id="kind-label" class="first__label">Mäng</p>
+        <div class="choice" id="kind-row" role="radiogroup" aria-labelledby="kind-label">
+          <button type="button" class="key" role="radio" aria-checked="true" data-kind="classic">Tavaline</button>
+          <button type="button" class="key" role="radio" aria-checked="false" data-kind="cases">Käändemäng</button>
+        </div>
+        <p id="kind-note" class="kind-note hidden">Lisapunkte saad ka käänete eest, iga käände eest ühe korra. Võõrtähed F, Š, Z ja Ž on laua kõrval ja neid võib võtta igaüks.</p>
+      </div>
 
       <section class="first__solo">
         <h2>Mängi arvuti vastu</h2>
@@ -122,6 +133,7 @@
         <span>Toa kood:</span>
         <span id="waiting-room-code" class="waiting__code"></span>
       </div>
+      <p id="waiting-kind" class="kind-note hidden">See on käändemäng. Lisapunkte saad ka käänete eest, iga käände eest ühe korra. Võõrtähed F, Š, Z ja Ž on laua kõrval ja neid võib võtta igaüks.</p>
       <button id="invite-btn" class="key waiting__wide"></button>
 
       <h2>Mängijad</h2>
@@ -189,7 +201,11 @@
       <button id="forced-word-ok" class="key hidden">OK</button>
     </div>
 
-    <div id="rack-container" class="table__rack"></div>
+    <div class="table__rack">
+      <!-- The card and the foreign letters of the case game (cases.js) -->
+      <section id="cases" class="cases hidden"></section>
+      <div id="rack-container"></div>
+    </div>
 
     <div id="controls" class="controls">
       <button id="menu-btn" class="key key--icon on-phone" aria-label="Muud tegevused" aria-expanded="false" aria-controls="more">
@@ -301,6 +317,7 @@
         </div>
         <div class="help__tabs" role="tablist" aria-label="Abi">
           <button type="button" id="help-tab-how" role="tab" aria-selected="true" aria-controls="help-how">Kuidas mängida</button>
+          <button type="button" id="help-tab-cases" class="hidden" role="tab" aria-selected="false" aria-controls="help-cases" tabindex="-1">Käändemäng</button>
           <button type="button" id="help-tab-words" role="tab" aria-selected="false" aria-controls="help-words" tabindex="-1">Sõnastik</button>
           <button type="button" id="help-tab-about" role="tab" aria-selected="false" aria-controls="help-about" tabindex="-1">Projektist</button>
         </div>
@@ -326,6 +343,24 @@
             </dl>
             <h3>Mängu lõpp</h3>
             <p>Mäng saab läbi, kui kott on tühi ja keegi on kõik oma tähed ära pannud, või kui kõik järjest käigu vahele jätavad. Riiulile jäänud tähtede punktid lähevad skoorist maha. Kui su aeg malekellaga mängides otsa saab, läheb iga alustatud lisaminuti eest maha 10 punkti.</p>
+          </section>
+          <section id="help-cases" class="help__part hidden" role="tabpanel" aria-labelledby="help-tab-cases">
+            <p>Reeglid on samad mis tavalises mängus, aga lisapunkte saad ka käänete eest ja võõrtähed on laua kõrval, kust neid võib võtta igaüks. Arvuti mängib samade reeglite järgi.</p>
+            <h3>Käändekaart</h3>
+            <p>Riiuli kohal on kaart, kus igal käändel on oma lahter. Kui laod uue sõna või pikendad vana, süttivad nende käänete lahtrid, mida saad selle käiguga märkida. Arvesse lähevad ka ristuvad sõnad.</p>
+            <ul>
+              <li>Ühe käiguga saad märkida ühe käände, sama käänet teist korda ei saa.</li>
+              <li>Kääne, mis annab kõige rohkem punkte, on juba valitud. Kui tahad märkida mõne teise, vajuta selle lahtrile. Kui sa ei taha märkida ühtegi, vajuta valitud lahtrile.</li>
+              <li>Sõna võib olla ainsuses või mitmuses. MAJA võib olla nimetav, omastav või osastav, vali ise. Tegu- ja määrsõnadel käänet ei ole.</li>
+              <li>Kui sul on samast rühmast kolm käänet, saad veel lisapunkte, iga rühma eest ühe korra.</li>
+              <li>Kui käik võetakse tagasi, saad selle käände hiljem uuesti märkida.</li>
+            </ul>
+            <p>Iga mängija skoori juures on näha, mitu käänet ta on märkinud.</p>
+            <h3>Võõrtähed</h3>
+            <p>F, Š, Z ja Ž ei ole kotis, vaid laua kõrval, igaüht üks. Oma käigu ajal võid ühe neist sõnasse panna. Kui oled käigu kinnitanud, ei saa teised seda tähte enam võtta. Kui võtad tähed tagasi, läheb võõrtäht laua kõrvale tagasi.</p>
+            <p>50 lisapunkti saad siis, kui laod ühe käiguga lauale kõik seitse tähte oma riiulilt. Laua kõrvalt võetud täht nende hulka ei lähe. Tühi klots võib olla ka võõrtäht. Võtmata jäänud võõrtähtede eest kelleltki punkte maha ei võeta.</p>
+            <h3>Käänded ja punktid</h3>
+            <table id="help-case-table" class="help__cases"></table>
           </section>
           <section id="help-words" class="help__part help__words hidden" role="tabpanel" aria-labelledby="help-tab-words">
             <p>Mängu sõnastik põhineb Vabamorfil, Filosofti vabal tarkvaral, mis tunneb eesti keele sõnu ja nende vorme. Sõnastikus on nende sõnade kõik käände- ja pöördevormid, kuid gi- või ki‑liidet neile lisada ei saa: KASSKI ja TEEBKI ei ole lubatud. KEEGI, MIDAGI ja ISEGI on lubatud, sest need on omaette sõnad. Lisatud on liitsõnu ja mine-lõpulisi nimisõnu, mis esinevad eestikeelses Vikipeedias. Pärisnimesid sõnastikus ei ole. Arvuti mängib sama sõnastikuga.</p>
@@ -374,6 +409,6 @@
     </div>
   </div>
 
-  <script type="module" src="js/app.js?v=20261226w"></script>
+  <script type="module" src="js/app.js?v=20261226y"></script>
 </body>
 </html>

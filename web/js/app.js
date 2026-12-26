@@ -3,10 +3,22 @@
  * Handles view routing (lobby <-> game) and orchestrates all modules.
  */
 
-import ScrabbleWebSocket from "./websocket.js?v=20261226w";
-import { initBoard, updateBoard, dropTile, showBlankPicker } from "./board.js?v=20261226w";
-import { finishLaying, firstMoveOnTheWay, initLaying, layMove, squaresOnTheWay, startLaying } from "./laying.js?v=20261226w";
-import { BAG_TIME, playArrival, playBag, playSignal, playTile, playTyping, setSound } from "./sound.js?v=20261226w";
+import ScrabbleWebSocket from "./websocket.js?v=20261226y";
+import { initBoard, updateBoard, dropTile, showBlankPicker } from "./board.js?v=20261226y";
+import {
+  caseName,
+  caseOf,
+  clearSupplySelection,
+  draggedSupplyLetter,
+  drawCaseTable,
+  getSelectedSupplyLetter,
+  groupName,
+  initCases,
+  isFromSupply,
+  updateCases,
+} from "./cases.js?v=20261226y";
+import { finishLaying, firstMoveOnTheWay, initLaying, layMove, squaresOnTheWay, startLaying } from "./laying.js?v=20261226y";
+import { BAG_TIME, playArrival, playBag, playSignal, playTile, playTyping, setSound } from "./sound.js?v=20261226y";
 import {
   initRack,
   updateRack,
@@ -20,8 +32,8 @@ import {
   resetRackOrder,
   shuffleRack,
   localToServerIdx,
-} from "./rack.js?v=20261226w";
-import { addMessage, addStoryMove, atEnd, linkWords, typeMessage, typingTimes } from "./talk.js?v=20261226w";
+} from "./rack.js?v=20261226y";
+import { addMessage, addStoryMove, atEnd, linkWords, typeMessage, typingTimes } from "./talk.js?v=20261226y";
 
 /* ------------------------------------------------------------------ */
 /*  State                                                              */
@@ -47,6 +59,9 @@ let gameState = null;
  * @type {{reason: string, words: string[]}|null}
  */
 let refusal = null;
+
+/** @type {string|null} The case that this player will claim with the move on the board. */
+let claim = null;
 
 /** @type {boolean} Whether the server searches a word for this player now. */
 let hintPending = false;
@@ -129,6 +144,14 @@ const TEXT = {
   unread: (n) => (n === 1 ? "1 lugemata sõnum" : `${n} lugemata sõnumit`),
   chooseTiles: "Vali tähed, mille tahad vahetada.",
   exchangeSome: (n) => `Vaheta ${n} täh${n === 1 ? "t" : "te"}`,
+  caseGame: "käändemäng",
+  bonusPart: (points) => `${points} kõigi seitsme tähe eest`,
+  casePart: (code, points) => `${points} ${caseOf(code)} käände eest`,
+  groupPart: (points) => `${points} käänderühma eest`,
+  groupComplete: "kolm samast rühmast",
+  casesOf: (n) => `${n}/14`,
+  casesWord: "käänet",
+  casesTitle: (n) => `Märgitud ${n} ${n === 1 ? "kääne" : "käänet"} 14st`,
   passed: "jättis vahele",
   tookBack: "võttis käigu tagasi",
   exchanged: (n) => `vahetas ${n === 1 ? "ühe tähe" : `${n} tähte`}`,
@@ -150,6 +173,17 @@ const TEXT = {
 /** "A", "A ja B", "A, B ja C" */
 function _listOf(words) {
   return words.length < 2 ? words.join() : `${words.slice(0, -1).join(", ")} ja ${words.at(-1)}`;
+}
+
+/** ", neist 15 kaasaütleva käände eest ja 15 käänderühma eest": what a move brought besides its words. */
+function _extraText({ bonus, claim: claimed }) {
+  if (!claimed) return bonus ? `, neist ${bonus} lisapunkti` : "";
+  const parts = [
+    ...(bonus ? [TEXT.bonusPart(bonus)] : []),
+    TEXT.casePart(claimed.case, claimed.points),
+    ...(claimed.group ? [TEXT.groupPart(claimed.group_points)] : []),
+  ];
+  return `, neist ${_listOf(parts)}`;
 }
 
 /** Where this tab sits: {code, name}. Survives a reload, not a closed tab. */
@@ -186,10 +220,12 @@ const addAiBtn = document.getElementById("add-ai-btn");
 const addAiStrongBtn = document.getElementById("add-ai-strong-btn");
 const inviteBtn = document.getElementById("invite-btn");
 const waitingStatus = document.getElementById("waiting-status");
+const waitingKind = document.getElementById("waiting-kind");
 
 /* Game elements */
 const boardContainer = document.getElementById("board-container");
 const rackContainer = document.getElementById("rack-container");
+const casesContainer = document.getElementById("cases");
 const submitBtn = document.getElementById("submit-btn");
 const arrangeBtn = document.getElementById("arrange-btn");
 const passBtn = document.getElementById("pass-btn");
@@ -591,6 +627,7 @@ function _onConnectionLost() {
 
 function _onRoomCreated(msg) {
   roomCode = msg.room_code;
+  waitingKind.classList.toggle("hidden", !msg.case_game);
   myPlayerIndex = msg.player_index;
   isHost = true;
   waitingPlayers = msg.players;
@@ -606,6 +643,7 @@ function _onRoomCreated(msg) {
 
 function _onRoomJoined(msg) {
   roomCode = msg.room_code;
+  waitingKind.classList.toggle("hidden", !msg.case_game);
   myPlayerIndex = msg.player_index;
   isHost = msg.is_host;
   waitingPlayers = msg.players;
@@ -677,6 +715,10 @@ function _onGameStarted() {
 }
 
 function _onGameState(msg) {
+  /* The best offer is chosen until the player chooses another one, and that
+     choice lasts as long as the offers stay the same */
+  const offers = JSON.stringify(msg.case_offers);
+  if (JSON.stringify(gameState?.case_offers) !== offers) claim = msg.case_offers[0]?.case ?? null;
   gameState = msg;
   refusal = null;
   hintPending = false;
@@ -885,7 +927,7 @@ function _moveText(lastMove) {
   let text = "";
   if (lastMove.action === "word") {
     text = `${lastMove.player_name} pani lauale ${_wordsOf(lastMove)} — ${lastMove.total_score}\u00a0punkti`;
-    if (lastMove.bonus) text += `, neist ${lastMove.bonus} lisapunkti`;
+    text += _extraText(lastMove);
   } else if (lastMove.action === "pass") {
     text = lastMove.timeout
       ? `Aeg sai otsa — ${lastMove.player_name} jättis käigu vahele`
@@ -963,9 +1005,10 @@ function _renderGame() {
   }
   if (!rackInitialized) {
     initRack(rackContainer, {
-      onTileSelect: () => {},
+      onTileSelect: clearSupplySelection,
       onExchangeChange: _renderActions,
     });
+    initCases(casesContainer, { onChoose: _chooseClaim, onSelect: clearSelection });
     rackInitialized = true;
   }
 
@@ -984,7 +1027,8 @@ function _renderGame() {
   const firstLook = ownTiles === null && !isNewGame;
   _dropOwnTiles();
 
-  const drawn = updateRack(gameState.rack || [], (gameState.current_turn_tiles || []).length, played);
+  const fromRack = (gameState.current_turn_tiles || []).filter((tile) => !_isSupplyTile(tile));
+  const drawn = updateRack(gameState.rack || [], fromRack.length, played);
 
   /* One after another, in milliseconds: the bag is shaken, for the first tiles
      and when somebody exchanges some; the new tiles come to the rack; and then
@@ -999,6 +1043,39 @@ function _renderGame() {
   else if (turnStarts) playSignal(time / 1000);
   _renderNews();
   _renderControlsNow();
+}
+
+/** Whether this tile of the current turn came from beside the board. */
+function _isSupplyTile({ row, col }) {
+  const isBlank = gameState.blanks.some((blank) => blank.row === row && blank.col === col);
+  return gameState.case_game && isFromSupply(gameState.board[row][col], isBlank);
+}
+
+/** The card and the supply of a case game; the classic game has neither. */
+function _renderCases(canAct) {
+  gameView.classList.toggle("table--cases", gameState.case_game);
+  casesContainer.classList.toggle("hidden", !gameState.case_game);
+  _showCaseHelp(gameState.case_game);
+  if (!gameState.case_game) return;
+  updateCases({
+    supply: gameState.supply,
+    card: gameState.players[myPlayerIndex].card,
+    offers: refusal ? [] : gameState.case_offers,
+    chosen: claim,
+    canTake: canAct && !isExchangeMode() && !gameState.current_turn_tiles.some(_isSupplyTile),
+  });
+}
+
+/** A tap on an offered case: claim this one, or none when it was chosen already. */
+function _chooseClaim(code) {
+  if (!gameState.case_offers.some((offer) => offer.case === code)) return;
+  claim = claim === code ? null : code;
+  _renderActions();
+}
+
+/** The offer that will be claimed with this move. */
+function _chosenOffer() {
+  return gameState.case_offers.find((offer) => offer.case === claim);
 }
 
 /** Draw the board without the tiles that the others are still laying. */
@@ -1140,7 +1217,18 @@ function _renderScores(isMyTurn) {
     const nums = _span("player__nums", "");
     const clock = _span("player__clock", "");
     clock.dataset.player = String(i);
-    nums.append(_span("player__score", String(score)), clock);
+    nums.append(_span("player__score", String(score)));
+    if (gameState.case_game) {
+      const hidden = untold.filter((move) => move.player_name === player.name && move.claim).length;
+      const count = Object.keys(player.card).length - hidden;
+      const cases = _span("player__cases", TEXT.casesOf(count));
+      cases.title = TEXT.casesTitle(count);
+      cases.setAttribute("aria-label", cases.title);
+      /* Among three or four the cells are too narrow for the word */
+      if (gameState.players.length === 2) cases.append(_span("on-desktop", ` ${TEXT.casesWord}`));
+      nums.append(cases);
+    }
+    nums.append(clock);
 
     const move = lastMoves.get(player.name);
     cell.append(name, nums, _span("player__last", move ? _shortMoveText(move) : ""));
@@ -1296,6 +1384,12 @@ function _previewText() {
     parts.push(`${gameState.turn_bonus} lisapunkti`);
     total += gameState.turn_bonus;
   }
+  const offer = _chosenOffer();
+  if (offer) {
+    parts.push(`${caseName(offer.case)}: ${offer.points}`);
+    if (offer.group) parts.push(`${groupName(offer.group)}: ${offer.group_points}`);
+    total += offer.points + offer.group_points;
+  }
   return `${parts.join(" + ")} = ${total}\u00a0punkti`;
 }
 
@@ -1313,6 +1407,7 @@ function _hasTilesPlaced() {
 
 function _renderControls(canAct) {
   const hasTilesPlaced = _hasTilesPlaced();
+  _renderCases(canAct);
 
   /* Open also for a move that will be refused, because the answer says what is
      wrong; the same tiles need no second answer */
@@ -1363,14 +1458,18 @@ function _renderGameOver(scores) {
 
   /* Show the chess-clock penalty column only when someone was penalized */
   const hasTimePenalty = scores.some((s) => (s.time_penalty || 0) !== 0);
+  /* A case game tells apart what the words brought and what the card did */
+  const hasCard = scores.some((s) => s.card_points !== undefined);
 
   const thead = document.createElement("thead");
   const headerRow = document.createElement("tr");
   const headers = hasDetails
-    ? hasTimePenalty
-      ? ["Mängija", "Sõnad", "Tähed", "Boonus", "Aeg", "Kokku"]
-      : ["Mängija", "Sõnad", "Tähed", "Boonus", "Kokku"]
+    ? [
+        "Mängija", "Sõnad", ...(hasCard ? ["Käänded"] : []), "Tähed", "Boonus",
+        ...(hasTimePenalty ? ["Aeg"] : []), "Kokku",
+      ]
     : ["Mängija", "Skoor"];
+  table.classList.toggle("game-over-table--seven", headers.length === 7);
   for (const h of headers) {
     const th = document.createElement("th");
     th.textContent = h;
@@ -1393,8 +1492,14 @@ function _renderGameOver(scores) {
 
     if (hasDetails) {
       const tdWords = document.createElement("td");
-      tdWords.textContent = String(s.word_score);
+      tdWords.textContent = String(s.word_score - (s.card_points || 0));
       tr.appendChild(tdWords);
+
+      if (hasCard) {
+        const tdCard = document.createElement("td");
+        tdCard.textContent = String(s.card_points);
+        tr.appendChild(tdCard);
+      }
 
       const tdDeduction = document.createElement("td");
       tdDeduction.textContent = s.tile_deduction !== 0 ? String(s.tile_deduction) : "—";
@@ -1456,14 +1561,20 @@ function _renderGameOver(scores) {
  * @param {number} col
  */
 /**
- * Handle a tile dragged from the rack and dropped on a board cell.
- * Uses the dragged tile index directly (not the selection state).
+ * Handle a tile dragged from the rack or the supply and dropped on a board cell.
+ * Uses what the tile says about itself (not the selection state).
  */
-function _handleBoardTileDrop(row, col, localIdx) {
+function _handleBoardTileDrop(row, col, dragged) {
   if (!gameState || gameState.current_player_index !== myPlayerIndex) return;
   if (isExchangeMode()) return;
   if (gameState.board[row][col] !== null) return;
 
+  const supplyLetter = draggedSupplyLetter(dragged);
+  if (supplyLetter) {
+    ws.placeSupplyTile(row, col, supplyLetter);
+    return;
+  }
+  const localIdx = parseInt(dragged, 10);
   const serverRack = gameState.rack || [];
   const serverIdx = localToServerIdx(localIdx, serverRack);
   if (serverIdx < 0 || serverIdx >= serverRack.length) return;
@@ -1492,12 +1603,19 @@ function _handleBoardCellClick(row, col) {
     return;
   }
 
+  /* If the board cell is already occupied, ignore */
+  if (gameState.board[row][col] !== null) return;
+
+  const supplyLetter = getSelectedSupplyLetter();
+  if (supplyLetter) {
+    ws.placeSupplyTile(row, col, supplyLetter);
+    clearSupplySelection();
+    return;
+  }
+
   /* If a tile is selected in the rack, place it */
   const localIdx = getSelectedTileIdx();
   if (localIdx === null) return;
-
-  /* If the board cell is already occupied, ignore */
-  if (gameState.board[row][col] !== null) return;
 
   const serverRack = gameState.rack || [];
   const serverIdx = localToServerIdx(localIdx, serverRack);
@@ -1664,6 +1782,32 @@ timerModeRow.querySelectorAll("[role=radio]").forEach((choice) => {
   });
 });
 
+/* --- Classic or with the cases; the browser keeps the choice for the next game --- */
+
+const KIND_KEY = "scrabble-kind";
+const kindRow = document.getElementById("kind-row");
+let caseGame = false;
+
+function _chooseKind(kind) {
+  const chosen = kindRow.querySelector(`[data-kind="${kind}"]`);
+  if (!chosen) return;  /* nothing saved yet */
+  caseGame = kind === "cases";
+  _choose(kindRow, chosen);
+  document.getElementById("kind-note").classList.toggle("hidden", !caseGame);
+}
+
+kindRow.querySelectorAll("[role=radio]").forEach((choice) => {
+  choice.addEventListener("click", () => {
+    _chooseKind(choice.dataset.kind);
+    try {
+      localStorage.setItem(KIND_KEY, choice.dataset.kind);
+    } catch { /* no storage: the choice lasts until the page closes */ }
+  });
+});
+try {
+  _chooseKind(localStorage.getItem(KIND_KEY));
+} catch { /* no storage: the classic game */ }
+
 /** The chosen time limits: [per turn, per game]; at most one is set. */
 function _timeLimits() {
   return [timerMode === "turn" ? timerSeconds : null, timerMode === "game" ? timerSeconds : null];
@@ -1677,7 +1821,7 @@ async function _playAgainstComputer(difficulty) {
     soloDifficulty = null;
     return;
   }
-  ws.createRoom(nameInput.value.trim() || TEXT.soloName, false, ..._timeLimits());
+  ws.createRoom(nameInput.value.trim() || TEXT.soloName, false, ..._timeLimits(), true, caseGame);
 }
 
 document.getElementById("solo-easy-btn").addEventListener("click", () => {
@@ -1692,7 +1836,7 @@ createBtn.addEventListener("click", async () => {
   if (!name) return;
   lobbyError.textContent = "";
   if (!(await _connectFromLobby())) return;
-  ws.createRoom(name, publicToggle.checked, ..._timeLimits(), hintsToggle.checked);
+  ws.createRoom(name, publicToggle.checked, ..._timeLimits(), hintsToggle.checked, caseGame);
 });
 
 /* A friend who opened an invitation has only the name to enter */
@@ -1768,7 +1912,7 @@ async function _copyText(text) {
 }
 
 submitBtn.addEventListener("click", () => {
-  ws.commitTurn();
+  ws.commitTurn(_chosenOffer()?.case);
 });
 
 forceSubmitBtn.addEventListener("click", () => {
@@ -1899,12 +2043,25 @@ function _showHelpPart(tab) {
   infoModal.querySelector(".help__body").scrollTop = 0;
 }
 
-helpTabs.forEach((tab, i) => {
+drawCaseTable(document.getElementById("help-case-table"));
+
+/** The part about the case game is there only in a case game. */
+function _showCaseHelp(show) {
+  const tab = document.getElementById("help-tab-cases");
+  if (tab.classList.contains("hidden") !== show) return;
+  tab.classList.toggle("hidden", !show);
+  if (!show && tab.tabIndex === 0) _showHelpPart(helpTabs[0]);
+}
+
+helpTabs.forEach((tab) => {
   tab.addEventListener("click", () => _showHelpPart(tab));
   tab.addEventListener("keydown", (e) => {
     const step = { ArrowRight: 1, ArrowLeft: -1 }[e.key];
     if (!step) return;
-    const next = helpTabs[(i + step + helpTabs.length) % helpTabs.length];
+    let next = tab;
+    do {
+      next = helpTabs[(helpTabs.indexOf(next) + step + helpTabs.length) % helpTabs.length];
+    } while (next.classList.contains("hidden"));
     _showHelpPart(next);
     next.focus();
   });
@@ -2114,9 +2271,16 @@ function _storyOf(move) {
   const words = move.words.map((entry) => entry.word);
   const main = words.reduce((best, word) => (word.length > best.length ? word : best));
   words.splice(words.indexOf(main), 1);
-  const more = [
+  const came = [
     ...(words.length ? [`+ ${words.join(", ").toUpperCase()}`] : []),
     ...(move.bonus ? [`+${move.bonus}`] : []),
+  ];
+  const marked = move.claim
+    ? [caseName(move.claim.case), ...(move.claim.group ? [TEXT.groupComplete] : [])].join(", ")
+    : "";
+  const more = [
+    ...came,
+    marked && came.length ? `· ${marked}` : marked,
     ...(move.forced ? ["⚠"] : []),
     hint,
   ].filter(Boolean).join(" ");
@@ -2152,6 +2316,7 @@ function _resetClientState() {
   while (rackContainer.firstChild) {
     rackContainer.removeChild(rackContainer.firstChild);
   }
+  casesContainer.replaceChildren();
 
   /* Reset chat, sheets and clocks */
   finishTyping();
@@ -2217,7 +2382,8 @@ function _publicRoomItem(room) {
     if (!name) return;
     _enterRoom(room.code, name);
   });
-  item.append(_span("", `${room.host} · ${room.players}/4`), button);
+  const what = [room.host, `${room.players}/4`, ...(room.case_game ? [TEXT.caseGame] : [])];
+  item.append(_span("", what.join(" · ")), button);
   return item;
 }
 

@@ -56,41 +56,56 @@ export const ESTONIAN_LETTERS = [
 /**
  * The card of the case game, in the order of its fields: the groups, how many
  * cases complete one, and the points. The numbers are those of
- * game/case_card.py, and a test compares the two.
+ * game/case_card.py, and a test compares the two. "of" is the genitive of the
+ * name, for "15 kaasaütleva käände eest".
  */
 export const CASE_GROUPS = [
   {
-    key: "pohi", needed: 3, points: 5, name: "põhikäänded",
+    key: "pohi", needed: 3, points: 5, name: "grammatilised käänded",
     cases: [
-      { case: "n", points: 5, label: "nim", name: "nimetav", ask: "kes? mis?" },
-      { case: "g", points: 5, label: "om", name: "omastav", ask: "kelle? mille?" },
-      { case: "p", points: 5, label: "os", name: "osastav", ask: "keda? mida?" },
+      { case: "n", points: 5, label: "nim", name: "nimetav", of: "nimetava",
+        ask: "kes? mis?", example: "KASS" },
+      { case: "g", points: 5, label: "om", name: "omastav", of: "omastava",
+        ask: "kelle? mille?", example: "LEIVA" },
+      { case: "p", points: 5, label: "os", name: "osastav", of: "osastava",
+        ask: "keda? mida?", example: "VETT" },
     ],
   },
   {
     key: "sise", needed: 3, points: 15, name: "sisekohakäänded",
     cases: [
-      { case: "ill", points: 10, label: "-sse", name: "sisseütlev", ask: "kellesse? millesse?" },
-      { case: "in", points: 10, label: "-s", name: "seesütlev", ask: "kelles? milles?" },
-      { case: "el", points: 15, label: "-st", name: "seestütlev", ask: "kellest? millest?" },
+      { case: "ill", points: 10, label: "-sse", name: "sisseütlev", of: "sisseütleva",
+        ask: "kellesse? millesse? kuhu?", example: "KOTISSE, JÕKKE" },
+      { case: "in", points: 10, label: "-s", name: "seesütlev", of: "seesütleva",
+        ask: "kelles? milles? kus?", example: "METSAS" },
+      { case: "el", points: 15, label: "-st", name: "seestütlev", of: "seestütleva",
+        ask: "kellest? millest? kust?", example: "LINNAST" },
     ],
   },
   {
     key: "valis", needed: 3, points: 15, name: "väliskohakäänded",
     cases: [
-      { case: "all", points: 15, label: "-le", name: "alaleütlev", ask: "kellele? millele?" },
-      { case: "ad", points: 10, label: "-l", name: "alalütlev", ask: "kellel? millel?" },
-      { case: "abl", points: 15, label: "-lt", name: "alaltütlev", ask: "kellelt? millelt?" },
+      { case: "all", points: 15, label: "-le", name: "alaleütlev", of: "alaleütleva",
+        ask: "kellele? millele? kuhu?", example: "LASTELE" },
+      { case: "ad", points: 10, label: "-l", name: "alalütlev", of: "alalütleva",
+        ask: "kellel? millel? kus?", example: "SUVEL" },
+      { case: "abl", points: 15, label: "-lt", name: "alaltütlev", of: "alaltütleva",
+        ask: "kellelt? millelt? kust?", example: "TURULT" },
     ],
   },
   {
-    key: "muud", needed: 3, points: 15, name: "ülejäänud käänded",
+    key: "muud", needed: 3, points: 15, name: "viimased käänded",
     cases: [
-      { case: "tr", points: 15, label: "-ks", name: "saav", ask: "kelleks? milleks?" },
-      { case: "ter", points: 15, label: "-ni", name: "rajav", ask: "kelleni? milleni?" },
-      { case: "es", points: 15, label: "-na", name: "olev", ask: "kellena? millena?" },
-      { case: "ab", points: 15, label: "-ta", name: "ilmaütlev", ask: "kelleta? milleta?" },
-      { case: "kom", points: 15, label: "-ga", name: "kaasaütlev", ask: "kellega? millega?" },
+      { case: "tr", points: 15, label: "-ks", name: "saav", of: "saava",
+        ask: "kelleks? milleks?", example: "KEVADEKS" },
+      { case: "ter", points: 15, label: "-ni", name: "rajav", of: "rajava",
+        ask: "kelleni? milleni?", example: "PÕLVENI" },
+      { case: "es", points: 15, label: "-na", name: "olev", of: "oleva",
+        ask: "kellena? millena?", example: "LAPSENA" },
+      { case: "ab", points: 15, label: "-ta", name: "ilmaütlev", of: "ilmaütleva",
+        ask: "kelleta? milleta?", example: "MÜTSITA" },
+      { case: "kom", points: 15, label: "-ga", name: "kaasaütlev", of: "kaasaütleva",
+        ask: "kellega? millega?", example: "RATTAGA" },
     ],
   },
 ];

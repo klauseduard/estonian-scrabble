@@ -12,8 +12,9 @@
   --rack-gap: 5px;
   --rack-tile-size: min(48px, calc((100vw - 8px - 6 * var(--rack-gap)) / 7));
   /* Everything on a phone's screen that is not a square: scores, line, rack,
-     buttons, the gaps with the padding and the edge of the rack, the grid lines */
-  --around: calc(46px + 44px + var(--rack-tile-size) + 48px + 40px + 16px);
+     buttons, the gaps with the padding and the edge of the rack, the grid lines;
+     in a case game also the card (cases.css) */
+  --around: calc(46px + 44px + var(--cases, 0px) + var(--rack-tile-size) + 48px + 40px + 16px);
   --cell-size: min(calc((100vw - 24px) / 15), calc((var(--screen) - var(--around)) / 15));
 
   position: fixed;
@@ -111,7 +112,7 @@
 
 /* ---- Rack ---- */
 
-.table__rack { display: flex; justify-content: center; min-width: 0; }
+.table__rack { display: grid; justify-items: center; gap: 8px; min-width: 0; }
 
 /* ---- Buttons ---- */
 
@@ -275,7 +276,7 @@
   .talk__list { font-size: 1em; }
 
   .line { grid-area: line; padding: 0; font-size: 1em; }
-  .table__rack { grid-area: rack; justify-content: flex-start; }
+  .table__rack { grid-area: rack; justify-items: start; }
 
   /* Two wide buttons, below them two or three and the small one for help */
   .controls { grid-area: controls; grid-template-columns: repeat(6, minmax(0, 1fr)) 44px; font-size: 1em; }

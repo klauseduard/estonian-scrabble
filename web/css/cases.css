@@ -1,0 +1,112 @@
+/* ================================================================
+   The case game: the card with the fourteen cases, and the foreign letters
+   They lie over the rack, the card on the left and the four tiles on the
+   right. The classic game has neither, and its rack stands alone.
+   ================================================================ */
+
+.table--cases { --cases: 72px; }      /* table.css takes it from the height of the board on a phone */
+
+.cases {
+  --field: 30px;
+  --supply-tile: 33px;
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  gap: 8px;
+  width: 100%;
+}
+
+/* ---- The card: two rows, a small gap between the groups ---- */
+
+.card {
+  display: flex;
+  flex-wrap: wrap;
+  align-content: space-between;
+  gap: 4px 9px;
+}
+/* Three and three in the first row, three and five in the second */
+.card__group { display: flex; gap: 3px; flex: 1 1 0; }
+.card__group:nth-child(-n + 2) { flex-basis: calc(50% - 5px); }
+.card__group:nth-child(3) { flex-basis: calc(37.5% - 5px); }
+.card__group:nth-child(4) { flex-basis: calc(62.5% - 5px); }
+
+.card__case {
+  flex: 1 1 0;
+  min-width: 0;
+  height: var(--field);
+  padding: 0;
+  border: 1px solid var(--quiet-border);
+  border-radius: 4px;
+  background: var(--panel-bg);
+  color: var(--text-muted);
+  font: inherit;
+  font-size: 13px;
+  line-height: 1;
+  cursor: default;
+}
+/* A claimed case is a small letter tile that lies on its field */
+.card__case--marked {
+  border-color: transparent;
+  background: linear-gradient(160deg, #FBEFD2, #EFD9AC);
+  color: var(--tile-letter);
+  font-weight: 700;
+  box-shadow: inset 0 -2px 0 #CDAF79, 1px 2px 3px rgba(10, 6, 4, 0.45);
+}
+.card__case--offered {
+  border-color: var(--text-gold);
+  color: var(--text-light);
+  font-weight: 600;
+  cursor: pointer;
+}
+.card__case--chosen { background: var(--turn-green); border-color: transparent; color: #10240F; font-weight: 700; }
+.card__case--offered:focus-visible { outline: 2px solid var(--text-gold); outline-offset: 2px; }
+
+/* ---- The supply: tiles as on the rack, but smaller ---- */
+
+.supply {
+  --rack-tile-size: var(--supply-tile);
+  display: grid;
+  grid-template-columns: repeat(2, var(--supply-tile));
+  gap: 3px;
+  align-content: center;
+}
+.supply .rack-tile { border-style: solid; font: inherit; }
+.table .supply .rack-tile__letter { font-size: 18px; transform: none; }
+.table .supply .rack-tile__points { font-size: 8px; right: 2px; bottom: 1px; }
+.table .supply .rack-gap { border: 1px dashed var(--quiet-border); opacity: 0.6; }
+.supply--closed .rack-tile { cursor: default; opacity: 0.6; }
+
+/* ---- How many cases a player has, beside the score ---- */
+
+.table--cases .player__clock:empty { display: none; }   /* or the count would stand in the middle */
+.player__cases { font-size: 11px; color: var(--text-muted); white-space: nowrap; }
+@media (min-aspect-ratio: 5/4) and (min-width: 560px) { .player__cases { font-size: 0.9em; } }
+
+/* A phone on its side has no height to spare */
+@media (min-aspect-ratio: 5/4) and (min-width: 560px) and (max-height: 519px) {
+  .cases { --field: 22px; --supply-tile: 23px; }
+  .card__case { font-size: 12px; }
+  .table .supply .rack-tile__letter { font-size: 13px; }
+  .table .supply .rack-tile__points { display: none; }
+}
+
+/* ---- The first page and the waiting room ---- */
+
+.first__kind { margin-top: 12px; }
+.kind-note { margin-top: 6px; color: var(--text-muted); font-size: 0.93em; }
+.first__row .kind-note { grid-column: 2; }
+
+/* ---- The table of the cases in the notebook ---- */
+
+.help__cases { width: 100%; border-collapse: collapse; margin-top: var(--square); }
+.help__cases th, .help__cases td { padding: 0 8px 0 0; text-align: left; font-weight: 400; vertical-align: top; }
+.help__cases th { color: var(--pencil); }
+.help__cases-group th { padding-top: calc(var(--square) / 2); }
+.help__cases-group b { color: var(--blue); }
+.help__cases tr:not(.help__cases-group) > :last-child { padding-right: 0; text-align: right; }
+
+@media (max-width: 599px) {
+  /* Four tabs beside one another, and four columns */
+  .help__tabs:has(#help-tab-cases:not(.hidden)) button { padding: 0 6px; font-size: 12px; }
+  .help__cases { font-size: 13px; }
+  .help__cases th, .help__cases td { padding-right: 5px; }
+}
