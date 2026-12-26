@@ -3,8 +3,8 @@
  * Handles view routing (lobby <-> game) and orchestrates all modules.
  */
 
-import ScrabbleWebSocket from "./websocket.js?v=20261226f";
-import { initBoard, updateBoard, showBlankPicker } from "./board.js?v=20261226f";
+import ScrabbleWebSocket from "./websocket.js?v=20261226g";
+import { initBoard, updateBoard, showBlankPicker } from "./board.js?v=20261226g";
 import {
   initRack,
   updateRack,
@@ -17,8 +17,8 @@ import {
   resetRackOrder,
   shuffleRack,
   localToServerIdx,
-} from "./rack.js?v=20261226f";
-import { addMessage, addStoryMove, atEnd, colourClass } from "./talk.js?v=20261226f";
+} from "./rack.js?v=20261226g";
+import { addMessage, addStoryMove, atEnd, colourClass } from "./talk.js?v=20261226g";
 
 /* ------------------------------------------------------------------ */
 /*  State                                                              */
@@ -246,6 +246,7 @@ function showView(view) {
   gameView.classList.add("hidden");
   gameOverOverlay.classList.add("hidden");
   view.classList.remove("hidden");
+  scrollTo(0, 0);  /* the first page may have been scrolled down to its button */
 }
 
 /* ------------------------------------------------------------------ */
@@ -684,7 +685,13 @@ function _showWaitingRoom() {
   _setBusy(false);
   lobbyError.textContent = "";
   showView(waitingView);
-  waitingRoomCode.textContent = roomCode;
+  /* The code lies there in letter tiles; its text is still the plain code */
+  waitingRoomCode.replaceChildren(...[...roomCode].map((letter) => {
+    const tile = document.createElement("span");
+    tile.className = "waiting__tile";
+    tile.textContent = letter;
+    return tile;
+  }));
   startGameBtn.classList.toggle("hidden", !isHost);
   addAiBtn.classList.toggle("hidden", !isHost);
   addAiStrongBtn.classList.toggle("hidden", !isHost);
@@ -698,7 +705,10 @@ function _renderWaitingPlayers() {
   }
   waitingPlayers.forEach((name, i) => {
     const li = document.createElement("li");
-    li.textContent = name;
+    const label = document.createElement("span");
+    label.className = "waiting__name";
+    label.textContent = name;
+    li.appendChild(label);
     if (aiPlayerNames.has(name)) {
       const badge = document.createElement("span");
       badge.className = "badge badge--ai";
@@ -722,6 +732,8 @@ function _renderWaitingPlayers() {
   /* Enable start if host and 2+ players */
   if (isHost) {
     startGameBtn.disabled = waitingPlayers.length < 2;
+    /* One button stands out: first the invitation, then the start */
+    inviteBtn.classList.toggle("key--main", waitingPlayers.length < 2);
     /* Hide add-ai buttons when room is full */
     addAiBtn.classList.toggle("hidden", waitingPlayers.length >= 4);
     addAiStrongBtn.classList.toggle("hidden", waitingPlayers.length >= 4);
@@ -731,6 +743,7 @@ function _renderWaitingPlayers() {
         ? "Alustada saab, kui mängijaid on vähemalt kaks. Saada teistele link või lisa arvutivastane."
         : "";
   } else {
+    inviteBtn.classList.remove("key--main");
     waitingStatus.textContent = "Mängu alustab toa looja.";
   }
   if (rematchMissing.length > 0) {
