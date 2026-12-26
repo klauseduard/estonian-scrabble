@@ -6,7 +6,7 @@
  * attribute of the table, so changing it does not touch the items.
  */
 
-import { getLetterPoints } from "./constants.js?v=20261226l";
+import { getLetterPoints } from "./constants.js?v=20261226m";
 
 /** @type {Map<string, number>} The colour of each player, 1 to 4, by the order of appearance. */
 const colours = new Map();
@@ -28,6 +28,34 @@ function _tile(letter) {
   const tile = _element("span", "mini-tile", letter.toUpperCase());
   tile.setAttribute("aria-hidden", "true");
   return tile;
+}
+
+/** A quiet link that looks a played word up in Sõnaveeb, which knows inflected forms too. */
+function _wordLink(className, word) {
+  const link = _element("a", className);
+  link.href = `https://sonaveeb.ee/search/unif/dlall/dsall/${encodeURIComponent(word.toLowerCase())}`;
+  link.target = "_blank";
+  link.rel = "noopener noreferrer";  /* the address of this page may hold the code of the room */
+  link.title = "Otsi Sõnaveebist";
+  return link;
+}
+
+/**
+ * The text in pieces, with a link in place of each of the words.
+ * @param {string} text - holds the words in capitals
+ * @param {string[]} words
+ * @returns {(string|HTMLElement)[]}
+ */
+export function linkWords(text, words) {
+  if (words.length === 0) return [text];
+  const capitals = words.map((word) => word.toUpperCase());
+  const pattern = new RegExp(`(?<!\\p{L})(${[...new Set(capitals)].join("|")})(?!\\p{L})`, "u");
+  return text.split(pattern).filter(Boolean).map((piece) => {
+    if (!capitals.includes(piece)) return piece;
+    const link = _wordLink("word-link", piece);
+    link.textContent = piece;
+    return link;
+  });
 }
 
 /** The first letter of a player's name as a tile, for the look "Klotsid". */
@@ -59,14 +87,14 @@ export function addMessage(list, name, text) {
 
 /**
  * Add a move to the story: the word in small tiles, what else came of it, the score.
- * @param {{name: string, word?: string, more?: string, score?: number}} move
+ * @param {{name: string, word?: string, more?: string, others?: string[], score?: number}} move
+ *   *others* are the words that stand in *more*
  */
-export function addStoryMove(list, { name, word, more, score }) {
+export function addStoryMove(list, { name, word, more, others = [], score }) {
   const item = _element("li", `story-move ${colourClass(name)}`);
   item.append(_element("b", "", name));
   if (word) {
-    const tiles = _element("span", "story-move__word");
-    tiles.setAttribute("role", "img");
+    const tiles = _wordLink("story-move__word", word);
     tiles.setAttribute("aria-label", word.toUpperCase());
     /* A long word in smaller tiles, so that it stays in one line */
     const size = word.length > 10 ? 13 : word.length > 8 ? 15 : word.length > 6 ? 17 : 21;
@@ -77,7 +105,11 @@ export function addStoryMove(list, { name, word, more, score }) {
     item.classList.add("story-move--last");
     item.classList.toggle("story-move--long", word.length > 10);
   }
-  if (more) item.append(_element("span", "story-move__more", more));
+  if (more) {
+    const rest = _element("span", "story-move__more");
+    rest.append(...linkWords(more, others));
+    item.append(rest);
+  }
   if (score !== undefined) item.append(_element("em", "", String(score)));
   list.append(item);
 }

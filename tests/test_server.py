@@ -1843,6 +1843,126 @@ class TestChallengeWindow(_RoomScenario):
         self.assertFalse(challengeable("Bob"))
 
 
+class TestChallengeAComputer(_RoomScenario):
+    """A person who plays alone decides about the words of the computer."""
+
+    def _computer_moves(self, *names, words=("kass", "sikk"), rack="kassiku", first_move=True):
+        room, sockets = self._start(*names)
+        game = room.game
+        game.wordlist.words = set(words)
+        game.wordlist.strict = game.wordlist  # the mock has no strict variant
+        ai = min(room.ai_players)
+        game.players[ai].rack = list(rack)
+        game.players[names.index("Alice")].rack = list("aeiount")
+        game.current_player_idx = ai
+        game.first_move = first_move
+        self.before = {
+            "board": [row[:] for row in game.board],
+            "rack": sorted(game.players[ai].rack),
+            "bag": sorted(game.tile_bag),
+        }
+        with patch("server.app.asyncio.sleep", AsyncMock()), self._no_next_turn():
+            self._run(app_module._execute_ai_turn(room))
+        return room, sockets, ai
+
+    def _no_next_turn(self):
+        """The computer's next turn is started by hand, not as a task of its own."""
+        return patch("server.app._maybe_run_ai_turn", AsyncMock())
+
+    def _challenge(self, room, ws):
+        with self._no_next_turn() as next_turn:
+            self._run(app_module._handle_challenge(ws, room))
+        return next_turn
+
+    def _played(self, room):
+        return [entry["word"].lower() for entry in room.move_history[-1]["words"]]
+
+    def test_the_move_is_taken_back_at_once(self):
+        room, sockets, ai = self._computer_moves("Alice", "AI-1")
+        self.assertEqual(room.move_history[-1]["action"], "word")
+        self.assertTrue(self._last_state(sockets["Alice"])["last_move"]["challengeable"])
+        next_turn = self._challenge(room, sockets["Alice"])
+        game = room.game
+        self.assertEqual(game.board, self.before["board"])
+        self.assertEqual(sorted(game.players[ai].rack), self.before["rack"])
+        self.assertEqual(sorted(game.tile_bag), self.before["bag"])
+        self.assertEqual(game.players[ai].score, 0)
+        self.assertEqual(game.current_turn_tiles, set())
+        self.assertEqual(game.current_player_idx, ai)
+        self.assertTrue(game.first_move)
+        self.assertEqual(room.move_history[-1]["action"], "challenge_accepted")
+        self.assertIsNone(room._challenge_pending)
+        next_turn.assert_awaited_once()
+
+    def test_the_computer_does_not_play_the_word_again(self):
+        room, sockets, _ai = self._computer_moves("Alice", "AI-1")
+        first = self._played(room)
+        self._challenge(room, sockets["Alice"])
+        with patch("server.app.asyncio.sleep", AsyncMock()), self._no_next_turn():
+            self._run(app_module._execute_ai_turn(room))
+        self.assertEqual(room.move_history[-1]["action"], "word")
+        self.assertTrue(set(first).isdisjoint(self._played(room)))
+        self._challenge(room, sockets["Alice"])
+        with patch("server.app.asyncio.sleep", AsyncMock()), self._no_next_turn():
+            self._run(app_module._execute_ai_turn(room))
+        self.assertEqual(room.move_history[-1]["action"], "pass")
+
+    def test_a_hint_does_not_offer_the_word_either(self):
+        room, sockets, _ai = self._computer_moves("Alice", "AI-1", words=("kass",))
+        self._challenge(room, sockets["Alice"])
+        game = room.game
+        game.current_player_idx = 0
+        game.players[0].rack = list("kassuuu")
+        self._run(app_module._handle_hint(sockets["Alice"], room))
+        self.assertTrue(self._frames(sockets["Alice"], "no_hint"))
+        self.assertEqual(game.current_turn_tiles, set())
+
+    def test_a_new_game_starts_without_challenged_words(self):
+        room, sockets, _ai = self._computer_moves("Alice", "AI-1")
+        self._challenge(room, sockets["Alice"])
+        self.assertTrue(room.challenged_words)
+        room.open_rematch()
+        self.assertFalse(room.challenged_words)
+
+    def test_not_among_several_people(self):
+        room, sockets, _ai = self._computer_moves("Alice", "Bob", "AI-1")
+        self.assertFalse(self._last_state(sockets["Alice"])["last_move"]["challengeable"])
+        self._challenge(room, sockets["Alice"])
+        error = self._frames(sockets["Alice"], "error")[-1]
+        self.assertEqual(error["message"], app_module._ERR_NOT_CHALLENGEABLE)
+        self.assertEqual(room.move_history[-1]["action"], "word")
+
+    def test_placing_a_tile_accepts_the_move(self):
+        room, sockets, _ai = self._computer_moves("Alice", "AI-1")
+        room.clear_challenge()
+        self._challenge(room, sockets["Alice"])
+        self.assertEqual(room.move_history[-1]["action"], "word")
+
+    def test_the_words_are_logged_as_challenged(self):
+        with patch("server.app.word_log") as log:
+            room, sockets, _ai = self._computer_moves("Alice", "AI-1")
+            words = self._played(room)
+            self._challenge(room, sockets["Alice"])
+        log.add.assert_called_once_with("challenged", words)
+
+    def test_a_turn_that_was_overtaken_does_nothing(self):
+        """Another computer may still think when the move before its own is taken back."""
+        room, _sockets = self._start("Alice", "AI-1", "AI-2")
+        game = room.game
+        game.wordlist.words = {"kass"}
+        game.wordlist.strict = game.wordlist
+        game.players[2].rack = list("kassiku")
+        game.current_player_idx = 2
+
+        async def overtaken(_seconds):
+            room.record_move({"action": "challenge_accepted", "challenged": "AI-1"})
+
+        with patch("server.app.asyncio.sleep", overtaken), self._no_next_turn():
+            self._run(app_module._execute_ai_turn(room))
+        self.assertEqual(room.move_history[-1]["action"], "challenge_accepted")
+        self.assertEqual(game.players[2].score, 0)
+
+
 class TestHint(_RoomScenario):
     """The button "Vihje" lays an allowed word on the board as a trial."""
 
@@ -1873,7 +1993,7 @@ class TestHint(_RoomScenario):
     def test_lays_the_word_and_leaves_the_turn(self):
         room, ws = self._table("Alice", "Bob")
         select = self._hint(ws["Alice"], room)
-        self.assertEqual(select.call_args.args[-1], "easy")
+        self.assertEqual(select.call_args.args[4], "easy")
         state = self._last_state(ws["Alice"])
         self.assertEqual(len(state["current_turn_tiles"]), 4)
         self.assertEqual([w["word"] for w in state["score_preview"]], ["SÕIM"])

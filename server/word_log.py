@@ -1,4 +1,4 @@
-"""A file of the words that players wanted and the dictionary lacks.
+"""A file of the words that players wanted and the dictionary lacks, or the other way round.
 
 Each line holds the day, the outcome and the word, separated by tabs. The name
 of the player and the room stay out, so a line says nothing about a person.
@@ -25,7 +25,7 @@ class WordLog:
         self.max_bytes = max_bytes
 
     def add(self, outcome: str, words: Iterable[str]) -> None:
-        """Write the words down as "refused" or "approved".
+        """Write the words down as "refused", "approved" or "challenged".
 
         A file that cannot be written costs the owner some statistics; it must
         not cost the players their game, so the error is only logged.

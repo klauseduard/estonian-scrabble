@@ -106,6 +106,8 @@
 .line--good .line__text { color: var(--turn-green); }
 .line--refused .line__text { color: var(--refused); }
 .line .key { flex: none; padding: 0 12px; }
+/* Alone against a computer it comes after every move, so it speaks softly */
+.table--solo #challenge-btn { border-color: var(--quiet-border); color: var(--text-light); font-weight: 400; }
 
 /* ---- Rack ---- */
 
