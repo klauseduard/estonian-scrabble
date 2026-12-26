@@ -6,7 +6,8 @@ import unittest
 from unittest import mock
 
 import wordlist
-from tools.build_dawg import build_dawg, dawg_stale, read_generated_forms
+from tools.build_dawg import _load_clitic_words, build_dawg, dawg_stale, read_generated_forms
+from tools.word_forms import is_playable
 from wordlist import DictionaryUnavailableError, GeneratedWordList, make_wordlist
 
 FORMS = ["maantee", "maanteed", "maanteid", "kass", "kassid", "teeb", "on", "tk", "öis"]
@@ -25,10 +26,11 @@ class GeneratedListTestCase(unittest.TestCase):
         self.no_clitic_file = os.path.join(self.dict_dir, "generated_no_clitic.txt")
         with open(self.no_clitic_file, "w", encoding="utf-8") as f:
             f.writelines(form + "\n" for form in NO_CLITIC)
-        # Pin the blocklist so the test does not depend on data/.
-        patcher = mock.patch("tools.build_dawg._load_blocked", return_value={"öis"})
-        patcher.start()
-        self.addCleanup(patcher.stop)
+        # Pin what comes from data/, so that the test does not depend on it.
+        for name, value in (("_load_blocked", {"öis"}), ("_load_clitic_words", {"ühtegi"})):
+            patcher = mock.patch(f"tools.build_dawg.{name}", return_value=value)
+            patcher.start()
+            self.addCleanup(patcher.stop)
 
     def tearDown(self):
         self._tmp.cleanup()
@@ -70,10 +72,13 @@ class TestReadGeneratedForms(GeneratedListTestCase):
 
 
 class TestGeneratedWordList(GeneratedListTestCase):
-    def test_accepts_listed_forms_and_their_clitics(self):
+    def test_accepts_listed_forms_without_the_clitic(self):
+        """kassidki is no word of its own, but midagi is."""
         wl = GeneratedWordList(self.dict_dir)
         self.assertTrue(wl.is_valid_word("maanteid"))
-        self.assertTrue(wl.is_valid_word("kassidki"))
+        self.assertTrue(wl.is_valid_word("midagi"))
+        self.assertFalse(wl.is_valid_word("kassidki"))
+        self.assertFalse(wl.is_valid_word("teebki"))
 
     def test_rejects_unlisted_forms(self):
         wl = GeneratedWordList(self.dict_dir)
@@ -95,10 +100,16 @@ class TestGeneratedWordList(GeneratedListTestCase):
             GeneratedWordList(self.dict_dir)
         self.assertIn("tools.build_wordlist", str(ctx.exception))
 
-    def test_missing_no_clitic_file_raises(self):
+    def test_words_of_their_own_come_from_the_data_file(self):
+        self.assertTrue(GeneratedWordList(self.dict_dir).is_valid_word("ühtegi"))
+
+    def test_game_does_not_need_the_no_clitic_list(self):
         os.remove(self.no_clitic_file)
-        with self.assertRaises(DictionaryUnavailableError):
-            GeneratedWordList(self.dict_dir)
+        self.assertTrue(GeneratedWordList(self.dict_dir).is_valid_word("maantee"))
+
+    def test_clitics_come_back_with_the_switch(self):
+        build_dawg(self.dict_dir, source="generated", clitics=True)
+        self.assertTrue(GeneratedWordList(self.dict_dir).is_valid_word("kassidki"))
 
     def test_dawg_is_built_when_missing_and_reused_after(self):
         self.assertTrue(dawg_stale(self.dict_dir, source="generated"))
@@ -116,6 +127,16 @@ class TestGeneratedWordList(GeneratedListTestCase):
             GeneratedWordList(self.dict_dir)
 
 
+class TestCliticWords(unittest.TestCase):
+    def test_file_holds_words_and_no_comments(self):
+        words = _load_clitic_words()
+        self.assertIn("ühelegi", words)
+        self.assertIn("nõndagi", words)
+        self.assertTrue(
+            all(w.endswith(("gi", "ki")) and is_playable(w, frozenset()) for w in words)
+        )
+
+
 class TestAttestedForms(GeneratedListTestCase):
     def _write_attested(self, forms):
         path = os.path.join(self.dict_dir, "attested_forms.txt")
@@ -123,11 +144,11 @@ class TestAttestedForms(GeneratedListTestCase):
             f.writelines(form + "\n" for form in forms)
         return path
 
-    def test_attested_forms_join_the_list_with_their_clitics(self):
+    def test_attested_forms_join_the_list(self):
         self._write_attested(["autokaupmees", "autokaupmehed"])
         wl = GeneratedWordList(self.dict_dir)
         self.assertTrue(wl.is_valid_word("autokaupmees"))
-        self.assertTrue(wl.is_valid_word("autokaupmehedki"))
+        self.assertFalse(wl.is_valid_word("autokaupmehedki"))
         self.assertTrue(wl.is_valid_word("maantee"))
 
     def test_attested_forms_pass_the_same_filters(self):

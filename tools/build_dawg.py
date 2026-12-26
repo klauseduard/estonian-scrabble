@@ -15,11 +15,14 @@ Filters mirror WordList.strict.is_valid_word: playable alphabet only,
 length 2–15, no blocked words, no vowelless words.
 
 With ``--source generated`` the DAWG is built instead from the flat list
-that tools/build_wordlist.py generates with Vabamorf, plus the -gi/-ki
-clitic form of each entry unless ``--no-clitics`` is given, and written to
-dict/dawg_generated.marshal for GeneratedWordList.
+that tools/build_wordlist.py generates with Vabamorf, and written to
+dict/dawg_generated.marshal for GeneratedWordList. ``--clitics`` adds the
+-gi/-ki form of each entry (kasski, onadki). The game leaves them out since
+December 2026: they were 2.3 of 5.5 million forms, and no dictionary lists
+them. Words such as keegi and midagi are entries of their own and stay;
+data/clitic_words.txt adds those that the lexicon lacks (ühtegi, raasugi).
 
-Usage: python -m tools.build_dawg [--source strict|generated] [--no-clitics]
+Usage: python -m tools.build_dawg [--source strict|generated] [--clitics]
 """
 
 import argparse
@@ -37,6 +40,8 @@ logger = logging.getLogger(__name__)
 
 _REPO_ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 BLOCKED_FILE = os.path.join(_REPO_ROOT, "data", "blocked_words.txt")
+# Words in -gi/-ki that are words of their own and that the lexicon lacks
+CLITIC_WORDS_FILE = os.path.join(_REPO_ROOT, "data", "clitic_words.txt")
 DAWG_FILE = os.path.join(DICT_DIR, "dawg_strict.marshal")
 GENERATED_FORMS_FILE = os.path.join(DICT_DIR, "generated_forms.txt")
 GENERATED_NO_CLITIC_FILE = os.path.join(DICT_DIR, "generated_no_clitic.txt")
@@ -51,6 +56,12 @@ _DOUBLE_CLITIC_FORMS = ("midagigi", "keegigi", "isegigi", "kunagigi")
 SOURCES = ("strict", "generated")
 _DAWG_NAMES = {"strict": "dawg_strict.marshal", "generated": "dawg_generated.marshal"}
 _WORD_RE = WORD_RE
+
+
+def _load_clitic_words() -> Set[str]:
+    """The words of data/clitic_words.txt. The file belongs to the repository, so it must exist."""
+    with open(CLITIC_WORDS_FILE, encoding="utf-8") as f:
+        return {word for line in f if (word := line.split("#", 1)[0].strip())}
 
 
 def _load_blocked() -> Set[str]:
@@ -137,11 +148,11 @@ def _read_lines(path: str) -> Set[str]:
 
 def read_generated_forms(
     path: str = GENERATED_FORMS_FILE,
-    clitics: bool = True,
+    clitics: bool = False,
     blocked: Set[str] = frozenset(),
     no_clitic_path: Optional[str] = None,
 ) -> Set[str]:
-    """Read the generated list, re-apply the filters and add clitic forms.
+    """Read the generated list, re-apply the filters and add clitic forms if asked.
 
     The filters run again because the blocklist may have changed since
     tools/build_wordlist.py ran; that build needs EstNLTK, this one does not.
@@ -179,7 +190,7 @@ def _save_dawg(words: Iterable[str], out: str) -> int:
     return len(dawg)
 
 
-def build_dawg(dict_dir: str = DICT_DIR, source: str = "strict", clitics: bool = True) -> str:
+def build_dawg(dict_dir: str = DICT_DIR, source: str = "strict", clitics: bool = False) -> str:
     """Collect the words of a source, build the DAWG and save it. Returns its path."""
     t0 = time.monotonic()
     if source == "strict":
@@ -195,6 +206,7 @@ def build_dawg(dict_dir: str = DICT_DIR, source: str = "strict", clitics: bool =
             logger.info("Attested compounds add %d words", len(words) - before)
         else:
             logger.info("No %s: the list holds the fs_lex forms only", attested)
+        words |= {word for word in _load_clitic_words() if is_playable(word, blocked)}
     else:
         raise ValueError(f"unknown DAWG source {source!r}; expected one of {SOURCES}")
     t1 = time.monotonic()
@@ -228,6 +240,7 @@ def dawg_stale(dict_dir: str = DICT_DIR, source: str = "strict") -> bool:
             os.path.join(dict_dir, "generated_forms.txt"),
             os.path.join(dict_dir, "generated_no_clitic.txt"),
             os.path.join(dict_dir, "attested_forms.txt"),
+            CLITIC_WORDS_FILE,
             os.path.join(os.path.dirname(os.path.abspath(__file__)), "word_forms.py"),
         ]
     sources = inputs + [BLOCKED_FILE, os.path.abspath(__file__)]
@@ -238,10 +251,9 @@ def _parse_args(argv=None) -> argparse.Namespace:
     parser = argparse.ArgumentParser(description="Build a move-generation DAWG.")
     parser.add_argument("--source", choices=SOURCES, default="strict")
     parser.add_argument(
-        "--no-clitics",
-        dest="clitics",
-        action="store_false",
-        help="generated source only: leave out the -gi/-ki forms",
+        "--clitics",
+        action="store_true",
+        help="generated source only: add the -gi/-ki forms",
     )
     return parser.parse_args(argv)
 

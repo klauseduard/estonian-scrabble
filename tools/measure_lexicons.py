@@ -7,8 +7,8 @@ Three validators are compared:
 - ``hunspell_strict``: the same entries without compounding, whose 10.7M
   forms the AI plays from (WordList.strict);
 - ``generated``: every form that Vabamorf generates for the lemmas of fs_lex,
-  plus clitic forms (GeneratedWordList). ``generated_base`` is the same list
-  without clitics.
+  plus clitic forms. ``generated_base`` is the same list without clitics,
+  which the game uses since December 2026 (GeneratedWordList).
 
 The tool writes into ``measurements/``:
 

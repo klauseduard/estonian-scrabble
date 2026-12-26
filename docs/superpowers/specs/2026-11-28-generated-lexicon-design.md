@@ -244,3 +244,10 @@ generation itself.
 - The corpus tokeniser counts a capitalised word at the start of a sentence
   only if the corpus also writes it in lowercase. Without this rule, names
   that mostly open sentences (Jüri, Tallinnas) dominated the rejected words.
+- The clitics -gi and -ki stay out of the list since 26 December 2026. The
+  design included them by default and postponed the decision. They made 2.3
+  of the 5.5 million forms, the strong computer played about one in each
+  game (*tümjadki*, *äiuski*), and Sõnaveeb does not know them. The switch is
+  now `--clitics`. Words such as *keegi*, *midagi* and *isegi* stay, because
+  the lexicon lists them as entries of their own. `data/clitic_words.txt`
+  adds 48 such words that it lacks, among them the forms of *ükski*.

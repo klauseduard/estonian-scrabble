@@ -8,7 +8,7 @@ import {
   ESTONIAN_LETTERS,
   PREMIUM_LABELS,
   PREMIUM_DESCRIPTIONS,
-} from "./constants.js?v=20261226m";
+} from "./constants.js?v=20261226n";
 
 /**
  * @typedef {object} BoardState
