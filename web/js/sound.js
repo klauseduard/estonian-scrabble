@@ -25,7 +25,7 @@ export function setSound(on) {
 }
 
 async function _fetch(name) {
-  const response = await fetch(`snd/${name}.wav?v=20261226v`, { priority: "low" });
+  const response = await fetch(`snd/${name}.wav?v=20261226w`, { priority: "low" });
   if (!response.ok) throw new Error(`${response.status} ${name}`);
   return response.arrayBuffer();
 }
@@ -173,19 +173,8 @@ export function playTyping(text, times) {
   return () => output.disconnect();
 }
 
-/** Two notes for an event outside the moves, such as a player who joins. */
-export function playChime() {
-  _whenReady(() => {
-    for (const [delay, pitch, volume] of [[0, 587, 0.15], [0.15, 880, 0.12]]) {
-      const start = context.currentTime + delay;
-      const note = context.createOscillator();
-      const gain = context.createGain();
-      note.frequency.value = pitch;
-      gain.gain.setValueAtTime(volume, start);
-      gain.gain.exponentialRampToValueAtTime(0.001, start + 0.4);
-      note.connect(gain).connect(context.destination);
-      note.start(start);
-      note.stop(start + 0.4);
-    }
-  });
+/** Somebody comes: a tile is laid for them, or a knock calls a player who looks elsewhere. */
+export function playArrival() {
+  if (document.hidden) playSignal();
+  else playTile();
 }
