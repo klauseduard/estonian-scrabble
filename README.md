@@ -298,4 +298,6 @@ When adding new features:
 
 ## License
 
-This project is open source and available under the MIT License. 
+This project is open source and available under the MIT License.
+
+The sounds of the tiles and the signal in `web/snd/` come from the packs [Casino Audio](https://kenney.nl/assets/casino-audio) and [Impact Sounds](https://kenney.nl/assets/impact-sounds) by Kenney. The sound of the bag also uses his [RPG Audio](https://kenney.nl/assets/rpg-audio). The keys that sound for a message come from [Keyboard Soundpack 1](https://opengameart.org/content/keyboard-soundpack-1-typing-and-single-keystrokes) by unicaegames. All four packs are in the public domain (CC0).

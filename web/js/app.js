@@ -3,11 +3,14 @@
  * Handles view routing (lobby <-> game) and orchestrates all modules.
  */
 
-import ScrabbleWebSocket from "./websocket.js?v=20261226q";
-import { initBoard, updateBoard, showBlankPicker } from "./board.js?v=20261226q";
+import ScrabbleWebSocket from "./websocket.js?v=20261226u";
+import { initBoard, updateBoard, dropTile, showBlankPicker } from "./board.js?v=20261226u";
+import { finishLaying, firstMoveOnTheWay, initLaying, layMove, squaresOnTheWay, startLaying } from "./laying.js?v=20261226u";
+import { BAG_TIME, playBag, playChime, playSignal, playTile, playTyping, setSound } from "./sound.js?v=20261226u";
 import {
   initRack,
   updateRack,
+  dropRackTiles,
   getSelectedTileIdx,
   getSelectedTileLetter,
   clearSelection,
@@ -17,8 +20,8 @@ import {
   resetRackOrder,
   shuffleRack,
   localToServerIdx,
-} from "./rack.js?v=20261226q";
-import { addMessage, addStoryMove, atEnd, linkWords } from "./talk.js?v=20261226q";
+} from "./rack.js?v=20261226u";
+import { addMessage, addStoryMove, atEnd, linkWords, typeMessage, typingTimes } from "./talk.js?v=20261226u";
 
 /* ------------------------------------------------------------------ */
 /*  State                                                              */
@@ -408,7 +411,7 @@ function handleServerMessage(msg) {
       break;
     case "player_reconnected":
       _showEvent({ action: "reconnected_other", player_name: msg.player_name });
-      _playTurnSound();
+      playChime();
       break;
     case "game_started":
       _onGameStarted();
@@ -522,7 +525,7 @@ function _onPlayerJoined(msg) {
   }
   if (soloDifficulty !== null) return;
   _renderWaitingPlayers();
-  _playTurnSound();
+  playChime();
 }
 
 function _onPlayerLeft(msg) {
@@ -573,7 +576,6 @@ function _clearLastGame() {
 
 function _onGameStarted() {
   _clearLastGame();
-  _playTurnSound();
 }
 
 function _onGameState(msg) {
@@ -605,6 +607,7 @@ function _onGameOver(msg) {
   _forgetSeat();
   toast.hide();
   _closeSheets();
+  finishLaying();
   _renderGameOver(msg.scores);
 }
 
@@ -637,7 +640,7 @@ function _onChallengeResolved(msg) {
       player_name: msg.challenged,
       challenger: msg.challenger,
     });
-    _playTurnSound();
+    playChime();
   } else if (msg.result === "refused") {
     _showEvent({
       action: "challenge_refused",
@@ -657,6 +660,10 @@ function _getMyName() {
   return null;
 }
 
+/** Show the whole message that is being typed. The next message does it, and a tap on the list. */
+let finishTyping = () => {};
+chatMessages.addEventListener("click", () => finishTyping());
+
 function _onChat(msg) {
   if (msg.about_move) return;  /* the moves come with the state of the game */
 
@@ -672,6 +679,16 @@ function _onChat(msg) {
     _renderUnread();
   }
   if (follow) chatMessages.scrollTop = chatMessages.scrollHeight;
+  if (!msg.system && !isMine) {
+    finishTyping();
+    const times = typingTimes(msg.text);
+    const silence = playTyping(msg.text, times);
+    const showAll = seen ? typeMessage(item, times) : () => {};
+    finishTyping = () => {
+      silence();
+      showAll();
+    };
+  }
 }
 
 /* ------------------------------------------------------------------ */
@@ -752,39 +769,6 @@ function _renderWaitingPlayers() {
 /*  Turn notifications                                                 */
 /* ------------------------------------------------------------------ */
 
-/**
- * Play a short notification tone using the Web Audio API.
- * No external audio files needed.
- */
-function _playTurnSound() {
-  try {
-    const ctx = new (window.AudioContext || window.webkitAudioContext)();
-    const osc = ctx.createOscillator();
-    const gain = ctx.createGain();
-    osc.connect(gain);
-    gain.connect(ctx.destination);
-    osc.type = "sine";
-    osc.frequency.setValueAtTime(587, ctx.currentTime);       // D5
-    gain.gain.setValueAtTime(0.15, ctx.currentTime);
-    gain.gain.exponentialRampToValueAtTime(0.001, ctx.currentTime + 0.4);
-    osc.start(ctx.currentTime);
-    osc.stop(ctx.currentTime + 0.4);
-    // Second tone for a pleasant chime
-    const osc2 = ctx.createOscillator();
-    const gain2 = ctx.createGain();
-    osc2.connect(gain2);
-    gain2.connect(ctx.destination);
-    osc2.type = "sine";
-    osc2.frequency.setValueAtTime(880, ctx.currentTime + 0.15); // A5
-    gain2.gain.setValueAtTime(0.12, ctx.currentTime + 0.15);
-    gain2.gain.exponentialRampToValueAtTime(0.001, ctx.currentTime + 0.55);
-    osc2.start(ctx.currentTime + 0.15);
-    osc2.stop(ctx.currentTime + 0.55);
-  } catch {
-    /* Audio not available — ignore silently */
-  }
-}
-
 /** Update browser tab title based on turn state. */
 function _updateTabTitle(isMyTurn) {
   document.title = isMyTurn
@@ -838,8 +822,9 @@ function _wordsOf(move) {
 }
 
 /**
- * Check for turn changes and fire notifications.
+ * Follow whose turn it is.
  * @param {boolean} isMyTurn
+ * @returns {boolean} whether the turn has just come to this player
  */
 function _handleTurnChange(isMyTurn) {
   const currentIdx = gameState.current_player_index;
@@ -849,15 +834,14 @@ function _handleTurnChange(isMyTurn) {
     gameHasStarted = true;
     prevCurrentPlayerIdx = currentIdx;
     _updateTabTitle(isMyTurn);
-    return;
+    return false;
   }
 
   const turnChanged = prevCurrentPlayerIdx !== null && prevCurrentPlayerIdx !== currentIdx;
   prevCurrentPlayerIdx = currentIdx;
 
-  if (turnChanged && isMyTurn) _playTurnSound();
-
   _updateTabTitle(isMyTurn);
+  return turnChanged && isMyTurn;
 }
 
 /* ------------------------------------------------------------------ */
@@ -894,9 +878,33 @@ function _renderGame() {
   /* The time can run out while the player chooses tiles to exchange */
   if (!isMyTurn && isExchangeMode()) setExchangeMode(false);
 
-  /* Detect turn changes and fire notifications */
-  _handleTurnChange(isMyTurn);
+  const isNewGame = !gameHasStarted;
+  const turnStarts = _handleTurnChange(isMyTurn);
+  const { theyLay, exchanged, played } = _noticeMoves();
 
+  _drawBoard();
+  const firstLook = ownTiles === null && !isNewGame;
+  _dropOwnTiles();
+
+  const drawn = updateRack(gameState.rack || [], (gameState.current_turn_tiles || []).length, played);
+
+  /* One after another, in milliseconds: the bag is shaken, for the first tiles
+     and when somebody exchanges some; the new tiles come to the rack; and then
+     the others knock on the table */
+  let time = 0;
+  if (isNewGame || exchanged) {
+    playBag();
+    time = BAG_TIME;
+  }
+  if (drawn.length > 0 && !firstLook) time = dropRackTiles(drawn, time + 100) + 200;
+  if (theyLay) startLaying(time);
+  else if (turnStarts) playSignal(time / 1000);
+  _renderNews();
+  _renderControlsNow();
+}
+
+/** Draw the board without the tiles that the others are still laying. */
+function _drawBoard() {
   /* Highlight what the others did since this player's own last move; right
      after that move, the move itself */
   const movesToShow = gameState.recent_moves.length > 0
@@ -910,22 +918,93 @@ function _renderGame() {
     lastMoveTiles,
     blanks: gameState.blanks,
     placement: refusal ? "refused" : gameState.score_preview.length > 0 ? "valid" : "open",
-    isMyTurn,
+    onTheWay: squaresOnTheWay(),
+    isMyTurn: _isMyTurn(),
   });
+}
 
-  updateRack(gameState.rack || [], (gameState.current_turn_tiles || []).length);
+function _isMyTurn() {
+  return gameState.current_player_index === myPlayerIndex && !gameState.game_over;
+}
+
+/* ---- Tiles on their way to the board ---- */
+
+/** @type {number|null} How many moves the page knows; null before the first state. */
+let knownMoves = null;
+/** @type {{row: number, col: number}[]|null} The player's own tiles of this turn; null before the first state. */
+let ownTiles = null;
+
+initLaying({
+  onTile: (square, fall) => {
+    _drawBoard();
+    dropTile(square, fall);
+  },
+  onMove: _renderNews,
+});
+
+/**
+ * See what is new in the history, and start to lay the new moves of the others.
+ * @returns {{theyLay: boolean, exchanged: boolean, played: boolean}} whether others
+ *   lay tiles now, somebody exchanged tiles, and this player has played a word
+ */
+function _noticeMoves() {
+  const history = gameState.move_history || [];
+  const before = knownMoves ?? history.length;
+  knownMoves = history.length;
+  const mine = (move) => move.player_name === _getMyName();
+  const fresh = history.slice(before);
+  const exchanged = fresh.some((move) => move.action === "exchange");
+
+  /* What the player does must not wait, and a move that was taken back is gone */
+  if (
+    history.length < before || gameState.game_over || _hasTilesPlaced() ||
+    fresh.some((move) => mine(move) || move.action === "challenge_accepted")
+  ) {
+    finishLaying();
+    return { theyLay: false, exchanged, played: fresh.some((move) => mine(move) && move.action === "word") };
+  }
+  const theirs = fresh.filter((move) => move.action === "word");
+  theirs.forEach((move) => layMove(history.indexOf(move), move.tiles));
+  return { theyLay: theirs.length > 0, exchanged, played: false };
+}
+
+/** The player's own tiles fall one by one too; there are several after a hint. */
+function _dropOwnTiles() {
+  const tiles = gameState.current_turn_tiles || [];
+  const before = ownTiles ?? tiles;
+  ownTiles = tiles;
+  const isIn = (list, tile) => list.some((other) => other.row === tile.row && other.col === tile.col);
+  const added = tiles.filter((tile) => !isIn(before, tile));
+  added.forEach((tile, i) => {
+    dropTile(tile, 110, i * 130);
+    playTile((i * 130 + 90) / 1000);
+  });
+  /* Taken back; after a move the tiles stay on the board and only change their owner */
+  const takenBack = before.filter((tile) => !isIn(tiles, tile) && !gameState.board[tile.row][tile.col]);
+  if (takenBack.length > 0) playTile(0, 0.45);
+}
+
+/** The history without the moves whose tiles are still on their way. */
+function _toldMoves() {
+  return (gameState.move_history || []).slice(0, firstMoveOnTheWay());
+}
+
+/** What the others did: the list, the scores and the line tell it when the tiles lie on the board. */
+function _renderNews() {
   _tellMoves(gameState.move_history || []);
-  _renderScores(isMyTurn);
-  _renderActions();
+  _renderScores(_isMyTurn());
+  _renderLine(_isMyTurn());
 }
 
 /** The line above the rack and the buttons below it. */
 function _renderActions() {
-  const isMyTurn =
-    gameState.current_player_index === myPlayerIndex && !gameState.game_over;
-  _renderLine(isMyTurn);
+  _renderLine(_isMyTurn());
+  _renderControlsNow();
+}
+
+function _renderControlsNow() {
   /* Nobody can move while a word waits for approval */
-  _renderControls(isMyTurn && !gameState.approval);
+  _renderControls(_isMyTurn() && !gameState.approval);
 }
 
 function _span(className, text) {
@@ -939,6 +1018,7 @@ function _span(className, text) {
 function _renderScores(isMyTurn) {
   const computers = new Set(gameState.ai_players || []);
   const lastMoves = _lastMoves();
+  const untold = (gameState.move_history || []).slice(_toldMoves().length);
   const cells = gameState.players.map((player, i) => {
     const cell = document.createElement("div");
     cell.className = "player";
@@ -956,10 +1036,13 @@ function _renderScores(isMyTurn) {
     }
     name.title = player.name;
 
+    const score = untold
+      .filter((move) => move.player_name === player.name)
+      .reduce((sum, move) => sum - (move.total_score || 0), player.score);
     const nums = _span("player__nums", "");
     const clock = _span("player__clock", "");
     clock.dataset.player = String(i);
-    nums.append(_span("player__score", String(player.score)), clock);
+    nums.append(_span("player__score", String(score)), clock);
 
     const move = lastMoves.get(player.name);
     cell.append(name, nums, _span("player__last", move ? _shortMoveText(move) : ""));
@@ -989,7 +1072,7 @@ function _shortComputerName(name, among) {
 /** The last move of each player that still counts, by name. */
 function _lastMoves() {
   const moves = [];
-  for (const move of gameState.move_history || []) {
+  for (const move of _toldMoves()) {
     if (move.action === "challenge_accepted") {
       moves.pop();  /* the move before it was taken back */
     } else {
@@ -1090,7 +1173,11 @@ function _lineContent(isMyTurn) {
 }
 
 function _renderLine(isMyTurn) {
-  const { text, kind, buttons = [], moves = [] } = _lineContent(isMyTurn);
+  /* Until their tiles lie on the board, the line keeps what it said before */
+  const waits = firstMoveOnTheWay() < Infinity && !isExchangeMode() && !hintPending;
+  const { text, kind, buttons = [], moves = [] } = waits
+    ? { text: lineText.textContent }
+    : _lineContent(isMyTurn);
   if (lineText.textContent !== text) {  /* read aloud once */
     const words = moves.flatMap((move) => (move.words || []).map((entry) => entry.word));
     lineText.replaceChildren(...linkWords(text, words));
@@ -1762,25 +1849,36 @@ surfaceRow.querySelectorAll("button").forEach((button) => { button.title = butto
 _keepChoice(surfaceRow, "surface", "scrabble-surface");
 _keepChoice(document.getElementById("board-look-row"), "board", "scrabble-board");
 
-/* The 3D view is on or off, so it has a switch */
-const viewSwitch = document.getElementById("view-switch");
-
-function _setView(view) {
-  gameView.dataset.view = view;
-  viewSwitch.setAttribute("aria-checked", String(view === "3d"));
-  document.getElementById("view-state").textContent = view === "3d" ? "Sees" : "Väljas";
+/**
+ * A switch for something that is on until the player turns it off.
+ * @param {string} on - the value that means on
+ * @param {string} off
+ * @param {(value: string) => void} apply - also called at the start
+ */
+function _keepSwitch(button, storageKey, on, off, apply) {
+  const set = (value) => {
+    button.setAttribute("aria-checked", String(value === on));
+    apply(value);
+  };
+  button.addEventListener("click", () => {
+    const value = button.getAttribute("aria-checked") === "true" ? off : on;
+    set(value);
+    try {
+      localStorage.setItem(storageKey, value);
+    } catch { /* no storage: the choice lasts until the page closes */ }
+  });
+  set(on);
+  try {
+    if (localStorage.getItem(storageKey) === off) set(off);
+  } catch { /* no storage: it stays on */ }
 }
 
-viewSwitch.addEventListener("click", () => {
-  _setView(gameView.dataset.view === "3d" ? "flat" : "3d");
-  try {
-    localStorage.setItem("scrabble-view", gameView.dataset.view);
-  } catch { /* no storage: the choice lasts until the page closes */ }
+_keepSwitch(document.getElementById("view-switch"), "scrabble-view", "3d", "flat", (view) => {
+  gameView.dataset.view = view;
 });
-_setView(gameView.dataset.view);
-try {
-  if (localStorage.getItem("scrabble-view") === "flat") _setView("flat");
-} catch { /* no storage: the first view stays */ }
+const soundSwitch = document.getElementById("sound-switch");
+_keepSwitch(soundSwitch, "scrabble-sound", "on", "off", (value) => setSound(value === "on"));
+soundSwitch.addEventListener("click", () => playTile());  /* a first example of what is on now */
 
 _keepChoice(document.getElementById("talk-look-row"), "talk", "scrabble-talk", _showNewest);
 
@@ -1841,6 +1939,7 @@ function _showNewest() {
 
 talkBtn.addEventListener("click", () => {
   _setSheets({ talkOpen: true });
+  finishTyping();
   _showNewest();
 });
 menuBtn.addEventListener("click", () => {
@@ -1894,7 +1993,8 @@ let toldMoves = 0;
 /**
  * Add the new moves to the messages. They arrive in the same order as the
  * messages, so each stands where it happened; after a reload the server sends
- * the moves, but no old messages.
+ * the moves, but no old messages. A move takes its place at once, or a message
+ * could come before it, but it shows only when its tiles lie on the board.
  */
 function _tellMoves(history) {
   const follow = atEnd(chatMessages);
@@ -1904,6 +2004,7 @@ function _tellMoves(history) {
   }
   history.slice(toldMoves).forEach((move) => addStoryMove(chatMessages, _storyOf(move)));
   toldMoves = history.length;
+  chatMessages.querySelectorAll(".story-move").forEach((item, i) => { item.hidden = i >= firstMoveOnTheWay(); });
   if (follow) chatMessages.scrollTop = chatMessages.scrollHeight;
 }
 
@@ -1957,8 +2058,12 @@ function _resetClientState() {
   }
 
   /* Reset chat, sheets and clocks */
+  finishTyping();
   chatMessages.replaceChildren();
   toldMoves = 0;
+  finishLaying();
+  knownMoves = null;
+  ownTiles = null;
   unread = 0;
   _renderUnread();
   _closeSheets();

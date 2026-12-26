@@ -394,15 +394,18 @@ web/
     candle.css        -- the board, panels and buttons by candlelight, a player's choice
     view3d.css        -- the table and the board seen from a chair, in large windows; can be switched off
     help.css          -- the help window: a notebook with index tabs
-    looks.css         -- the control panel for the looks
+    looks.css         -- the control panel for the looks and the sounds
     first.css         -- the first page and the waiting room: a board by candlelight behind the form
     responsive.css    -- phones: the windows over the game
   js/
     app.js            -- entry point, view routing
     board.js          -- board rendering and interaction
     rack.js           -- rack rendering and drag/drop
+    laying.js         -- the moves of the others, laid tile by tile
+    sound.js          -- the sounds of the tiles, the signal and the keys
     websocket.js      -- server communication
     constants.js      -- premium squares, letter data (from Python constants)
+  snd/                -- the recordings that sound.js plays
   assets/
     favicon.svg       -- simple board icon
 ```

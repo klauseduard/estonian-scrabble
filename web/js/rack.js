@@ -2,7 +2,11 @@
  * Tile rack rendering, drag-and-drop, and tap-to-select interaction.
  */
 
-import { getLetterPoints } from "./constants.js?v=20261226q";
+import { getLetterPoints } from "./constants.js?v=20261226u";
+import { playRackTiles } from "./sound.js?v=20261226u";
+
+/** How long a tile slides to its new place on the rack, in milliseconds. */
+const SLIDE = 200;
 
 /** @type {HTMLElement|null} */
 let rackEl = null;
@@ -101,10 +105,38 @@ function _reconcileRackOrder(serverRack, gaps) {
  * Update the rack from the server's state.
  * @param {string[]} rack - array of letters (or "_" for blank)
  * @param {number} gaps - how many tiles of this turn lie on the board
+ * @param {boolean} played - whether the tiles that left the gaps are played for good
+ * @returns {number[]} the places of the tiles that are new, so they come from the bag
  */
-export function updateRack(rack, gaps = 0) {
+export function updateRack(rack, gaps, played) {
+  const known = localRackOrder.map((place) => (typeof place === "string" || played ? place : place.gapOf));
   localRackOrder = _reconcileRackOrder(rack, gaps);
   _drawRack();
+  return [...localRackOrder.keys()].filter((i) => {
+    const place = localRackOrder[i];
+    if (typeof place !== "string") return false;
+    const at = known.indexOf(place);
+    if (at >= 0) known.splice(at, 1);
+    return at < 0;
+  });
+}
+
+/**
+ * Put the tiles that were drawn from the bag on the rack one after another.
+ * @param {number[]} places - as updateRack returned them
+ * @param {number} delay - until the first one, in milliseconds
+ * @returns {number} when the last one lies there
+ */
+export function dropRackTiles(places, delay) {
+  const times = places.map((_, i) => delay + i * 95);
+  playRackTiles(times.map((time) => time + 90));
+  if (!_wantsNoMotion()) {
+    places.forEach((place, i) => rackEl.children[place].animate(
+      [{ transform: "translateY(-45%)", opacity: 0 }, { transform: "none", opacity: 1 }],
+      { duration: 110, delay: times[i], fill: "backwards", easing: "ease-in" }
+    ));
+  }
+  return times.at(-1) + 90;
 }
 
 function _drawRack() {
@@ -270,55 +302,31 @@ function _drawRack() {
  * @param {number} toIdx
  */
 function _reorderTile(fromIdx, toIdx) {
-  /* FLIP animation: record positions before DOM rebuild */
-  const oldPositions = [];
-  if (rackEl) {
-    [...rackEl.children].forEach((el, i) => {
-      oldPositions[i] = el.getBoundingClientRect();
-    });
-  }
+  const order = [...localRackOrder.keys()];
+  order.splice(toIdx, 0, ...order.splice(fromIdx, 1));
+  _rearrange(order);
+  playRackTiles([SLIDE]);
+}
 
-  const tile = localRackOrder.splice(fromIdx, 1)[0];
-  localRackOrder.splice(toIdx, 0, tile);
+/**
+ * Put the places of the rack in a new order, and let every tile slide there.
+ * @param {number[]} order - for each new place, the old place of its tile
+ */
+function _rearrange(order) {
+  const before = [...rackEl.children].map((el) => el.getBoundingClientRect().left);
+  localRackOrder = order.map((old) => localRackOrder[old]);
   selectedTileIdx = null;
   _drawRack();
+  if (_wantsNoMotion()) return;
+  [...rackEl.children].forEach((el, i) => {
+    const way = before[order[i]] - el.getBoundingClientRect().left;
+    if (Math.abs(way) < 1) return;
+    el.animate([{ transform: `translateX(${way}px)` }, { transform: "none" }], { duration: SLIDE, easing: "ease" });
+  });
+}
 
-  /* FLIP animation: compute deltas and animate */
-  if (rackEl && oldPositions.length > 0) {
-    const newTiles = [...rackEl.children];
-    /* Build mapping: new visual index -> old visual index */
-    const mapping = [];
-    for (let i = 0; i < newTiles.length; i++) {
-      if (i === toIdx) {
-        mapping[i] = fromIdx;
-      } else if (fromIdx < toIdx && i >= fromIdx && i < toIdx) {
-        mapping[i] = i + 1;
-      } else if (fromIdx > toIdx && i > toIdx && i <= fromIdx) {
-        mapping[i] = i - 1;
-      } else {
-        mapping[i] = i;
-      }
-    }
-
-    newTiles.forEach((el, newI) => {
-      const oldI = mapping[newI];
-      if (oldI !== undefined && oldI < oldPositions.length && oldI !== newI) {
-        const newRect = el.getBoundingClientRect();
-        const dx = oldPositions[oldI].left - newRect.left;
-        if (Math.abs(dx) > 1) {
-          el.style.transform = `translateX(${dx}px)`;
-          el.style.transition = "none";
-          requestAnimationFrame(() => {
-            el.style.transition = "transform 0.2s ease";
-            el.style.transform = "";
-            el.addEventListener("transitionend", () => {
-              el.style.transition = "";
-            }, { once: true });
-          });
-        }
-      }
-    });
-  }
+function _wantsNoMotion() {
+  return matchMedia("(prefers-reduced-motion: reduce)").matches;
 }
 
 /**
@@ -366,15 +374,15 @@ export function getExchangeSelection() {
  */
 export function shuffleRack() {
   if (exchangeMode || new Set(localRackOrder).size < 2) return;
-  const before = localRackOrder.join();
+  const order = [...localRackOrder.keys()];
   do {
-    for (let i = localRackOrder.length - 1; i > 0; i--) {
+    for (let i = order.length - 1; i > 0; i--) {
       const j = Math.floor(Math.random() * (i + 1));
-      [localRackOrder[i], localRackOrder[j]] = [localRackOrder[j], localRackOrder[i]];
+      [order[i], order[j]] = [order[j], order[i]];
     }
-  } while (localRackOrder.join() === before);  /* a tap must have a visible effect */
-  selectedTileIdx = null;
-  _drawRack();
+  } while (order.every((old, i) => localRackOrder[old] === localRackOrder[i]));  /* a tap must have a visible effect */
+  _rearrange(order);
+  playRackTiles(order.map((_, i) => 40 + i * 45));
 }
 
 /** Reset local rack ordering (call when starting a new game). */
