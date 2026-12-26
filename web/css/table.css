@@ -2,8 +2,10 @@
    The game table: one layout for all screens
    Phone: scores, board, line, rack and one row of buttons. The messages,
    the moves and the rare actions open over the board.
-   Wide screens ("beside"): the board on the left, everything else in one
-   column beside it. The page itself never scrolls.
+   Wide windows: the board and beside it one column with everything else; the
+   messages and the moves share a place there, with two tabs.
+   Still wider: the messages have a column of their own beyond the edge of the
+   table, as high as the board. The page itself never scrolls.
    ================================================================ */
 
 .table {
@@ -289,13 +291,67 @@
   .toast { position: relative; grid-area: talk; align-self: start; justify-self: stretch; width: auto; max-width: 100%; }
 }
 
-/* A tall column shows the moves and the messages together */
-@media (min-aspect-ratio: 5/4) and (min-width: 560px) and (min-height: 700px) {
+/* Alone against computers there is nobody to write to: only the moves */
+@media (min-aspect-ratio: 5/4) and (min-width: 560px) and (min-height: 520px) {
+  .table--solo .talk__head,
+  .table--solo #chat-section { display: none !important; }
+  .table--solo .talk #history-section { display: flex; }
+  .table--solo .talk__title { display: block; }
+
+  /* One column for all: the scores take one row, so that the lists get the height */
+  .scores { display: flex; flex-wrap: wrap; }
+  .player { flex: 1 1 0; padding: 0.3em 0.6em; }
+  .scores__meta { flex: 1 0 100%; }
+}
+@media (min-aspect-ratio: 5/4) and (min-width: 560px) and (max-width: 1239px) and (max-height: 639px) {
+  .player__last { display: none; }
+}
+
+.talk__title { flex: none; font-size: 1em; font-weight: 600; color: var(--text-muted); border-bottom: 1px solid var(--panel-border); padding-bottom: 0.3em; }
+
+/* The messages beyond the edge of the table */
+@media (min-aspect-ratio: 5/4) and (min-width: 1240px) and (min-height: 520px) {
+  .table {
+    --col: clamp(330px, calc(23.5 * var(--text)), 440px);
+    --chat: clamp(236px, 18.6vw, 400px);
+    --seam: clamp(14px, 1.3vw, 26px);       /* between the board and the column */
+    --pad: clamp(16px, calc((100vw - 1240px) * 0.14 + 16px), 64px);  /* from there to the table's edge */
+    --beyond: clamp(20px, 2vw, 40px);       /* from the edge to the messages */
+    --cell-size: min(
+      calc((var(--screen) - 32px) / 15),
+      calc((100vw - var(--col) - var(--chat) - 2 * var(--pad) - var(--seam) - var(--beyond) - 30px) / 15),
+      48px
+    );
+    --board: calc(15 * var(--cell-size) + 16px);
+    --table-width: calc(var(--board) + var(--seam) + var(--col) + 2 * var(--pad));
+    --table-left: calc((100vw - var(--table-width) - var(--beyond) - var(--chat)) / 2);
+
+    padding: 8px 0 8px var(--pad);
+    column-gap: 0;
+    grid-template:
+      "board . scores . talk" auto
+      "board . moves . talk" minmax(0, 1fr)
+      "board . line . talk" minmax(44px, auto)
+      "board . rack . talk" auto
+      "board . controls . talk" auto /
+      var(--board) var(--seam) var(--col) calc(var(--pad) + var(--beyond)) var(--chat);
+  }
+  .table--solo {
+    --chat: 0px;
+    --beyond: 0px;
+  }
+  .scores { display: grid; }
+  .player { padding: 0.35em 0.8em; }
+  .player__last { display: block; }
+
+  .talk { display: contents; }
   .talk__head { display: none; }
-  .talk__title { display: block; flex: none; font-size: 1em; font-weight: 600; color: var(--text-muted); border-bottom: 1px solid var(--panel-border); padding-bottom: 0.3em; }
-  .talk:not(.talk--moves) #history-section,
-  .talk--moves #chat-section { display: flex; }
-  #history-section { padding-top: 0; flex-grow: 1.6; }
+  .talk__title { display: block; }
+  .talk .talk__part { display: flex !important; }  /* the tabs hide one of them otherwise */
+  .talk #history-section { grid-area: moves; }
+  .talk #chat-section { grid-area: talk; }
+  .table--solo .talk #chat-section { display: none !important; }
+  .table--solo .toast { grid-area: moves; }
 }
 
 /* A phone on its side: no room for the messages in the column */

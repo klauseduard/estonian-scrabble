@@ -14,11 +14,12 @@
   <link rel="preconnect" href="https://fonts.googleapis.com">
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
   <link href="https://fonts.googleapis.com/css2?family=JetBrains+Mono:wght@700&family=Noto+Sans:wght@400;600;700&display=swap" rel="stylesheet">
-  <link rel="stylesheet" href="css/style.css?v=20261226a">
-  <link rel="stylesheet" href="css/board.css?v=20261226a">
-  <link rel="stylesheet" href="css/table.css?v=20261226a">
-  <link rel="stylesheet" href="css/first.css?v=20261226a">
-  <link rel="stylesheet" href="css/responsive.css?v=20261226a">
+  <link rel="stylesheet" href="css/style.css?v=20261226b">
+  <link rel="stylesheet" href="css/board.css?v=20261226b">
+  <link rel="stylesheet" href="css/table.css?v=20261226b">
+  <link rel="stylesheet" href="css/surface.css?v=20261226b">
+  <link rel="stylesheet" href="css/first.css?v=20261226b">
+  <link rel="stylesheet" href="css/responsive.css?v=20261226b">
 </head>
 <body>
 
@@ -105,7 +106,16 @@
   </div>
 
   <!-- ===== GAME VIEW ===== -->
-  <div id="game-view" class="table hidden">
+  <div id="game-view" class="table hidden" data-surface="rag">
+    <!-- What the board lies on (surface.css): the material, the edge of the table,
+         the candlelight, and a glow of it over everything -->
+    <div class="surface" aria-hidden="true">
+      <div class="surface__top"></div>
+      <div class="surface__edge"><div class="surface__end"><i></i></div><div class="surface__end"><i></i></div></div>
+      <div class="surface__light"></div>
+      <div class="surface__dark"></div>
+    </div>
+    <div class="surface__glow" aria-hidden="true"></div>
     <section id="score-panel" class="scores" aria-label="Skoor">
       <!-- The players come before this, from app.js -->
       <div id="score-meta" class="scores__meta">
@@ -118,8 +128,8 @@
     </section>
     <main id="board-container" class="table__board"></main>
 
-    <!-- Messages and moves: a sheet over the board on a phone, a part of the
-         column beside the board otherwise -->
+    <!-- Messages and moves: a sheet over the board on a phone; otherwise in the
+         column beside the board, and in a wide window the messages on their own -->
     <section id="talk" class="talk" aria-label="Vestlus ja käigud">
       <div class="talk__head" role="tablist">
         <button id="tab-chat" class="talk__tab" role="tab" aria-selected="true" aria-controls="chat-section">Vestlus <span class="unread hidden" aria-hidden="true"></span></button>
@@ -204,6 +214,16 @@
     <div id="info-modal" class="info-modal hidden">
       <div class="info-modal__card">
         <h2>Eesti Scrabble</h2>
+        <h3 id="surface-label">Mängulaua taust</h3>
+        <div id="surface-row" class="surfaces" role="radiogroup" aria-labelledby="surface-label">
+          <button type="button" role="radio" data-surface="rag" aria-label="Kaltsuvaip"></button>
+          <button type="button" role="radio" data-surface="wood" aria-label="Puulaud"></button>
+          <button type="button" role="radio" data-surface="knit" aria-label="Kindakiri"></button>
+          <button type="button" role="radio" data-surface="plaid" aria-label="Šoti pleed"></button>
+          <button type="button" role="radio" data-surface="check" aria-label="Köögirätik"></button>
+          <button type="button" role="radio" data-surface="plain" aria-label="Tumesinine"></button>
+        </div>
+        <p id="surface-name" class="surfaces__name" aria-hidden="true"></p>
         <h3>Kuidas mängida</h3>
         <ul>
           <li>Vali täht riiulist ja klõpsa laual, kuhu soovid asetada</li>
@@ -262,6 +282,6 @@
     </div>
   </div>
 
-  <script type="module" src="js/app.js?v=20261226a"></script>
+  <script type="module" src="js/app.js?v=20261226b"></script>
 </body>
 </html>

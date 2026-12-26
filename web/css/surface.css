@@ -1,0 +1,133 @@
+/* ================================================================
+   What the board lies on
+   Everything is seen from above, like the board. A player chooses the
+   surface in the help window; app.js puts its name on .table as
+   data-surface. "plain" is the bare page without any of this.
+   The pictures in web/img repeat without a seam in both directions.
+   ================================================================ */
+
+.surface { position: fixed; inset: 0; z-index: -1; overflow: hidden; background: #181b20; }
+.surface > * { position: absolute; inset: 0; }
+.surface__glow { position: fixed; inset: 0; z-index: 2; pointer-events: none; mix-blend-mode: soft-light; }
+.table[data-surface="plain"] .surface,
+.table[data-surface="plain"] .surface__glow { display: none; }
+
+/* ---- The materials ---- */
+
+.table[data-surface="rag"] .surface__top { background: #35475a url("../img/rag.webp") 50% 0; }
+.table[data-surface="knit"] .surface__top { background: #2c3e50 url("../img/knit.webp") 50% 0; }
+.table[data-surface="plaid"] .surface__top { background: #26384a url("../img/plaid.webp") 50% 50%; }
+.table[data-surface="check"] .surface__top { background: #33475a url("../img/check.webp") 50% 50%; }
+.table[data-surface="wood"] .surface__top,
+.surface__end i { background: #43372e url("../img/wood.webp"); background-blend-mode: soft-light; }
+
+/* ---- Candlelight ----
+   The flame moves in a few steps a second and not with every frame, to spare
+   the battery of a phone. */
+
+.surface__light {
+  background: radial-gradient(52vmax 44vmax at 30% 30%, rgba(255, 176, 84, 0.34), rgba(255, 150, 60, 0.13) 48%, transparent 76%);
+  animation: flame 7.3s steps(3) infinite;
+}
+.surface__dark { background: radial-gradient(78vmax 62vmax at 40% 40%, transparent 34%, rgba(8, 7, 10, 0.68)); }
+.surface__glow { background: radial-gradient(56vmax 48vmax at 30% 30%, rgba(255, 196, 116, 0.47), rgba(255, 180, 96, 0.1) 62%, rgba(16, 14, 34, 0.25)); }
+
+@keyframes flame {
+  0%, 100% { opacity: 0.93; }
+  7% { opacity: 0.98; }
+  13% { opacity: 0.9; }
+  19% { opacity: 0.96; }
+  31% { opacity: 0.94; }
+  38% { opacity: 1; }
+  44% { opacity: 0.91; }
+  47% { opacity: 0.86; }
+  52% { opacity: 0.95; }
+  66% { opacity: 0.97; }
+  74% { opacity: 0.92; }
+  81% { opacity: 0.99; }
+  90% { opacity: 0.94; }
+}
+@media (prefers-reduced-motion: reduce) {
+  .surface__light { animation: none; }
+}
+
+/* ---- A calm ground under the texts, or the pattern would show through ---- */
+
+.table:not([data-surface="plain"]) .board { box-shadow: 0 0 0 1px rgba(0, 0, 0, 0.35), 0 2px 3px rgba(0, 0, 0, 0.35), 6px 12px 26px rgba(0, 0, 0, 0.42); }
+.table:not([data-surface="plain"]) .player { background: #2a3b4c; box-shadow: 1px 2px 6px rgba(0, 0, 0, 0.3); }
+.table:not([data-surface="plain"]) .player--turn {
+  background: linear-gradient(rgba(255, 215, 0, 0.13), rgba(255, 215, 0, 0.13)), #2a3b4c;
+  box-shadow: inset 0 -3px 0 var(--text-gold), 1px 2px 6px rgba(0, 0, 0, 0.3);
+}
+.table:not([data-surface="plain"]) .controls .key:not(.key--main):not(:disabled) { background: #37495b; }
+.table:not([data-surface="plain"]) .controls .key:disabled { background: rgba(17, 26, 36, 0.6); }
+.table:not([data-surface="plain"]) .controls .key--main:disabled { background: #2c3b4a; }
+.table:not([data-surface="plain"]) .line { padding: 0 10px; border-radius: 6px; background: rgba(17, 26, 36, 0.8); }
+.table:not([data-surface="plain"]) .scores__meta { border-radius: 6px; background: rgba(17, 26, 36, 0.72); }
+.table:not([data-surface="plain"]) .rack-gap { background: rgba(17, 26, 36, 0.45); }
+
+@media (min-aspect-ratio: 5/4) and (min-width: 560px) {
+  .table:not([data-surface="plain"]) .scores__meta { padding: 2px 6px; }
+  .table:not([data-surface="plain"]) .line { margin: 0 -8px; }
+}
+/* Not on a phone on its side: there the messages open over the column and hide it */
+@media (min-aspect-ratio: 5/4) and (min-width: 560px) and (min-height: 520px) {
+  .table:not([data-surface="plain"]) .talk { padding: 6px 8px; margin: 0 -8px; border-radius: 8px; background: rgba(17, 26, 36, 0.7); }
+}
+
+/* ---- The table ends beside the board and beside the column ---- */
+
+@media (min-aspect-ratio: 5/4) and (min-width: 1240px) and (min-height: 520px) {
+  .table:not([data-surface="plain"]) .talk__part { padding: 6px 8px; margin: 0 -8px; border-radius: 8px; background: rgba(17, 26, 36, 0.7); }
+  .table:not([data-surface="plain"]) #chat-section { margin: 0; padding: 10px 12px 12px; background: rgba(24, 34, 46, 0.72); }
+
+  .surface > .surface__top,
+  .surface > .surface__edge { left: var(--table-left); right: auto; width: var(--table-width); }
+  .surface__top { box-shadow: 0 0 0 1px rgba(0, 0, 0, 0.6), 10px 0 34px 6px rgba(0, 0, 0, 0.65), -6px 0 26px 2px rgba(0, 0, 0, 0.55); }
+
+  /* A cloth bends over the edge, and what hangs down lies in the shade */
+  .surface__edge::before,
+  .surface__edge::after { content: ""; position: absolute; top: 0; bottom: 0; width: calc(var(--pad) * 0.55); }
+  .surface__edge::before { left: 0; background: linear-gradient(90deg, rgba(0, 0, 0, 0.62), rgba(0, 0, 0, 0.4) 55%, rgba(255, 255, 255, 0.13) 82%, transparent); }
+  .surface__edge::after { right: 0; background: linear-gradient(270deg, rgba(0, 0, 0, 0.72), rgba(0, 0, 0, 0.5) 55%, rgba(255, 255, 255, 0.09) 82%, transparent); }
+
+  /* Wood: a board across the grain closes each end, and its edge catches the light */
+  .table[data-surface="wood"] .surface__end { display: block; }
+  .table[data-surface="wood"] .surface__edge::before,
+  .table[data-surface="wood"] .surface__edge::after { width: calc(var(--pad) * 0.62); background: none; }
+  .table[data-surface="wood"] .surface__edge::before { border-right: 1px solid rgba(0, 0, 0, 0.55); box-shadow: 1px 0 0 rgba(255, 255, 255, 0.1), inset 3px 0 0 rgba(255, 226, 186, 0.22), inset 7px 0 6px -2px rgba(0, 0, 0, 0.3); }
+  .table[data-surface="wood"] .surface__edge::after { border-left: 1px solid rgba(0, 0, 0, 0.55); box-shadow: -1px 0 0 rgba(255, 255, 255, 0.1), inset -2px 0 0 rgba(0, 0, 0, 0.45), inset -9px 0 7px -3px rgba(0, 0, 0, 0.35); }
+}
+.surface__end { display: none; position: absolute; top: 0; bottom: 0; width: calc(var(--pad) * 0.62); overflow: hidden; }
+.surface__end:first-child { left: 0; }
+.surface__end:last-child { right: 0; }
+.surface__end i { position: absolute; left: 50%; top: 50%; width: 200vh; height: 100px; transform: translate(-50%, -50%) rotate(90deg); background-position: 0 120px; filter: brightness(1.12); }
+
+/* ---- The choice in the help window ---- */
+
+.surfaces { display: grid; grid-template-columns: repeat(6, minmax(0, 1fr)); gap: 8px; }
+.info-modal__card .surfaces button {
+  aspect-ratio: 1;
+  min-height: 44px;
+  margin: 0;
+  padding: 0;
+  border: 2px solid rgba(255, 255, 255, 0.25);
+  border-radius: 8px;
+  background-size: 190px auto;
+  background-position: 50% 30%;
+  cursor: pointer;
+}
+.surfaces button[aria-checked="true"] { border-color: var(--text-gold); box-shadow: 0 0 0 2px var(--text-gold); }
+.surfaces button:focus-visible { outline: 2px solid #FFFFFF; outline-offset: 3px; }
+.surfaces [data-surface="rag"] { background-image: url("../img/rag.webp"); }
+.surfaces [data-surface="wood"] { background: #43372e url("../img/wood.webp") 0 0 / 300px auto; background-blend-mode: soft-light; }
+.surfaces [data-surface="knit"] { background-image: url("../img/knit.webp"); }
+.surfaces [data-surface="plaid"] { background-image: url("../img/plaid.webp"); }
+.surfaces [data-surface="check"] { background-image: url("../img/check.webp"); }
+.surfaces [data-surface="plain"] { background: var(--page-bg); }
+.surfaces__name { margin: 6px 0 0; }
+
+@media (max-width: 599px) {
+  .surfaces { grid-template-columns: repeat(3, minmax(0, 1fr)); }
+  .info-modal__card .surfaces button { aspect-ratio: 5 / 3; }
+}

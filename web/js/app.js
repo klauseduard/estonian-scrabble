@@ -3,8 +3,8 @@
  * Handles view routing (lobby <-> game) and orchestrates all modules.
  */
 
-import ScrabbleWebSocket from "./websocket.js?v=20261226a";
-import { drawPicture, initBoard, updateBoard, showBlankPicker } from "./board.js?v=20261226a";
+import ScrabbleWebSocket from "./websocket.js?v=20261226b";
+import { drawPicture, initBoard, updateBoard, showBlankPicker } from "./board.js?v=20261226b";
 import {
   initRack,
   updateRack,
@@ -17,7 +17,7 @@ import {
   resetRackOrder,
   shuffleRack,
   localToServerIdx,
-} from "./rack.js?v=20261226a";
+} from "./rack.js?v=20261226b";
 
 /* ------------------------------------------------------------------ */
 /*  State                                                              */
@@ -961,6 +961,8 @@ function _renderScores(isMyTurn) {
     return cell;
   });
   scorePanel.replaceChildren(...cells, scoreMeta);
+  /* Against computers alone nobody would read a message */
+  gameView.classList.toggle("table--solo", gameState.players.every((_, i) => i === myPlayerIndex || computers.has(i)));
 
   const count = TEXT.bag(gameState.tiles_remaining);
   bag.setAttribute("aria-label", count);
@@ -1661,6 +1663,40 @@ infoClose.addEventListener("click", () => {
 infoModal.addEventListener("click", (e) => {
   if (e.target === infoModal) infoModal.classList.add("hidden");
 });
+
+/* ---- What the board lies on: the player's own choice, kept in this browser ---- */
+
+const SURFACE_KEY = "scrabble-surface";
+const surfaceButtons = [...document.querySelectorAll("#surface-row button")];
+
+function _showSurface(name) {
+  const chosen = surfaceButtons.find((button) => button.dataset.surface === name);
+  if (!chosen) return;  /* nothing saved yet, or a surface that no longer exists */
+  gameView.dataset.surface = name;
+  _markSurface();
+}
+
+function _markSurface() {
+  for (const button of surfaceButtons) {
+    const isChosen = button.dataset.surface === gameView.dataset.surface;
+    button.setAttribute("aria-checked", String(isChosen));
+    if (isChosen) document.getElementById("surface-name").textContent = button.getAttribute("aria-label");
+  }
+}
+
+for (const button of surfaceButtons) {
+  button.title = button.getAttribute("aria-label");
+  button.addEventListener("click", () => {
+    _showSurface(button.dataset.surface);
+    try {
+      localStorage.setItem(SURFACE_KEY, button.dataset.surface);
+    } catch { /* no storage: the choice lasts until the page closes */ }
+  });
+}
+_markSurface();
+try {
+  _showSurface(localStorage.getItem(SURFACE_KEY));
+} catch { /* no storage: the first surface stays */ }
 
 /* Force uppercase on room code input */
 roomCodeInput.addEventListener("input", () => {
