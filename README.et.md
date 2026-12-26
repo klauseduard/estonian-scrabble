@@ -23,7 +23,7 @@ Mäng tunneb eesti sõnade käände- ja pöördevorme. Tähtede valik ja arv, ka
 - **Vaidlustamine.** Viimase käigu saab vaidlustada. Arvuti käigu saad vaidlustada siis, kui oled mängus ainus inimene.
 - **Aeg.** Soovi korral saab mängu luues valida käiguaja või malekella.
 - **Vestlus ja käigud.** Sõnumid ja käigud on ühes loendis ajalises järjekorras.
-- **Sõnavormid.** Vajuta käikude loendis sõnale ja avaneb sedel, kust näed, mis sõna see on ja mis vormis. Näiteks VÄIL võib olla sõna *väil* nimetav või sõna *väi* alalütlev. Sedelil on ka link [Sõnaveebi](https://sonaveeb.ee).
+- **Sõnavormid.** Kui vajutad käikude loendis sõnale, avaneb sedel, kust näed, mis sõna see on ja mis vormis. Näiteks võib VÄIL olla sõna *väil* nimetav või sõna *väi* alalütlev. Sedelil on ka link [Sõnaveebi](https://sonaveeb.ee).
 - **Teise mängija käik.** Kui keegi teine käib, kostab kõigepealt koputus ja siis ilmuvad tähed ükshaaval lauale. Helid saab välja lülitada.
 - **Sätted.** Valida on kaks mängulauda, kuus tausta ja kolm loendi kujundust. Kui aken on piisavalt suur, saab valida ka 3D-vaate.
 - **Tagasi mängu.** Kui laadid lehe uuesti, oled kohe mängus tagasi. Kui tuled hiljem, on avalehel nupp, millega saad pooleli jäänud mängu jätkata. Kui kõik on mängust lahkunud, hoiab server seda alles veel kuus tundi, aga serveri taaskäivitamisel läheb mäng kaotsi.
@@ -41,7 +41,7 @@ uv run uvicorn server.app:app
 
 Seejärel ava brauseris http://localhost:8000. Esimesel korral võtab käivitamine umbes 40 sekundit, sest server laadib alla Hunspelli sõnastiku ja koostab sõnagraafi, mille järgi arvuti käike otsib. Edaspidi kulub selleks mõni sekund.
 
-Värskelt alla laaditud koopias saab mängida ainult tavalist mängu. Vormimängu jaoks on vaja faili `dict/forms.marshal`, mida siin hoidlas ei ole. Ilma selleta jõuad ka käikude loendis sõnale vajutades sedeli asemel otse Sõnaveebi. Kuidas faili koostada, on kirjas failis [CLAUDE.md](CLAUDE.md) lõigus „What a word is a form of“ (inglise keeles).
+Pärast allalaadimist saab esialgu mängida ainult tavalist mängu. Vormimängu jaoks on vaja faili `dict/forms.marshal`, mida siin hoidlas ei ole. Ilma selle failita ei näe sa ka sedelit: kui vajutad käikude loendis sõnale, avaneb kohe Sõnaveeb. Juhised selle koostamiseks leiad failist [CLAUDE.md](CLAUDE.md), lõigust „What a word is a form of“ (inglise keeles).
 
 Kui tahad mängida teistega samas võrgus, lisa viimasele käsule `--host 0.0.0.0`. Ava siis ka ise mäng oma arvuti võrguaadressil (näiteks `http://192.168.1.10:8000`), mitte aadressil localhost, sest kutselink võtab aadressi sinu brauseri aadressiribalt.
 
@@ -78,7 +78,7 @@ Serverit saab seadistada keskkonnamuutujatega.
 
 Mäng käib tavaliste Scrabble'i reeglite järgi, ainult tähed on eesti omad. Kui paned ühe käiguga lauale kõik seitse tähte, saad 50 lisapunkti. Reeglid leiad nupu **?** alt, sätted selle kõrvalt hammasratta alt.
 
-Vormimäng käib samade reeglite järgi, aga lisaks on kaks kõigile ühist kaarti: ühel on lahtrid 14 käände, teisel 14 tegusõnavormi jaoks. Kui paned lauale sõna mõnes neist vormidest, võid selle vormi lahtri märkida ja saad 5, 10 või 15 lisapunkti. Iga lahtrit saab mängu jooksul märkida ainult ühe korra ja punktid saab see, kes jõuab esimesena. Tähed F, Š, Z ja Ž ei ole kotis, vaid laua kõrval. Oma käigu ajal võid ühe neist sõnasse panna.
+Vormimäng käib samade reeglite järgi, aga lisaks on mängijatel kaks ühist kaarti: ühel on 14 käände, teisel 14 tegusõnavormi lahtrid. Kui paned lauale sõna mõnes neist vormidest, võid selle vormi lahtri märkida ja saad 5, 10 või 15 lisapunkti. Iga lahtrit saab mängu jooksul märkida ainult ühe korra ja punktid lähevad sellele, kes teeb seda esimesena. Tähed F, Š, Z ja Ž ei ole kotis, vaid laua kõrval. Oma käigul võid neist ühe sõnas kasutada.
 
 ## Sõnastik
 
