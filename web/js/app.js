@@ -3,8 +3,8 @@
  * Handles view routing (lobby <-> game) and orchestrates all modules.
  */
 
-import ScrabbleWebSocket from "./websocket.js?v=20261226e";
-import { initBoard, updateBoard, showBlankPicker } from "./board.js?v=20261226e";
+import ScrabbleWebSocket from "./websocket.js?v=20261226f";
+import { initBoard, updateBoard, showBlankPicker } from "./board.js?v=20261226f";
 import {
   initRack,
   updateRack,
@@ -17,8 +17,8 @@ import {
   resetRackOrder,
   shuffleRack,
   localToServerIdx,
-} from "./rack.js?v=20261226e";
-import { addMessage, addStoryMove, atEnd, colourClass } from "./talk.js?v=20261226e";
+} from "./rack.js?v=20261226f";
+import { addMessage, addStoryMove, atEnd, colourClass } from "./talk.js?v=20261226f";
 
 /* ------------------------------------------------------------------ */
 /*  State                                                              */
@@ -98,7 +98,7 @@ const TEXT = {
       `Sõnastikus ei ole ${words.length === 1 ? "sõna" : "sõnu"} ${_listOf(words)}.`,
   },
   soloName: "Mängija",
-  invite: "Saada sõbrale link",
+  invite: "Saada teistele link",
   copyLink: "Kopeeri mängu link",
   linkCopied: "Kopeeritud!",
   inviteMessage: "Tule minuga Eesti Scrabble'it mängima!",
@@ -728,7 +728,7 @@ function _renderWaitingPlayers() {
     /* Explain why the start button is disabled */
     waitingStatus.textContent =
       waitingPlayers.length < 2
-        ? "Alustada saab, kui mängijaid on vähemalt kaks. Saada sõbrale link või lisa arvutivastane."
+        ? "Alustada saab, kui mängijaid on vähemalt kaks. Saada teistele link või lisa arvutivastane."
         : "";
   } else {
     waitingStatus.textContent = "Mängu alustab toa looja.";
@@ -1694,6 +1694,7 @@ surfaceRow.querySelectorAll("button").forEach((button) => { button.title = butto
 _keepChoice(surfaceRow, "surface", "scrabble-surface", (button) => {
   document.getElementById("surface-name").textContent = button.title;
 });
+_keepChoice(document.getElementById("board-look-row"), "board", "scrabble-board");
 /* The story has the moves in it, so the tab that shows them must not stay chosen */
 _keepChoice(document.getElementById("talk-look-row"), "talk", "scrabble-talk", () => _showMoves(false));
 

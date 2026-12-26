@@ -391,6 +391,7 @@ web/
     table.css         -- the game table: one layout for phones and wide screens
     surface.css       -- what the board lies on: material, table edge, candlelight
     talk.css          -- the three looks of the message window
+    candle.css        -- the board, panels and buttons by candlelight, a player's choice
     first.css         -- the first page: a board by candlelight behind the form
     responsive.css    -- phones: the waiting room and the windows over the game
   js/

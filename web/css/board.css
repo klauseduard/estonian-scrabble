@@ -283,3 +283,45 @@
     box-shadow: 0 0 0 5px rgba(255, 215, 0, 0.6), 0 3px 6px rgba(0, 0, 0, 0.2);
   }
 }
+
+/* ---- The rack: a wooden stand, and the tiles stand behind its front edge ---- */
+
+.table .rack {
+  --lip: calc(var(--rack-tile-size) * 0.2);
+  position: relative;
+  isolation: isolate;
+  /* The stand keeps its size when the bag is empty and the tiles run out */
+  min-width: calc(7 * var(--rack-tile-size) + 6 * var(--rack-gap));
+  min-height: var(--rack-tile-size);
+  margin-bottom: 4px;
+}
+/* The leaning back of the stand; it shows between the tiles and where one is missing */
+.table .rack::before {
+  content: "";
+  position: absolute;
+  inset: 30% -4px -4px;
+  z-index: -1;
+  border-radius: 4px;
+  background: linear-gradient(#4A2E19, #2C1A0E);
+  box-shadow: inset 0 1px 0 rgba(255, 214, 160, 0.28), 3px 7px 12px rgba(0, 0, 0, 0.5);
+}
+/* The front edge, a little over the lower end of the tiles */
+.table .rack::after {
+  content: "";
+  position: absolute;
+  inset: auto -4px -6px;
+  height: var(--lip);
+  border-radius: 2px 2px 5px 5px;
+  background: linear-gradient(rgba(255, 220, 170, 0.34), rgba(255, 220, 170, 0) 26%, rgba(0, 0, 0, 0.34)), #7A4F2C url("../img/wood.webp") 0 40px / 520px auto;
+  background-blend-mode: normal, soft-light;
+  box-shadow: 0 -1px 2px rgba(20, 10, 4, 0.5);
+  pointer-events: none;
+}
+.table .rack-tile__letter { transform: translateY(-6%); }
+.table .rack-tile__points { bottom: calc(var(--lip) - 3px); }
+.table .rack-gap { border-color: transparent; background: none; opacity: 1; }
+/* A chosen tile is lifted out of the stand */
+.table .rack-tile--selected,
+.table .rack-tile--exchange-selected { transform: translateY(-5px); }
+.table .rack--exchange-mode { background: none; box-shadow: none; }
+.table .rack--exchange-mode::before { box-shadow: inset 0 1px 0 rgba(255, 214, 160, 0.28), 0 0 0 2px rgba(255, 215, 0, 0.55); }

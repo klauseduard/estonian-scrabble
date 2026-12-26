@@ -4,23 +4,24 @@
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1.0">
   <title>Eesti Scrabble — eestikeelne sõnamäng</title>
-  <meta name="description" content="Eestikeelne Scrabble veebis: mängi sõpradega või arvuti vastu. Toetab eesti keele eritähti (õ, ä, ö, ü, š, ž).">
+  <meta name="description" content="Eestikeelne Scrabble veebis: mängi üksi arvuti vastu või teistega, kuni neljakesi. Toetab eesti keele eritähti (õ, ä, ö, ü, š, ž).">
   <meta name="keywords" content="scrabble, eesti, sõnamäng, lauamäng, eesti keel, multiplayer, veebimäng">
   <meta name="author" content="Klaus-Eduard Runnel">
   <meta property="og:title" content="Eesti Scrabble">
-  <meta property="og:description" content="Eestikeelne Scrabble veebis: mängi sõpradega või arvuti vastu.">
+  <meta property="og:description" content="Eestikeelne Scrabble veebis: mängi üksi arvuti vastu või teistega, kuni neljakesi.">
   <meta property="og:type" content="website">
   <meta property="og:locale" content="et_EE">
   <link rel="preconnect" href="https://fonts.googleapis.com">
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
   <link href="https://fonts.googleapis.com/css2?family=JetBrains+Mono:wght@700&family=Noto+Sans:wght@400;600;700&display=swap" rel="stylesheet">
-  <link rel="stylesheet" href="css/style.css?v=20261226e">
-  <link rel="stylesheet" href="css/board.css?v=20261226e">
-  <link rel="stylesheet" href="css/table.css?v=20261226e">
-  <link rel="stylesheet" href="css/surface.css?v=20261226e">
-  <link rel="stylesheet" href="css/talk.css?v=20261226e">
-  <link rel="stylesheet" href="css/first.css?v=20261226e">
-  <link rel="stylesheet" href="css/responsive.css?v=20261226e">
+  <link rel="stylesheet" href="css/style.css?v=20261226f">
+  <link rel="stylesheet" href="css/board.css?v=20261226f">
+  <link rel="stylesheet" href="css/table.css?v=20261226f">
+  <link rel="stylesheet" href="css/surface.css?v=20261226f">
+  <link rel="stylesheet" href="css/talk.css?v=20261226f">
+  <link rel="stylesheet" href="css/candle.css?v=20261226f">
+  <link rel="stylesheet" href="css/first.css?v=20261226f">
+  <link rel="stylesheet" href="css/responsive.css?v=20261226f">
 </head>
 <body>
 
@@ -33,7 +34,7 @@
 
     <div class="first__page">
       <h1 class="first__title">Eesti Scrabble</h1>
-      <p class="first__sub">Sõnamäng sõprade või arvuti vastu</p>
+      <p class="first__sub">Mängi üksi või kuni neljakesi</p>
 
       <div class="first__row">
         <label for="player-name" class="first__label">Sinu nimi</label>
@@ -85,7 +86,7 @@
         <ul id="public-rooms-list"></ul>
       </section>
 
-      <p class="first__note">See on hobiprojekt ja juhuslikke kaasmängijaid leiab siin harva. Loo mäng ja saada link sõpradele või mängi arvuti vastu.</p>
+      <p class="first__note">See on hobiprojekt, nii et juhuslikke mängukaaslasi leiab siit harva. Loo mäng ja saada link neile, kellega tahad mängida, või mängi arvuti vastu.</p>
     </div>
   </div>
 
@@ -110,7 +111,7 @@
   </div>
 
   <!-- ===== GAME VIEW ===== -->
-  <div id="game-view" class="table hidden" data-surface="rag" data-talk="story">
+  <div id="game-view" class="table hidden" data-surface="rag" data-board="plain" data-talk="story">
     <!-- What the board lies on (surface.css): the material, the edge of the table,
          the candlelight, and a glow of it over everything -->
     <div class="surface" aria-hidden="true">
@@ -218,6 +219,11 @@
     <div id="info-modal" class="info-modal hidden">
       <div class="info-modal__card">
         <h2>Eesti Scrabble</h2>
+        <h3 id="board-look-label">Mängu kujundus</h3>
+        <div id="board-look-row" class="choice" role="radiogroup" aria-labelledby="board-look-label">
+          <button type="button" class="key" role="radio" data-board="plain">Tavaline</button>
+          <button type="button" class="key" role="radio" data-board="candle">Küünlavalgel</button>
+        </div>
         <h3 id="surface-label">Mängulaua taust</h3>
         <div id="surface-row" class="surfaces" role="radiogroup" aria-labelledby="surface-label">
           <button type="button" role="radio" data-surface="rag" aria-label="Kaltsuvaip"></button>
@@ -292,6 +298,6 @@
     </div>
   </div>
 
-  <script type="module" src="js/app.js?v=20261226e"></script>
+  <script type="module" src="js/app.js?v=20261226f"></script>
 </body>
 </html>
