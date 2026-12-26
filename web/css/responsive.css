@@ -1,6 +1,6 @@
 /* ================================================================
-   Phones: the waiting room and the windows over the game
-   The table and the first page have their own rules, in table.css and
+   Phones: the windows over the game
+   The table, the first page and the waiting room have their own rules, in table.css and
    first.css.
    ================================================================ */
 
@@ -8,15 +8,6 @@
   .view {
     min-height: var(--screen);
     padding: 12px;
-  }
-
-  /* Waiting */
-  .waiting__card {
-    padding: 24px 20px;
-  }
-
-  .waiting__code {
-    font-size: 28px;
   }
 
   /* Modal */

@@ -181,7 +181,7 @@
     max-width: none;
     margin: 0 0 0 auto;
     padding: 14px clamp(20px, 2.6vw, 48px);
-    background: linear-gradient(90deg, rgba(12, 10, 10, 0), rgba(12, 10, 10, 0.8) 14%, rgba(12, 10, 10, 0.9) 40%);
+    background: linear-gradient(90deg, rgba(12, 10, 10, 0), rgba(12, 10, 10, 0.82) 7%, rgba(12, 10, 10, 0.92) 30%);
   }
 }
 
@@ -199,4 +199,62 @@
   .first__row .choice + .choice { grid-column: 2; }
   .first__error { padding-left: 7.4em; }
   .first .choice .key { padding: 0; }
+}
+
+/* ================================================================
+   The waiting room: the same page, with the players instead of the form
+   ================================================================ */
+
+.waiting__code-row { display: flex; align-items: center; gap: 12px; margin: 8px 0 12px; color: var(--text-muted); }
+.waiting__code { display: flex; gap: 4px; }
+.waiting__tile {
+  display: grid;
+  place-items: center;
+  width: 42px;
+  height: 42px;
+  border-radius: 5px;
+  background: linear-gradient(160deg, #FBEFD2, #EFD9AC);
+  color: var(--tile-letter);
+  font-size: 23px;
+  font-weight: 700;
+  line-height: 1;
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.75), inset 0 -3px 0 #CDAF79, 1px 2px 0 #8C6E42, 3px 6px 7px rgba(10, 6, 4, 0.55);
+}
+.waiting__wide { width: 100%; min-height: 48px; }
+.waiting h2 { margin: 16px 0 6px; }
+
+.waiting__players { list-style: none; }
+.waiting__players li,
+.waiting__add-ai {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  width: 100%;
+  min-height: 44px;
+  margin-bottom: 6px;
+  padding: 0 12px;
+  border: 1px solid transparent;
+  border-radius: 6px;
+}
+.waiting__players li { background: rgba(255, 240, 215, 0.09); }
+.waiting__name { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+/* A free seat that a computer can take */
+.waiting__add-ai { border: 1px dashed var(--line); background: none; color: var(--text-muted); font: inherit; text-align: left; cursor: pointer; }
+.waiting__add-ai:hover { border-color: var(--chosen); color: var(--text-light); }
+.waiting__add-ai:focus-visible { outline: 2px solid var(--chosen); outline-offset: 2px; }
+
+.badge { flex: none; padding: 2px 8px; border: 1px solid var(--line); border-radius: 10px; color: var(--text-muted); font-size: 11px; font-weight: 600; text-transform: uppercase; }
+.badge--you { border-color: transparent; background: #E6CB98; color: #1F1710; }
+.badge--ai { border-color: transparent; background: #1C6076; color: #FFFFFF; }
+
+.waiting__start { margin-top: 10px; }
+.waiting__start:disabled { border: 1px solid var(--line); }
+.waiting__status { min-height: 1.4em; margin: 10px 0; color: var(--text-muted); font-size: 0.9em; }
+.waiting__status:empty { min-height: 0; margin: 6px 0; }
+.waiting .first__note { margin-top: 12px; }
+.waiting .first__note a { color: var(--chosen); }
+
+/* On a phone only the candle, so that all seats and the start fit on the screen */
+@media not all and (min-aspect-ratio: 5/4) and (min-width: 560px) {
+  .waiting .first__picture { height: 34vw; }
 }

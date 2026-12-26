@@ -14,14 +14,14 @@
   <link rel="preconnect" href="https://fonts.googleapis.com">
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
   <link href="https://fonts.googleapis.com/css2?family=JetBrains+Mono:wght@700&family=Noto+Sans:wght@400;600;700&display=swap" rel="stylesheet">
-  <link rel="stylesheet" href="css/style.css?v=20261226f">
-  <link rel="stylesheet" href="css/board.css?v=20261226f">
-  <link rel="stylesheet" href="css/table.css?v=20261226f">
-  <link rel="stylesheet" href="css/surface.css?v=20261226f">
-  <link rel="stylesheet" href="css/talk.css?v=20261226f">
-  <link rel="stylesheet" href="css/candle.css?v=20261226f">
-  <link rel="stylesheet" href="css/first.css?v=20261226f">
-  <link rel="stylesheet" href="css/responsive.css?v=20261226f">
+  <link rel="stylesheet" href="css/style.css?v=20261226g">
+  <link rel="stylesheet" href="css/board.css?v=20261226g">
+  <link rel="stylesheet" href="css/table.css?v=20261226g">
+  <link rel="stylesheet" href="css/surface.css?v=20261226g">
+  <link rel="stylesheet" href="css/talk.css?v=20261226g">
+  <link rel="stylesheet" href="css/candle.css?v=20261226g">
+  <link rel="stylesheet" href="css/first.css?v=20261226g">
+  <link rel="stylesheet" href="css/responsive.css?v=20261226g">
 </head>
 <body>
 
@@ -91,22 +91,26 @@
   </div>
 
   <!-- ===== WAITING ROOM VIEW ===== -->
-  <div id="waiting-view" class="view waiting hidden">
-    <div class="waiting__card">
-      <h2>Ootesaal</h2>
+  <div id="waiting-view" class="first waiting hidden">
+    <div class="first__picture" aria-hidden="true"><div class="first__glow"></div></div>
+
+    <div class="first__page">
+      <h1 class="first__title">Ootesaal</h1>
       <div class="waiting__code-row">
-        <span class="label">Toa kood:</span>
+        <span>Toa kood:</span>
         <span id="waiting-room-code" class="waiting__code"></span>
       </div>
-      <button id="invite-btn" class="btn btn--secondary btn--full waiting__invite"></button>
-      <h3>Mängijad</h3>
+      <button id="invite-btn" class="key waiting__wide"></button>
+
+      <h2>Mängijad</h2>
       <ul id="waiting-player-list" class="waiting__players"></ul>
       <button id="add-ai-btn" class="waiting__add-ai hidden" title="Mängib meelega leebemalt — hea harjutamiseks">+ Lisa lihtne arvutivastane</button>
       <button id="add-ai-strong-btn" class="waiting__add-ai hidden" title="Leiab alati parima käigu, ka pikad sõnad ja tühjad klotsid">+ Lisa tugev arvutivastane</button>
-      <button id="start-game-btn" class="btn btn--primary btn--full hidden" disabled>Alusta mängu</button>
+
+      <button id="start-game-btn" class="key key--main waiting__wide waiting__start hidden" disabled>Alusta mängu</button>
       <p id="waiting-status" class="waiting__status" aria-live="polite"></p>
-      <p class="waiting__hint">Testimiseks <a href="#" id="open-test-tab">ava teine aken</a> teise mängijana</p>
-      <button id="leave-waiting-btn" class="btn btn--secondary btn--full">Lahku mängust</button>
+      <button id="leave-waiting-btn" class="key waiting__wide">Lahku mängust</button>
+      <p class="first__note">Testimiseks <a href="#" id="open-test-tab">ava teine aken</a> teise mängijana</p>
     </div>
   </div>
 
@@ -298,6 +302,6 @@
     </div>
   </div>
 
-  <script type="module" src="js/app.js?v=20261226f"></script>
+  <script type="module" src="js/app.js?v=20261226g"></script>
 </body>
 </html>
