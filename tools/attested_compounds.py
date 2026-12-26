@@ -6,9 +6,10 @@ Morphology cannot add them safely: Vabamorf's analyser splits an invented
 eendteder as readily as a real raudtee. What separates the two is use, so this
 tool admits a compound only when a corpus attests it.
 
-The same measure admits the action nouns in -mine (tantsimine from tantsima).
-Every verb can form one, but fs_lex lists few of them, so use decides here too.
-The agent nouns in -ja (kudeja from kudema) need one article only.
+The lexicon also lacks many regular derivations, and one article is enough for
+those whose base it holds: action nouns (tantsimine from tantsima), agent nouns
+(kudeja from kudema), diminutives (lilleke from lill) and the degrees of
+adjectives (jämedam, jämedaim, jämedamini from jäme).
 
 Four stages. The first two cache their results in corpus/etwiki/, so the
 later ones can be rerun alone:
@@ -23,8 +24,8 @@ later ones can be rerun alone:
    on the Tartu corpus and against the review verdicts that the sheets in
    measurements/ already hold. Writes measurements/attested.md and a review
    sheet of attested lemmas.
-4. ``export``: write the forms of the compounds and -mine nouns attested in
-   at least 3 articles, and of the -ja nouns attested at all, to
+4. ``export``: write the forms of the compounds attested in at least 3
+   articles, and of the regular derivations attested at all, to
    dict/attested_forms.txt, which tools/build_dawg.py adds to the generated list.
 
     uv run --python 3.12 --isolated python -m tools.attested_compounds count DUMP
@@ -74,7 +75,7 @@ from tools.build_wordlist import (
     REVIEWED_DERIVATIONS_FILE,
     VERB_CODES,
 )
-from tools.fs_lex import proper_noun
+from tools.fs_lex import Entry, FsLexParseError, parse_line, proper_noun
 from tools.measure_lexicons import (
     OUT_DIR,
     SEED,
@@ -442,45 +443,97 @@ def exported(
     threshold: int = EXPORT_THRESHOLD,
     names: AbstractSet[str] = frozenset(),
     reviewed: AbstractSet[str] = frozenset(),
+    adjectives: AbstractSet[str] = frozenset(),
 ) -> List[Lemma]:
-    """The lemmas that the served list admits: compounds, and -mine and -ja nouns of known verbs.
+    """The lemmas that the served list admits: compounds and regular derivations.
 
-    These nouns are regular, so their only risk is a verb that does not exist.
-    One article is enough for a -ja noun: with three, two out of three were
-    missing, and players noticed (kudeja, lööja). Of the other derivations
-    (-lik, -line, ...) only the *reviewed* ones come in, whatever their count: a
-    dictionary lists them. The *names* (Emajõgi, Kalevipoeg) stay out, because
-    the counts do not tell them apart.
+    A compound needs *threshold* articles, because the analyser splits any
+    invented word. A regular derivation of a word that the list holds needs one:
+    the grammar forms it, so its only risk is a base that does not exist. With
+    three articles, two out of three were missing, and players noticed (kudeja,
+    lööja). Of the other derivations (-lik, -line, -us, ...) only the *reviewed*
+    ones come in, whatever their count: a dictionary lists them. The *names*
+    (Emajõgi, Kalevipoeg) stay out, because the counts do not tell them apart.
     """
 
     def fits(e: Lemma) -> bool:
-        if e.lemma in reviewed or is_agent_noun(e, known_words):
+        if e.lemma in reviewed:
             return True
-        if e.max_articles < threshold:
-            return False
-        return e.lemma not in names if e.kind == "compound" else is_mine_noun(e, known_words)
+        if e.kind == "compound":
+            return e.max_articles >= threshold and e.lemma not in names
+        return derivation_of(e, known_words, adjectives) is not None
 
     return [e for e in lemmas if fits(e)]
 
 
-def is_mine_noun(entry: Lemma, known_words: Set[str]) -> bool:
-    """Whether the lemma is the action noun of a verb that the word list holds."""
-    stem = entry.lemma.removesuffix("mine")
-    return entry.pos == "S" and stem != entry.lemma and stem + "ma" in known_words
+def served(
+    lemmas: Iterable[Lemma], known_words: Set[str], adjectives: AbstractSet[str]
+) -> List[Lemma]:
+    """What the game serves; the word list and the index of forms must hold the same lemmas."""
+    return exported(
+        lemmas,
+        known_words,
+        names=read_names(),
+        reviewed=read_reviewed_derivations(),
+        adjectives=adjectives,
+    )
 
 
-def is_agent_noun(entry: Lemma, known_words: Set[str]) -> bool:
-    """Whether the lemma names who does what a verb of the word list says."""
-    stem = entry.lemma.removesuffix("ja")
-    is_plain_noun = entry.kind == "derivation" and entry.pos == "S"
-    return is_plain_noun and stem != entry.lemma and stem + "ma" in known_words
+def derivation_of(
+    entry: Lemma, known_words: AbstractSet[str], adjectives: AbstractSet[str]
+) -> Optional[str]:
+    """The kind of a regular derivation whose base is known, or None for any other lemma."""
+    lemma = entry.lemma
+    if entry.pos == "S":
+        if lemma.endswith("mine") and lemma[:-4] + "ma" in known_words:
+            return "action noun"
+        if lemma.endswith("ja") and lemma[:-2] + "ma" in known_words:
+            return "agent noun"
+        base = lemma.removesuffix("kene").removesuffix("ke")
+        return "diminutive" if base != lemma and len(base) > 1 and base in known_words else None
+    return "degree" if _is_degree(entry, adjectives) else None
 
 
-def _sort_of(entry: Lemma) -> str:
-    """How the metadata of the export names a lemma."""
-    if entry.kind == "compound":
-        return "compound"
-    return next((s for s in ("-mine", "-ja") if entry.lemma.endswith(s[1:])), "reviewed derivation")
+def _is_degree(entry: Lemma, adjectives: AbstractSet[str]) -> bool:
+    """Whether the lemma is a degree of an adjective, of which *adjectives* holds the stems.
+
+    The comparative adds -m to the genitive (jämedam), and its adverb -mini
+    (jämedamini). The short superlative changes the last vowel to -i- or -e-
+    (jämedaim, tavalisim, põhjalikem). The stems keep out the Latin words that
+    look alike, such as alpinum in the names of species.
+    """
+    lemma = entry.lemma
+    if entry.pos == "C":
+        return lemma.endswith("m") and lemma[:-1] in adjectives
+    if entry.pos == "D":
+        return lemma.endswith("mini") and lemma[:-4] in adjectives
+    if entry.pos == "U":
+        stem = lemma[:-2]
+        return lemma.endswith(("im", "em")) and any(stem + v in adjectives for v in ("", *"aeiu"))
+    return False
+
+
+def adjectives_of(fs_lex_lines: Iterable[str]) -> Set[str]:
+    """The principal parts of the adjectives: nominative, genitive and some more stems.
+
+    The tag of an adjective holds an "A", also when it is a noun or a verb form
+    too ("SA"). A pronoun (oma, "PA") and an adverb ("DA") have no degrees.
+    """
+    entries = (entry for line in fs_lex_lines for entry in _entries(line))
+    return {p for e in entries if "A" in e.pos and e.pos[0] not in "PD" for p in e.parts}
+
+
+def _entries(line: str) -> List[Entry]:
+    """The entries of a line; the build of the word list reports the lines that nobody can read."""
+    try:
+        return parse_line(line)
+    except FsLexParseError:
+        return []
+
+
+def read_adjectives() -> Set[str]:
+    with open(FS_LEX_FILE, encoding="utf-8") as f:
+        return adjectives_of(f)
 
 
 def forms_with_clitics(lemmas: Iterable[Lemma]) -> Set[str]:
@@ -566,10 +619,17 @@ def measure(corpus_folders: Sequence[str], encoding: str, out_dir: str = OUT_DIR
             row(label, forms_with_clitics(chosen), str(threshold), len(chosen))
         if kinds == {"compound"}:
             for threshold in THRESHOLDS:
-                chosen = exported(lemmas, generated, threshold, names, read_reviewed_derivations())
-                label_mine = "compounds, -mine and -ja nouns"
+                chosen = exported(
+                    lemmas,
+                    generated,
+                    threshold,
+                    names,
+                    read_reviewed_derivations(),
+                    read_adjectives(),
+                )
+                label_mine = "compounds and regular derivations"
                 row(label_mine, forms_with_clitics(chosen), str(threshold), len(chosen))
-    served = f"compounds and -mine nouns at {EXPORT_THRESHOLD}, and all -ja nouns"
+    served = f"compounds at {EXPORT_THRESHOLD}, and all regular derivations"
     lines += ["", f"The served list holds the {served}.", ""]
 
     # Which real words stay out, so the reader sees why.
@@ -631,11 +691,11 @@ def export(out_path: str = ATTESTED_FORMS_FILE) -> str:
     adds -gi/-ki to both files under the same rules.
     """
     lemmas, meta = read_lemmas()
-    chosen = exported(
-        lemmas,
-        _read_lines(GENERATED_FORMS_FILE),
-        names=read_names(),
-        reviewed=read_reviewed_derivations(),
+    known, adjectives = _read_lines(GENERATED_FORMS_FILE), read_adjectives()
+    chosen = served(lemmas, known, adjectives)
+    kinds = collections.Counter(
+        "compound" if e.kind == "compound" else derivation_of(e, known, adjectives) or "reviewed"
+        for e in chosen
     )
     forms = sorted({form for e in chosen for form in e.forms})
     with open(out_path, "w", encoding="utf-8") as f:
@@ -643,7 +703,7 @@ def export(out_path: str = ATTESTED_FORMS_FILE) -> str:
     metadata = {
         "source": meta["source"],
         "threshold_articles": EXPORT_THRESHOLD,
-        "lemmas": dict(collections.Counter(map(_sort_of, chosen))),
+        "lemmas": dict(kinds),
         "forms": len(forms),
         "clitics": False,
     }
