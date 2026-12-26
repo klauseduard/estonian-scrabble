@@ -116,9 +116,9 @@ class ScrabbleWebSocket {
    * @param {number|null} [turnTimeLimit=null] - seconds per turn, or null
    * @param {number|null} [gameTimeLimit=null] - chess-clock seconds per player, or null
    * @param {boolean} [hints=true] - whether the players may ask for a hint
-   * @param {boolean} [formGame=false] - with the supply and the cards instead of the classic game
+   * @param {"classic"|"forms"|"domino"} [kind="classic"]
    */
-  createRoom(playerName, isPublic = false, turnTimeLimit = null, gameTimeLimit = null, hints = true, formGame = false) {
+  createRoom(playerName, isPublic = false, turnTimeLimit = null, gameTimeLimit = null, hints = true, kind = "classic") {
     this.send({
       action: "create_room",
       player_name: playerName,
@@ -126,7 +126,7 @@ class ScrabbleWebSocket {
       turn_time_limit: turnTimeLimit,
       game_time_limit: gameTimeLimit,
       hints,
-      form_game: formGame,
+      kind,
     });
   }
 

@@ -204,7 +204,7 @@
 
 @media (max-width: 599px) {
   /* Four tabs beside one another, and four columns */
-  .help__tabs:has(#help-tab-forms:not(.hidden)) button { padding: 0 6px; font-size: 12px; }
+  .help__tabs:has(:is(#help-tab-forms, #help-tab-domino):not(.hidden)) button { padding: 0 6px; font-size: 12px; }
   .help__forms { font-size: 13px; }
   .help__forms th, .help__forms td { padding-right: 5px; }
 }

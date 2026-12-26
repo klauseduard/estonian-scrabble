@@ -60,12 +60,15 @@ def serialize_game_state(
         "board": serialize_board(game),
         "players": serialize_players(game),
         "current_player_index": game.current_player_idx,
-        "tiles_remaining": len(game.tile_bag),
+        "tiles_remaining": game.letters_in_bag,
         "game_over": game.game_over,
         "pass_ends_game": game.pass_ends_game,
-        "form_game": game.form_index is not None,
+        "kind": game.kind,
+        "form_game": game.kind == "forms",  # for pages from before Doomino
         "supply": list(game.supply),
         "form_card": serialize_form_card(game),
+        "laid_pairs": [pair._asdict() for pair in game.laid_pairs],
+        "current_pairs": [],
         "blanks": [{"row": row, "col": col} for row, col in sorted(game.blank_designations)],
     }
 
@@ -84,6 +87,7 @@ def serialize_game_state(
         data["score_preview"] = serialize_score_preview(game)
         data["turn_bonus"] = game.turn_bonus
         data["form_offers"] = [serialize_offer(game, offer) for offer in game.form_offers()]
+        data["current_pairs"] = [pair._asdict() for pair in game.current_pairs]
     else:
         data["current_turn_tiles"] = []
         data["score_preview"] = []

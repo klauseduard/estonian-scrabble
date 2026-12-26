@@ -1,4 +1,5 @@
 import random
+from collections import Counter
 from dataclasses import dataclass
 from typing import TYPE_CHECKING, Dict, List, Optional, Set, Tuple
 
@@ -13,6 +14,7 @@ from .constants import (
     TRIPLE_LETTER_SCORE,
     TRIPLE_WORD_SCORE,
 )
+from .domino import BONUS_LETTERS, RACK, STANDING, Pair, letters_of, new_bag, sort_of
 from .form_card import FOREIGN_LETTERS, Claim, Offer, offers_for
 from .forms import FormIndex
 from .word_validator import WordValidator
@@ -47,11 +49,13 @@ class GameState:
         num_players: int = 2,
         wordlist=None,
         form_index: Optional[FormIndex] = None,
+        domino: bool = False,
     ):
         """Deal a new game. Without a *wordlist* the game loads its own, which takes seconds.
 
-        With a *form_index* it is a form game (game/form_card.py); without one
-        it is classic Scrabble.
+        With a *form_index* it is a form game (game/form_card.py), with
+        *domino* it is Doomino (game/domino.py), and without both it is classic
+        Scrabble.
         """
         if not 2 <= num_players <= 4:
             raise ValueError("num_players must be between 2 and 4")
@@ -68,17 +72,26 @@ class GameState:
         self.first_move = True
         self.wordlist = wordlist if wordlist is not None else make_wordlist()
         self.word_validator = WordValidator(self.wordlist)
+        self.kind = "domino" if domino else "classic" if form_index is None else "forms"
         self.form_index = form_index
         # The claimed fields of both cards of a form game; the cards are common to all players
         self.form_card: Dict[str, Claim] = {}
         # The foreign letters that still lie beside the board
         self.supply: List[str] = [] if form_index is None else list(FOREIGN_LETTERS)
-        self.tile_bag = self._create_tile_bag()
+        # In Doomino: the pairs of this turn and those of the moves before
+        self.current_pairs: List[Pair] = []
+        self.laid_pairs: List[Pair] = []
+        self.tile_bag = new_bag() if domino else self._create_tile_bag()
         self._initialize_game()
 
     @property
     def current_player(self) -> Player:
         return self.players[self.current_player_idx]
+
+    @property
+    def letters_in_bag(self) -> int:
+        """How many letters the bag holds; a pair of Doomino has two."""
+        return sum(len(letters_of(tile)) for tile in self.tile_bag)
 
     def _create_tile_bag(self) -> List[str]:
         """Create and shuffle the initial tile bag."""
@@ -93,16 +106,24 @@ class GameState:
         for player in self.players:
             self._draw_tiles(player, RACK_SIZE)
 
+    def _next_tiles(self, player: Player, count: int) -> List[str]:
+        """The tiles that a player draws next; in Doomino, what each sort on the rack lacks."""
+        if self.kind != "domino":
+            return self.tile_bag[:count]
+        tiles = []
+        for sort, full in RACK.items():
+            missing = full - sum(sort_of(tile) == sort for tile in player.rack)
+            in_bag = [tile for tile in self.tile_bag if sort_of(tile) == sort]
+            tiles += in_bag[: max(0, missing)]
+        return tiles
+
     def _draw_tiles(self, player: Player, count: int) -> List[str]:
         """Draw tiles from the bag for a player."""
-        tiles_to_draw = min(count, len(self.tile_bag))
-        if tiles_to_draw == 0:
-            return []
-
-        new_tiles = self.tile_bag[:tiles_to_draw]
-        self.tile_bag = self.tile_bag[tiles_to_draw:]
-        player.add_tiles(new_tiles)
-        return new_tiles
+        drawn = self._next_tiles(player, count)
+        for tile in drawn:
+            self.tile_bag.remove(tile)
+        player.add_tiles(drawn)
+        return drawn
 
     def _get_letter_score(self, letter: str, row: int, col: int) -> int:
         """Calculate score for a single letter considering premium squares.
@@ -155,11 +176,16 @@ class GameState:
         For blank tiles, *designated_letter* must be provided so the board
         stores the chosen letter (for word validation) and the position is
         recorded in ``blank_designations`` (for scoring at 0 points).
+
+        The first letter of a pair comes to (row, col), and the second one to
+        the right or below, as the tile says.
         """
         if self.board[row][col] is not None:
             return False
 
         letter = self.current_player.rack[tile_idx]
+        if sort_of(letter):
+            return self._place_pair(row, col, tile_idx)
 
         if letter == "_":
             if designated_letter is None:
@@ -171,6 +197,19 @@ class GameState:
 
         self.current_player.rack.pop(tile_idx)
         self.current_turn_tiles.add((row, col))
+        return True
+
+    def _place_pair(self, row: int, col: int, tile_idx: int) -> bool:
+        tile = self.current_player.rack[tile_idx]
+        pair = Pair(letters_of(tile), row, col, sort_of(tile) == STANDING)
+        r, c = pair.squares[1]
+        if r >= self.board_size or c >= self.board_size or self.board[r][c] is not None:
+            return False
+        for (r, c), letter in zip(pair.squares, pair.text):
+            self.board[r][c] = letter
+        self.current_player.rack.pop(tile_idx)
+        self.current_turn_tiles.update(pair.squares)
+        self.current_pairs.append(pair)
         return True
 
     @property
@@ -202,7 +241,13 @@ class GameState:
 
     def lay_move(self, move: "Move"):
         """Put the tiles of a move that the computer found on the board."""
+        of_pairs = set()
+        for pair in move.pairs:
+            self.place_tile(pair.row, pair.col, self.current_player.rack.index(pair.tile))
+            of_pairs.update(pair.squares)
         for row, col, letter in move.tiles:
+            if (row, col) in of_pairs:
+                continue
             rack = self.current_player.rack
             if (row, col) == move.supply_square:
                 self.place_supply_tile(row, col, letter)
@@ -214,11 +259,19 @@ class GameState:
     def remove_tile(self, row: int, col: int) -> bool:
         """Take a tile of this turn from the board, back to where it came from.
 
-        A blank returns to the rack as ``'_'``, and a tile of the supply
-        returns to the supply.
+        A blank returns to the rack as ``'_'``, a tile of the supply returns to
+        the supply, and either square of a pair returns the whole pair.
         """
         if (row, col) not in self.current_turn_tiles:
             return False
+        for pair in self.current_pairs:
+            if (row, col) in pair.squares:
+                for r, c in pair.squares:
+                    self.board[r][c] = None
+                self.current_turn_tiles.difference_update(pair.squares)
+                self.current_pairs.remove(pair)
+                self.current_player.rack.append(pair.tile)
+                return True
 
         if (row, col) == self.supply_square:
             self.supply.append(self.board[row][col])
@@ -242,11 +295,14 @@ class GameState:
     @property
     def _rack_tiles_placed(self) -> int:
         """How many tiles of this turn's placement come from the rack."""
-        return len(self.current_turn_tiles) - (self.supply_square is not None)
+        of_supply = self.supply_square is not None
+        return len(self.current_turn_tiles) - of_supply - len(self.current_pairs)
 
     @property
     def turn_bonus(self) -> int:
-        """The bonus for placing a whole rack of tiles in one turn."""
+        """The bonus for placing a whole rack of tiles in one turn; in Doomino for eight letters."""
+        if self.kind == "domino":
+            return ALL_TILES_BONUS if len(self.current_turn_tiles) >= BONUS_LETTERS else 0
         return ALL_TILES_BONUS if self._rack_tiles_placed == RACK_SIZE else 0
 
     def form_offers(self) -> List[Offer]:
@@ -334,6 +390,8 @@ class GameState:
 
         # Clear current turn tiles (blank designations persist on the board)
         self.current_turn_tiles.clear()
+        self.laid_pairs += self.current_pairs
+        self.current_pairs = []
 
         # A successful placement resets the consecutive pass counter
         self.consecutive_passes = 0
@@ -405,7 +463,8 @@ class GameState:
         remaining_values: Dict[str, int] = {}
         total_remaining = 0
         for player in self.players:
-            value = sum(LETTER_DISTRIBUTION[tile.lower()]["points"] for tile in player.rack)
+            letters = [letter for tile in player.rack for letter in letters_of(tile)]
+            value = sum(LETTER_DISTRIBUTION[letter.lower()]["points"] for letter in letters)
             remaining_values[player.name] = value
             total_remaining += value
 
@@ -425,11 +484,38 @@ class GameState:
             detail["final_score"] = player.score
             self.end_game_details.append(detail)
 
+    def can_exchange(self, tile_indices: List[int]) -> bool:
+        """Whether the current player may exchange these tiles of the rack.
+
+        The bag must hold at least 7 letters, and no tile of this turn may lie
+        on the board. In Doomino a tile comes back as one of its sort, so the
+        bag must hold enough of each. The tiles that another player still draws
+        for the last move do not count.
+        """
+        rack = self.current_player.rack
+        if self.current_turn_tiles or not tile_indices:
+            return False
+        if len(set(tile_indices)) != len(tile_indices):
+            return False
+        if not all(0 <= idx < len(rack) for idx in tile_indices):
+            return False
+
+        bag = self.tile_bag[:]
+        if self.has_deferred_draw:
+            waiting = self.players[self._deferred_draw_player_idx]
+            for tile in self._next_tiles(waiting, self._deferred_draw_count):
+                bag.remove(tile)
+        if sum(len(letters_of(tile)) for tile in bag) < 7:
+            return False
+        if self.kind == "domino":
+            wanted = Counter(sort_of(rack[idx]) for idx in tile_indices)
+            return wanted <= Counter(sort_of(tile) for tile in bag)
+        return True
+
     def exchange_tiles(self, tile_indices: List[int]) -> bool:
         """Exchange tiles from the current player's rack with the tile bag.
 
-        The player forfeits their turn. Exchange is only allowed when the bag
-        has at least 7 tiles and no tiles have been placed on the board this turn.
+        The player forfeits their turn. ``can_exchange`` tells when that is allowed.
 
         Args:
             tile_indices: Indices into the current player's rack to exchange.
@@ -437,25 +523,10 @@ class GameState:
         Returns:
             True if the exchange succeeded, False otherwise.
         """
-        if len(self.tile_bag) < 7:
-            return False
-
-        if self.current_turn_tiles:
-            return False
-
-        if not tile_indices:
+        if not self.can_exchange(tile_indices):
             return False
 
         rack = self.current_player.rack
-        # Validate all indices
-        for idx in tile_indices:
-            if not (0 <= idx < len(rack)):
-                return False
-
-        # Check for duplicate indices
-        if len(set(tile_indices)) != len(tile_indices):
-            return False
-
         # Remove tiles from rack in reverse order to preserve indices
         old_tiles = []
         for idx in sorted(tile_indices, reverse=True):
