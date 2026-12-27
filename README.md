@@ -78,7 +78,7 @@ The game is at http://localhost:8080, for this computer only. Put a web server w
 2. Choose a tile on your rack and then a square on the board. On a computer you can also drag it.
 3. Choose a tile on the board to take it back, as long as the move is not confirmed.
 4. Confirm the move with **Kinnita käik**.
-5. The button **?** opens the rules, and the cog beside it opens the settings.
+5. The button **Abi** opens the rules, and **Sätted** beside it opens the settings.
 
 The full rules of all three kinds of games are in [docs/game_rules.md](docs/game_rules.md).
 

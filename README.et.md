@@ -79,7 +79,7 @@ Serverit saab seadistada keskkonnamuutujatega.
 4. Kuni käik on kinnitamata, saad tähe tagasi võtta: vajuta laual selle peale.
 5. Kui sõna on valmis, vajuta **Kinnita käik**.
 
-Mäng käib tavaliste Scrabble'i reeglite järgi, ainult tähed on eesti omad. Kui paned ühe käiguga lauale kõik seitse tähte, saad 50 lisapunkti. Reeglid leiad nupu **?** alt, sätted selle kõrvalt hammasratta alt.
+Mäng käib tavaliste Scrabble'i reeglite järgi, ainult tähed on eesti omad. Kui paned ühe käiguga lauale kõik seitse tähte, saad 50 lisapunkti. Reeglid leiad nupu **Abi** alt, kujunduse ja helid nupu **Sätted** alt.
 
 Vormimäng käib samade reeglite järgi, aga lisaks on mängijatel kaks ühist kaarti: ühel on 14 käände, teisel 14 tegusõnavormi lahtrid. Kui paned lauale sõna mõnes neist vormidest, võid selle vormi lahtri märkida ja saad 5, 10 või 15 lisapunkti. Iga lahtrit saab mängu jooksul märkida ainult ühe korra ja punktid lähevad sellele, kes teeb seda esimesena. Tähed F, Š, Z ja Ž ei ole kotis, vaid laua kõrval. Oma käigul võid neist ühe sõnas kasutada.
 

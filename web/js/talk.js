@@ -6,8 +6,8 @@
  * attribute of the table, so changing it does not touch the items.
  */
 
-import { getLetterPoints } from "./constants.js?v=20261227q";
-import { wordLink } from "./slip.js?v=20261227q";
+import { getLetterPoints } from "./constants.js?v=20261227s";
+import { wordLink } from "./slip.js?v=20261227s";
 
 /** @type {Map<string, number>} The colour of each player, 1 to 4, by the order of appearance. */
 const colours = new Map();
@@ -130,20 +130,20 @@ export function typeMessage(item, times) {
  * @param {{name: string, word?: string, more?: string, others?: string[], score?: number}} move
  *   *others* are the words that stand in *more*
  */
-export function addStoryMove(list, { name, word, more, others = [], score }) {
+export function addStoryMove(list, { name, label = name, seat, word, more, others = [], score }) {
   const item = _element("li", `story-move ${colourClass(name)}`);
-  item.append(_nameTile(name), _element("b", "", name));
+  item.style.setProperty("--seat", String(seat + 1));  /* its column on the score sheet */
+  const speaker = _element("b", "", label);
+  speaker.title = name;
+  item.append(_nameTile(name), speaker);
   if (word) {
     const tiles = wordLink("story-move__word", word);
     tiles.setAttribute("aria-label", word.toUpperCase());
-    /* A long word in smaller tiles, so that it stays in one line */
-    const size = word.length > 10 ? 13 : word.length > 8 ? 15 : word.length > 6 ? 17 : 21;
-    tiles.style.setProperty("--size", `${size}px`);
+    tiles.style.setProperty("--letters", String(word.length));  /* a long word gets smaller tiles (talk.css) */
     tiles.append(...[...word].map(_tile));
     item.append(tiles);
     list.querySelector(".story-move--last")?.classList.remove("story-move--last");
     item.classList.add("story-move--last");
-    item.classList.toggle("story-move--long", word.length > 10);
   }
   if (more) {
     const rest = _element("span", "story-move__more");

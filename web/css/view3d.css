@@ -67,8 +67,6 @@
     pointer-events: none;
     box-shadow: 0 0 60px 10px rgba(0, 0, 0, 0.7);
   }
-  /* What stands upright in front of the table */
-  #game-view[data-view="3d"] :is(.scores, .line, .table__rack, .controls, .talk, .talk__part) { position: relative; z-index: 1; }
   .cloth::before {
     content: "";
     position: absolute;

@@ -3,8 +3,8 @@
  * Handles view routing (lobby <-> game) and orchestrates all modules.
  */
 
-import ScrabbleWebSocket from "./websocket.js?v=20261227q";
-import { closeBlankPicker, initBoard, updateBoard, dropTile, showBlankPicker } from "./board.js?v=20261227q";
+import ScrabbleWebSocket from "./websocket.js?v=20261227s";
+import { closeBlankPicker, initBoard, updateBoard, dropTile, showBlankPicker } from "./board.js?v=20261227s";
 import {
   clearSupplySelection,
   draggedSupplyLetter,
@@ -14,11 +14,11 @@ import {
   isFromSupply,
   showCards,
   updateCard,
-} from "./card.js?v=20261227q";
-import { newsOf } from "./news.js?v=20261227q";
-import { finishLaying, firstMoveOnTheWay, initLaying, layMove, squaresOnTheWay, startLaying } from "./laying.js?v=20261227q";
-import { BAG_TIME, playArrival, playBag, playSignal, playTile, playTyping, setSound } from "./sound.js?v=20261227q";
-import { sortOf, squaresOf, stands } from "./pairs.js?v=20261227q";
+} from "./card.js?v=20261227s";
+import { newsOf } from "./news.js?v=20261227s";
+import { finishLaying, firstMoveOnTheWay, initLaying, layMove, squaresOnTheWay, startLaying } from "./laying.js?v=20261227s";
+import { BAG_TIME, playArrival, playBag, playSignal, playTile, playTyping, setSound } from "./sound.js?v=20261227s";
+import { sortOf, squaresOf, stands } from "./pairs.js?v=20261227s";
 import {
   initRack,
   setRackOfPairs,
@@ -32,10 +32,10 @@ import {
   resetRackOrder,
   shuffleRack,
   localToServerIdx,
-} from "./rack.js?v=20261227q";
-import { hideSlip, isSlipOpen, learnForms, toggleSlip } from "./slip.js?v=20261227q";
-import { EVENTS, fieldText, lastMoves, listOf, moveText, shortMoveText, storyOf } from "./story.js?v=20261227q";
-import { addMessage, addStoryMove, atEnd, colourClass, linkWords, typeMessage, typingTimes } from "./talk.js?v=20261227q";
+} from "./rack.js?v=20261227s";
+import { hideSlip, isSlipOpen, learnForms, toggleSlip } from "./slip.js?v=20261227s";
+import { EVENTS, fieldText, listOf, moveText, shortMoveText, storyOf } from "./story.js?v=20261227s";
+import { addMessage, addStoryMove, atEnd, colourClass, linkWords, typeMessage, typingTimes } from "./talk.js?v=20261227s";
 
 /* ------------------------------------------------------------------ */
 /*  State                                                              */
@@ -1122,7 +1122,7 @@ function _untoldMoves() {
 /** What the others did: the list, the scores and the line tell it when the tiles lie on the board. */
 function _renderNews() {
   _tellMoves(game.state.move_history);
-  _renderScores(_isMyTurn());
+  _renderScores();
   _renderCard();
   _renderLine(_isMyTurn());
 }
@@ -1150,9 +1150,8 @@ function _span(className, text) {
 }
 
 /** A cell for each player: name, score, clock and last move. */
-function _renderScores(isMyTurn) {
+function _renderScores() {
   const computers = new Set(game.state.ai_players);
-  const latest = lastMoves(_toldMoves());
   const untold = _untoldMoves();
   const cells = game.state.players.map((player, i) => {
     const cell = document.createElement("div");
@@ -1161,15 +1160,15 @@ function _renderScores(isMyTurn) {
     cell.classList.toggle("player--me", i === room.me);
 
     const name = _span("player__name", player.name);
-    if (i === room.me && isMyTurn) {
-      name.textContent = TEXT.yourTurn;
-    } else if (computers.has(i)) {
+    if (computers.has(i)) {
+      const short = _shortComputerName(player.name, computers.size > 1);
       name.replaceChildren(
-        _span("on-desktop", player.name),
-        _span("on-phone", _shortComputerName(player.name, computers.size > 1))
+        _span("on-desktop", game.state.players.length > 2 ? short : player.name),
+        _span("on-phone", short)
       );
     }
     name.title = player.name;
+    cell.classList.add(colourClass(player.name));
 
     const score = untold
       .filter((move) => move.seat === i)
@@ -1180,13 +1179,14 @@ function _renderScores(isMyTurn) {
     nums.append(_span("player__score", String(score)));
     nums.append(clock);
 
-    const move = latest.get(i);
-    cell.append(name, nums, _span("player__last", move ? shortMoveText(move, game.state.kind) : ""));
+    cell.append(name, nums);
     return cell;
   });
   /* The line below stays in its place, or a button in it would lose the focus */
   scorePanel.querySelectorAll(".player").forEach((cell) => cell.remove());
   scorePanel.prepend(...cells);
+  gameView.dataset.players = String(cells.length);
+  gameView.style.setProperty("--players", String(cells.length));
   /* Against computers alone nobody would read a message */
   gameView.classList.toggle("table--solo", game.state.players.every((_, i) => i === room.me || computers.has(i)));
 
@@ -1247,8 +1247,8 @@ function _renderClocks() {
  * What the line says and which of its buttons it needs. All of it comes from
  * the state, so that a reload cannot make a question disappear while the game
  * still waits for the answer.
- * @returns {{text: string, kind?: "good"|"refused", buttons?: HTMLElement[], moves?: object[]}}
- *   *moves* are those whose words the text names
+ * @returns {{text: string, turn?: string, kind?: "good"|"refused", buttons?: HTMLElement[], moves?: object[]}}
+ *   *turn* stands before the text and says who plays now, *moves* are those whose words the text names
  */
 function _lineContent(isMyTurn) {
   const { approval, challenge, last_move: lastMove, recent_moves: recent } = game.state;
@@ -1285,26 +1285,27 @@ function _lineContent(isMyTurn) {
 
   /* Placing a tile accepts the last move, so the button goes with it */
   const buttons = lastMove?.challengeable ? [challengeBtn] : [];
-  if (isMyTurn && recent.length === 0) return { text: TEXT.yourTurn, buttons };
-  if (isMyTurn && recent.length === 1) return { text: moveText(recent[0], game.state.kind), buttons, moves: recent };
+  const turn = isMyTurn ? TEXT.yourTurn : TEXT.waiting(game.state.players[game.state.current_player_index].name);
+  if (isMyTurn && recent.length === 1) {
+    return { text: moveText(recent[0], game.state.kind), turn, buttons, moves: recent };
+  }
 
   const parts = recent.map((move) => `${move.player_name}: ${shortMoveText(move, game.state.kind)}`);
-  if (!isMyTurn) {
-    parts.unshift(TEXT.waiting(game.state.players[game.state.current_player_index].name));
-  }
-  return { text: parts.join(" · "), buttons, moves: recent };
+  return { text: parts.join(" · "), turn, buttons, moves: recent };
 }
 
 function _renderLine(isMyTurn) {
   /* Until their tiles lie on the board, the line keeps what it said before */
   const waits = firstMoveOnTheWay() < Infinity && !isExchangeMode() && request?.about !== "hint";
-  const { text, kind, buttons = [], moves = [] } = waits
+  const { text, turn, kind, buttons = [], moves = [] } = waits
     ? { text: lineText.textContent }
     : _lineContent(isMyTurn);
-  if (lineText.textContent !== text) {  /* read aloud once */
+  const whole = [turn, text].filter(Boolean).join(" ");
+  if (lineText.textContent !== whole) {  /* read aloud once */
     const words = moves.flatMap((move) => (move.words || []).map((entry) => entry.word));
-    lineText.replaceChildren(...linkWords(text, words));
+    lineText.replaceChildren(...(turn ? [_span("line__turn", turn), text && " "] : []), ...linkWords(text, words));
   }
+  line.classList.toggle("line--mine", isMyTurn);
   line.classList.toggle("line--good", kind === "good");
   line.classList.toggle("line--refused", kind === "refused");
   for (const button of [forceSubmitBtn, challengeBtn, forcedWordOk]) {
@@ -1887,7 +1888,6 @@ async function _askToLeave() {
   if (await _ask(TEXT.leaveGame(room.code), TEXT.leaveGameYes, TEXT.leaveGameNo)) _backToLobby();
 }
 document.getElementById("table-leave-btn").addEventListener("click", _askToLeave);
-document.getElementById("menu-leave-btn").addEventListener("click", _askToLeave);
 
 /* Info / Help modal */
 infoBtn.addEventListener("click", () => {
@@ -2135,11 +2135,33 @@ function _renderUnread() {
   talkBtn.setAttribute("aria-label", unread ? `${TEXT.talk}, ${TEXT.unread(unread)}` : TEXT.talk);
 }
 
+/* The line, the cards of a form game or a question below take height from the
+   list, and then the newest item must not disappear */
+let followsNewest = true;
+let listHeight = 0;
+chatMessages.addEventListener("scroll", () => {
+  /* When the height has just changed, it was not the player who left the end */
+  if (chatMessages.clientHeight === listHeight) followsNewest = atEnd(chatMessages);
+});
+new ResizeObserver(() => {
+  listHeight = chatMessages.clientHeight;
+  if (followsNewest) chatMessages.scrollTop = chatMessages.scrollHeight;
+}).observe(chatMessages);
+
 document.addEventListener("visibilitychange", _markRead);
 /* Turning the phone, or its keyboard, can open and shorten the list */
 window.addEventListener("resize", _showNewest);
 
 /* ---- Moves ---- */
+
+/** What the list tells about a move, with the seat of the player and a name that is short enough. */
+function _storyInList(move) {
+  const { players, ai_players: computers } = game.state;
+  const story = storyOf(move, game.state.kind);
+  const seat = players.findIndex((player) => player.name === story.name);
+  const label = computers.includes(seat) ? _shortComputerName(story.name, computers.length > 1) : story.name;
+  return { ...story, seat, label };
+}
 
 /**
  * Add the new moves to the messages. They arrive in the same order as the
@@ -2149,7 +2171,7 @@ window.addEventListener("resize", _showNewest);
  */
 function _tellMoves(history) {
   const follow = atEnd(chatMessages);
-  history.slice(game.told).forEach((move) => addStoryMove(chatMessages, storyOf(move, game.state.kind)));
+  history.slice(game.told).forEach((move) => addStoryMove(chatMessages, _storyInList(move)));
   game.told = history.length;
   chatMessages.querySelectorAll(".story-move").forEach((item, i) => { item.hidden = i >= firstMoveOnTheWay(); });
   if (follow) chatMessages.scrollTop = chatMessages.scrollHeight;

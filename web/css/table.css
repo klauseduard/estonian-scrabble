@@ -65,7 +65,6 @@
 .player__score { font-size: 17px; font-weight: 700; line-height: 1.2; }
 .player__clock { font-size: 11px; font-variant-numeric: tabular-nums; color: var(--text-muted); white-space: nowrap; }
 .player__clock--urgent { color: var(--refused); font-weight: 700; }
-.player__last { display: none; }
 .player--turn { background: linear-gradient(var(--turn-bg), var(--turn-bg)), var(--panel-bg); box-shadow: inset 0 -3px 0 var(--text-gold); }
 .player--turn .player__name { color: var(--text-gold); }
 .player--turn .player__clock:not(.player__clock--urgent) { color: var(--text-light); }
@@ -74,23 +73,6 @@
 .bag { min-width: 36px; display: flex; flex-direction: column; align-items: center; font-size: 14px; font-weight: 700; line-height: 1.2; }
 .bag svg { width: 18px; height: 18px; color: var(--text-muted); }
 .bag__label, .room { display: none; }
-.leave {
-  position: relative;
-  padding: 0.15em 0.7em;
-  border: 1px solid var(--quiet-border);
-  border-radius: 5px;
-  background: none;
-  color: var(--text-light);
-  font: inherit;
-  font-size: 0.93em;
-  white-space: nowrap;
-  cursor: pointer;
-}
-/* A finger needs more than the line is high */
-.leave::before { content: ""; position: absolute; inset: -9px 0; }
-.leave:hover { border-color: var(--text-gold); }
-.leave:focus-visible { outline: 2px solid var(--text-gold); outline-offset: 2px; }
-
 /* ---- The line above the rack ---- */
 
 .line { display: flex; align-items: center; gap: 8px; min-width: 0; padding: 0 4px; font-size: 13px; }
@@ -104,6 +86,9 @@
   -webkit-box-orient: vertical;
   -webkit-line-clamp: 3;
 }
+/* Beside the rack, where the turn is played; the header shows it only by the colour */
+.line__turn { font-weight: 700; margin-right: 0.25em; }
+.line--mine .line__turn { color: var(--text-gold); }
 .line--good .line__text { color: var(--turn-green); }
 .line--refused .line__text { color: var(--refused); }
 .line .key { flex: none; padding: 0 12px; }
@@ -137,6 +122,8 @@
   line-height: 19px;
   text-align: center;
 }
+.more svg { fill: none; stroke: currentColor; stroke-width: 1.6; stroke-linecap: round; stroke-linejoin: round; }
+
 .key .unread { position: absolute; top: -5px; right: -5px; }
 
 .shade { position: absolute; inset: 0; z-index: 20; background: rgba(0, 0, 0, 0.45); display: none; }
@@ -222,7 +209,8 @@
   .more__room { padding: 8px 12px 4px; font-size: 13px; color: var(--text-muted); }
   .more .key { width: 100%; justify-content: flex-start; border: none; background: none; font-size: 15px; }
   .more #info-btn { border-top: 1px solid var(--panel-border); border-radius: 0; margin-top: 4px; }
-  .more svg { display: none; }
+  .more .key { gap: 12px; }
+  .more svg { width: 20px; height: 20px; color: var(--text-muted); }
 
   .toast { top: 8px; left: 50%; transform: translateX(-50%); }
 }
@@ -264,8 +252,6 @@
   .player__name { font-size: 1em; }
   .player__score { font-size: 1.4em; }
   .player__clock { font-size: 1em; }
-  .player__last { display: block; font-size: 0.9em; line-height: 1.35; color: var(--text-muted); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
-  .player__last:empty::before { content: "\00a0"; }  /* the cells keep one height */
   .scores__meta { grid-column: 1 / -1; justify-content: space-between; gap: 8px; color: var(--text-muted); white-space: nowrap; }
   .bag { min-width: 0; font-size: 1em; font-weight: 400; }
   .bag svg, .bag__count { display: none; }
@@ -283,9 +269,14 @@
   .controls .key { min-height: 44px; }
   #arrange-btn { grid-column: span 3; }
   #submit-btn { grid-column: span 4; }
-  .more { grid-column: 1 / -1; display: flex; gap: 6px; }
-  .more .key { flex: 1 1 auto; padding: 0 5px; }
-  .more :is(#info-btn, #looks-btn) { flex: 0 0 44px; padding: 0; }
+  /* Signs with their words, without frames: they are there, and do not call */
+  .more { grid-column: 1 / -1; display: flex; justify-content: space-between; }
+  #game-view .more .key { flex: 0 1 auto; flex-direction: column; gap: 3px; min-height: 44px; padding: 4px 5px; border: 0; background: none; font-size: 0.8em; font-weight: 400; line-height: 1.2; text-shadow: var(--engraved, none); }
+  #game-view .more .key:disabled { background: none; opacity: 0.42; }
+  .more .key svg { width: 22px; height: 22px; }
+  .more .key:hover:not(:disabled) { color: var(--text-gold); }
+  #info-btn { position: relative; margin-left: 10px; }
+  #info-btn::before { content: ""; position: absolute; left: -7px; top: 9px; bottom: 9px; width: 1px; background: var(--hair, var(--panel-border)); }
   .controls--exchange { grid-template-columns: 1fr 1.5fr; }
   .controls--exchange > .more { display: none; }
 
@@ -298,13 +289,6 @@
 @media (min-aspect-ratio: 5/4) and (min-width: 560px) and (min-height: 520px) {
   .talk__head { display: none; }
 
-  /* One column for all: the scores take one row, so that the lists get the height */
-  .scores { display: flex; flex-wrap: wrap; }
-  .player { flex: 1 1 0; padding: 0.3em 0.6em; }
-  .scores__meta { flex: 1 0 100%; }
-}
-@media (min-aspect-ratio: 5/4) and (min-width: 560px) and (max-width: 1239px) and (max-height: 639px) {
-  .player__last { display: none; }
 }
 
 /* The table ends beside the column, and the column shows the moves and the messages */
@@ -332,18 +316,12 @@
       "board . controls ." auto /
       var(--board) var(--seam) var(--col) var(--pad);
   }}
-/* High enough for two rows of scores */
-@media (min-aspect-ratio: 5/4) and (min-width: 1240px) and (min-height: 760px) {
-  .scores { display: grid; }
-  .player { padding: 0.35em 0.8em; }
-}
 
 /* A phone on its side: no room for the messages in the column */
 @media (min-aspect-ratio: 5/4) and (min-width: 560px) and (max-height: 519px) {
   .table { gap: 6px 10px; --col: clamp(290px, 28em, 46vw); --rack-tile-size: calc((var(--col) - 36px) / 7); }
   .player { padding: 1px 8px; }
   .player__score { font-size: 1.2em; }
-  .player__last { display: none; }
   /* The column may need more height than the board has */
   .table { height: var(--screen); }
   .bag { flex-direction: row; gap: 5px; }
