@@ -80,6 +80,8 @@ The game is at http://localhost:8080, for this computer only. Put a web server w
 4. Confirm the move with **Kinnita käik**.
 5. The button **?** opens the rules, and the cog beside it opens the settings.
 
+The full rules of all three kinds of games are in [docs/game_rules.md](docs/game_rules.md).
+
 The rules are those of ordinary Scrabble with the Estonian letters. All seven tiles in one move give 50 extra points.
 
 ## The word list

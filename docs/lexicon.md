@@ -55,13 +55,19 @@ EstNLTK is needed only for the build. All results go into `dict/`, which git ign
 
 For the server, copy `generated_forms.txt`, `generated_no_clitic.txt`, `attested_forms.txt` and `forms.marshal` into `dict/` of the checkout where `docker build` runs. The build stops when one of them is missing.
 
+## Why a generated list
+
+Hunspell was made to find spelling mistakes, and for a game it allows too much. It accepts any two words that can form a compound: in an experiment, all 200 random pairs of nouns passed. Its strict variant accepts no compound at all, not even a real one.
+
+A missing word cannot be repaired well either. *Maantee*, copied from *tee*, also received forms of the verb *tegema*, such as *maanteeb*, and it lacked *maanteid*. Vabamorf knows the paradigm of each lemma, so its list has the right forms and only those.
+
 ## What the generated list holds
 
 People and the computer play with the same words. These are decisions, and the tools carry them out:
 
 - Every form that Vabamorf generates for the lemmas of its lexicon `fs_lex` is in the list.
 - A compound is in the list if at least 3 articles of the Estonian Wikipedia use it. One article is enough for a regular derivation whose base is in the list, such as *kudeja*, *tantsimine*, *lilleke* or *jämedam*.
-- Forms with -gi and -ki are not in the list (*kasski*, *onadki*), unless they are words of their own, such as *keegi*.
+- Forms with -gi and -ki are not in the list (*kasski*, *onadki*), unless they are words of their own, such as *keegi*. They made up 2.3 of 5.5 million forms, and the strong computer played about one in each game.
 - Names are not in the list, not even those that `fs_lex` writes with a small letter, such as *moskva*.
 
 The Hunspell list accepts more compounds, and some of them nobody uses. Its computer player therefore leaves out compounds.
@@ -74,4 +80,4 @@ The page `/admin` ranks the words that the list still lacks, and so does `python
 
 ## Measurements
 
-The reports and the review sheets are in `measurements/`. The reasons for the generated list are in [its specification](superpowers/specs/2026-11-28-generated-lexicon-design.md). Each tool in `tools/` tells in its first lines what it reads and writes.
+The reports and the review sheets are in `measurements/`. Each tool in `tools/` tells in its first lines what it reads and writes.
