@@ -3,6 +3,7 @@
 import ast
 import asyncio
 import datetime
+import json
 import os
 import re
 import tempfile
@@ -10,7 +11,7 @@ import unittest
 from pathlib import Path
 from unittest.mock import ANY, AsyncMock, MagicMock, patch
 
-from fastapi import WebSocketDisconnect
+from fastapi import WebSocket, WebSocketDisconnect
 
 from game.ai_player import Move
 from game.forms import FormIndexUnavailableError
@@ -2408,6 +2409,62 @@ class TestDeadSocket(_RoomScenario):
         data = {"action": "join_room", "room_code": room.code, "player_name": "Bob"}
         entered = self._run(app_module._dispatch(back, None, data))
         self.assertIs(entered, room)  # so the endpoint can clean the seat up
+
+
+class TestReceiveLoop(_RoomScenario):
+    """The loop that reads the messages of one connection, with the WebSocket class of the server.
+
+    A mock would not do: after a failed send the real class refuses each later
+    read at once, and that is what the loop has to survive.
+    """
+
+    def _connection(self, *messages, closes_after=None):
+        """A connection that sends these messages and closes after so many answers."""
+        waiting = [{"type": "websocket.connect"}]
+        waiting += [{"type": "websocket.receive", **message} for message in messages]
+        self.answers = []
+
+        async def receive():
+            return waiting.pop(0) if waiting else {"type": "websocket.disconnect", "code": 1000}
+
+        async def send(message):
+            if message["type"] == "websocket.send":
+                if closes_after is not None and len(self.answers) >= closes_after:
+                    raise OSError("the page is closed")
+                self.answers.append(json.loads(message["text"]))
+
+        return WebSocket({"type": "websocket", "path": "/ws", "headers": []}, receive, send)
+
+    def _text(self, **data):
+        return {"text": json.dumps(data)}
+
+    def test_it_ends_when_the_page_closes_before_the_answer(self):
+        """It went on without a pause, and no other player got an answer any more."""
+        create = self._text(action="create_room", player_name="Mari")
+        ws = self._connection(create, self._text(action="no_such_action"), closes_after=1)
+        endless = AssertionError("the loop answers a connection that is closed")
+        real, calls = app_module._send_bad_request, []
+
+        async def counted(*args):
+            calls.append(args)
+            if len(calls) > 3:
+                raise endless
+            await real(*args)
+
+        with patch("server.app._send_bad_request", counted):
+            self._run(app_module.websocket_endpoint(ws))
+        room = app_module.room_manager.get_room(self.answers[0]["room_code"])
+        self.addCleanup(room.cancel_removal)
+        self.assertEqual(len(calls), 1)
+        self.assertIsNone(room.players[0]["ws"])  # the seat is free for the return
+
+    def test_it_goes_on_after_a_message_that_it_cannot_read(self):
+        faulty = ({"text": "{"}, {"bytes": b"\x00"}, {"text": "[" * 200_000}, {"text": "[]"})
+        ws = self._connection(*faulty, self._text(action="create_room", player_name="Mari"))
+        self._run(app_module.websocket_endpoint(ws))
+        types = [answer["type"] for answer in self.answers]
+        self.assertEqual(types, ["error"] * len(faulty) + ["room_created"])
+        app_module.room_manager.get_room(self.answers[-1]["room_code"]).cancel_removal()
 
 
 class TestErrorMessages(unittest.TestCase):
