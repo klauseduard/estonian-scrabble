@@ -2,9 +2,9 @@
  * Tile rack rendering, drag-and-drop, and tap-to-select interaction.
  */
 
-import { getLetterPoints } from "./constants.js?v=20261227n";
-import { lettersOf, sortOf, stands } from "./pairs.js?v=20261227n";
-import { playRackTiles } from "./sound.js?v=20261227n";
+import { getLetterPoints } from "./constants.js?v=20261227o";
+import { lettersOf, sortOf, stands } from "./pairs.js?v=20261227o";
+import { playRackTiles } from "./sound.js?v=20261227o";
 
 /** How long a tile slides to its new place on the rack, in milliseconds. */
 const SLIDE = 200;
@@ -403,12 +403,6 @@ function _wantsNoMotion() {
  */
 export function getSelectedTileIdx() {
   return selectedTileIdx;
-}
-
-/** Get the letter at the selected tile index. */
-export function getSelectedTileLetter() {
-  if (selectedTileIdx === null || selectedTileIdx >= currentRack.length) return null;
-  return currentRack[selectedTileIdx];
 }
 
 /** Clear tile selection. */

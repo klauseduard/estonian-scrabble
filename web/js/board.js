@@ -8,7 +8,7 @@ import {
   ESTONIAN_LETTERS,
   PREMIUM_LABELS,
   PREMIUM_DESCRIPTIONS,
-} from "./constants.js?v=20261227n";
+} from "./constants.js?v=20261227o";
 
 /**
  * @typedef {object} BoardState
@@ -151,7 +151,7 @@ export function updateBoard(state) {
   );
 
   const lastMoveTileSet = new Set(
-    (state.lastMoveTiles || []).map((t) => `${t.row},${t.col}`)
+    state.lastMoveTiles.map((t) => `${t.row},${t.col}`)
   );
 
   const blankSet = new Set(state.blanks.map((t) => `${t.row},${t.col}`));
