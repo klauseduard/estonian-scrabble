@@ -26,7 +26,7 @@ Mäng tunneb eesti sõnade käände- ja pöördevorme. Tähtede valik ja arv, ka
 - **Vestlus ja käigud.** Sõnumid ja käigud on ühes loendis ajalises järjekorras.
 - **Sõnavormid.** Kui vajutad käikude loendis sõnale, avaneb sedel, kust näed, mis sõna see on ja mis vormis. Näiteks võib VÄIL olla sõna *väil* nimetav või sõna *väi* alalütlev. Sedelil on ka link [Sõnaveebi](https://sonaveeb.ee).
 - **Teise mängija käik.** Kui keegi teine käib, kostab kõigepealt koputus ja siis ilmuvad tähed ükshaaval lauale. Helid saab välja lülitada.
-- **Sätted.** Valida on kaks mängulauda, kuus tausta ja kolm loendi kujundust. Kui aken on piisavalt suur, saab valida ka 3D-vaate.
+- **Sätted.** Valida on kaks mängulauda, kuus tausta ja kaks loendi kujundust. Kui aken on piisavalt suur, saab valida ka 3D-vaate.
 - **Tagasi mängu.** Kui laadid lehe uuesti, oled kohe mängus tagasi. Kui tuled hiljem, on avalehel nupp, millega saad pooleli jäänud mängu jätkata. Kui kõik on mängust lahkunud, hoiab server seda alles veel kuus tundi, aga serveri taaskäivitamisel läheb mäng kaotsi.
 
 ## Käivitamine
