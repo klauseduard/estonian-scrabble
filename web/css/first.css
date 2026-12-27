@@ -256,6 +256,7 @@
 .seats { --piece: 34px; display: grid; grid-template-columns: 1fr 1fr; gap: 10px; list-style: none; }
 .seat { display: grid; grid-template-columns: auto 1fr; align-items: center; column-gap: 12px; min-width: 0; min-height: 60px; padding: 8px 12px; border-radius: var(--round); background: var(--veil); }
 .seat .piece { grid-row: 1 / 3; }
+@media (max-width: 480px) { .seat { column-gap: 8px; padding-inline: 7px; } }  /* room for "mängujuht · sina" in one line */
 /* Two lines: "Arvuti (lihtne)" and "Arvuti (tugev)" differ only at their end */
 .seat__name { display: -webkit-box; overflow: hidden; align-self: end; font-weight: 600; line-height: 1.25; overflow-wrap: anywhere; -webkit-box-orient: vertical; -webkit-line-clamp: 2; }
 .seat__name:last-child { grid-row: 1 / 3; align-self: center; }

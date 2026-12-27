@@ -3,8 +3,8 @@
  * Handles view routing (lobby <-> game) and orchestrates all modules.
  */
 
-import ScrabbleWebSocket from "./websocket.js?v=20261227o";
-import { initBoard, updateBoard, dropTile, showBlankPicker } from "./board.js?v=20261227o";
+import ScrabbleWebSocket from "./websocket.js?v=20261227p";
+import { initBoard, updateBoard, dropTile, showBlankPicker } from "./board.js?v=20261227p";
 import {
   clearSupplySelection,
   draggedSupplyLetter,
@@ -14,11 +14,11 @@ import {
   isFromSupply,
   showCards,
   updateCard,
-} from "./card.js?v=20261227o";
-import { newsOf } from "./news.js?v=20261227o";
-import { finishLaying, firstMoveOnTheWay, initLaying, layMove, squaresOnTheWay, startLaying } from "./laying.js?v=20261227o";
-import { BAG_TIME, playArrival, playBag, playSignal, playTile, playTyping, setSound } from "./sound.js?v=20261227o";
-import { sortOf, squaresOf, stands } from "./pairs.js?v=20261227o";
+} from "./card.js?v=20261227p";
+import { newsOf } from "./news.js?v=20261227p";
+import { finishLaying, firstMoveOnTheWay, initLaying, layMove, squaresOnTheWay, startLaying } from "./laying.js?v=20261227p";
+import { BAG_TIME, playArrival, playBag, playSignal, playTile, playTyping, setSound } from "./sound.js?v=20261227p";
+import { sortOf, squaresOf, stands } from "./pairs.js?v=20261227p";
 import {
   initRack,
   setRackOfPairs,
@@ -32,10 +32,10 @@ import {
   resetRackOrder,
   shuffleRack,
   localToServerIdx,
-} from "./rack.js?v=20261227o";
-import { hideSlip, isSlipOpen, learnForms, toggleSlip } from "./slip.js?v=20261227o";
-import { EVENTS, fieldText, lastMoves, listOf, moveText, shortMoveText, storyOf } from "./story.js?v=20261227o";
-import { addMessage, addStoryMove, atEnd, colourClass, linkWords, typeMessage, typingTimes } from "./talk.js?v=20261227o";
+} from "./rack.js?v=20261227p";
+import { hideSlip, isSlipOpen, learnForms, toggleSlip } from "./slip.js?v=20261227p";
+import { EVENTS, fieldText, lastMoves, listOf, moveText, shortMoveText, storyOf } from "./story.js?v=20261227p";
+import { addMessage, addStoryMove, atEnd, colourClass, linkWords, typeMessage, typingTimes } from "./talk.js?v=20261227p";
 
 /* ------------------------------------------------------------------ */
 /*  State                                                              */
@@ -55,6 +55,7 @@ let ws;
  * @property {string[]} players - the names in the waiting room
  * @property {Set<string>} computers - those of them that are computers
  * @property {string[]} missing - who still looks at the last result while others want a rematch
+ * @property {string} notice - who has just left the waiting room
  * @property {boolean} gameStarts - a game has started, and its first state comes next
  */
 
@@ -71,6 +72,7 @@ function _newRoom(msg) {
     players: msg.players,
     computers: new Set(msg.ai_players),
     missing: [],
+    notice: "",
     gameStarts: false,
   };
 }
@@ -123,12 +125,15 @@ const DEFAULT_TITLE = "Eesti Scrabble";
 const TEXT = {
   settings: { none: "Ajapiiranguta", turn: "Käiguaeg", game: "Malekell" },
   withHints: "vihjetega",
-  creator: "toa looja",
+  host: "mängujuht",
   you: "sina",
   freeSeat: "Vaba koht",
   tooFew: (isPublic) => "Alustada saab, kui mängijaid on vähemalt kaks. " + (isPublic
     ? "Ehk liitub keegi avalehelt, aga kindlam on saata teistele link või lisada arvutivastane."
     : "Saada teistele link või lisa arvutivastane."),
+  whoStarts: (name) => `Oota, kuni ${name} mängu alustab.`,
+  left: (name) => `${name} lahkus.`,
+  youStartNow: (name) => `${name} lahkus. Nüüd alustad mängu sina.`,
   reconnecting: "Ühendus on katkenud. Oota veidi, püüame seda taastada.",
   roomGone: "Pooleli jäänud mängu ei saa enam jätkata: mängutuba on kustutatud.",
   rejoinGaveUp: "Ühendust ei õnnestunud taastada. Kui ühendus jälle töötab, saad siit edasi mängida.",
@@ -604,7 +609,6 @@ function _handleMessage(msg, answered) {
       break;
     case "visibility":
       room.isPublic = msg.public;
-      _renderVisibility();
       _renderWaitingPlayers();
       break;
     case "player_joined":
@@ -719,14 +723,17 @@ function _onRoomJoined(msg) {
 
 function _onPlayerJoined(msg) {
   room.players = msg.players;
+  room.notice = "";
   if (msg.is_ai) room.computers.add(msg.player_name);
   if (request?.about === "lobby") return;  /* a game against the computer starts */
   _renderWaitingPlayers();
   if (!msg.is_ai) playArrival();
 }
 
+/** Somebody left the waiting room, and the seats move: the first person may start the game. */
 function _onPlayerLeft(msg) {
-  room.players = msg.players;
+  room.notice = msg.is_host && !room.isHost ? TEXT.youStartNow(msg.player_name) : TEXT.left(msg.player_name);
+  Object.assign(room, { players: msg.players, me: msg.player_index, isHost: msg.is_host });
   _renderWaitingPlayers();
 }
 
@@ -743,10 +750,8 @@ function _onRematchStatus(msg) {
   rematchLine.textContent = msg.players.length > 0 ? TEXT.rematch(msg.players) : "";
   rematchLine.classList.remove("game-over-overlay__rematch--error");
   if (waitingView.classList.contains("hidden")) return;
-  /* The seats move when somebody loses the connection, and with the first
-     seat comes the right to start the game */
+  /* The seats move here too */
   Object.assign(room, { missing: msg.waiting_for, players: msg.seats, me: msg.player_index, isHost: msg.is_host });
-  startGameBtn.classList.toggle("hidden", !room.isHost);
   _renderWaitingPlayers();
 }
 
@@ -851,12 +856,10 @@ function _showWaitingRoom() {
   showView(waitingView);
   /* The code lies there in letter tiles; its text is still the plain code */
   waitingRoomCode.replaceChildren(...[...room.code].map(_letterTile));
-  startGameBtn.classList.toggle("hidden", !room.isHost);
-  _renderVisibility();
   _renderWaitingPlayers();
 }
 
-/** Whether strangers see this game on the first page; only its creator can change that. */
+/** Whether strangers see this game on the first page; only the host can change that. */
 function _renderVisibility() {
   waitingPublicToggle.checked = room.isPublic;
   document.getElementById("waiting-public").classList.toggle("hidden", !room.isHost);
@@ -881,30 +884,28 @@ function _seat(name, i) {
   seat.classList.toggle("seat--computer", isComputer);
   seat.classList.toggle("seat--you", i === room.me);
   seat.append(_span("seat__name", name));
-  const roles = [...(i === 0 && !isComputer ? [TEXT.creator] : []), ...(i === room.me ? [TEXT.you] : [])];
+  const roles = [...(i === 0 && !isComputer ? [TEXT.host] : []), ...(i === room.me ? [TEXT.you] : [])];
   if (roles.length > 0) seat.append(_span("seat__role", roles.join(" · ")));
   return seat;
 }
 
+/** The seats, and what this player may do: all of it changes when the seats move. */
 function _renderWaitingPlayers() {
+  _renderVisibility();
   waitingPlayerList.replaceChildren(...Array.from({ length: SEATS }, (_, i) => _seat(room.players[i], i)));
   waitingComputers.classList.toggle("hidden", !room.isHost || room.players.length >= SEATS);
 
-  /* Enable start if host and 2+ players */
-  if (room.isHost) {
-    startGameBtn.disabled = room.players.length < 2;
-    /* One button stands out: first the invitation, then the start */
-    inviteBtn.classList.toggle("key--main", room.players.length < 2);
-    /* Explain why the start button is disabled */
-    waitingStatus.textContent =
-      room.players.length < 2 ? TEXT.tooFew(room.isPublic) : "";
-  } else {
-    inviteBtn.classList.remove("key--main");
-    waitingStatus.textContent = "Mängu alustab toa looja.";
-  }
-  if (room.missing.length > 0) {
-    waitingStatus.textContent = TEXT.rematchWaiting(room.missing);
-  }
+  const tooFew = room.players.length < 2;
+  startGameBtn.classList.toggle("hidden", !room.isHost);
+  startGameBtn.disabled = tooFew;
+  /* One button stands out: first the invitation, then the start */
+  inviteBtn.classList.toggle("key--main", room.isHost && tooFew);
+
+  let status = "";  /* why the game does not start yet */
+  if (room.missing.length > 0) status = TEXT.rematchWaiting(room.missing);
+  else if (!room.isHost) status = TEXT.whoStarts(room.players[0]);
+  else if (tooFew) status = TEXT.tooFew(room.isPublic);
+  waitingStatus.textContent = [room.notice, status].filter(Boolean).join(" ");
 }
 
 /* ------------------------------------------------------------------ */

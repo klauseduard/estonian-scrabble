@@ -1349,6 +1349,123 @@ class TestWaitingRoomSurvivesDisconnect(_RoomScenario):
         self.assertEqual(self._run(public_lobby())["rooms"], [])
 
 
+class TestHostWhoIsGone(_RoomScenario):
+    """Only the host can start the game, so the others must not wait for a host who left."""
+
+    def setUp(self):
+        self.now = 1000.0
+        patcher = patch("server.app._now", lambda: self.now)
+        patcher.start()
+        self.addCleanup(patcher.stop)
+
+    def _press_leave(self, room, ws):
+        self._run(app_module._dispatch(ws, room, {"action": "leave_room"}))
+
+    def _wait(self, seconds):
+        """Let the time pass, and with it the timer of the room."""
+        self.now += seconds
+        self._run(asyncio.sleep(0.03))
+
+    def _names(self, room):
+        return [player["name"] for player in room.players]
+
+    def test_the_next_person_can_start_when_the_host_leaves(self):
+        room, ws = self._waiting("Alice", "Bob", "Cid", "AI")
+        self._press_leave(room, ws["Alice"])
+        self.assertEqual(self._names(room), ["Bob", "Cid", "AI"])
+        for name, index in (("Bob", 0), ("Cid", 1)):
+            frame = self._frames(ws[name], "player_left")[0]
+            self.assertEqual(frame["player_name"], "Alice")
+            self.assertEqual((frame["player_index"], frame["is_host"]), (index, index == 0))
+        self._run(app_module._dispatch(ws["Bob"], room, {"action": "start_game"}))
+        self.assertTrue(room.started)
+
+    def test_each_learns_the_own_new_seat_when_a_guest_leaves(self):
+        room, ws = self._waiting("Alice", "Bob", "Cid")
+        self._press_leave(room, ws["Bob"])
+        self.assertEqual(self._frames(ws["Alice"], "player_left")[0]["player_index"], 0)
+        self.assertTrue(self._frames(ws["Alice"], "player_left")[0]["is_host"])
+        self.assertEqual(self._frames(ws["Cid"], "player_left")[0]["player_index"], 1)
+
+    def test_a_host_without_guests_keeps_the_room(self):
+        room, ws = self._waiting("Alice", "AI")
+        self._press_leave(room, ws["Alice"])
+        self.addCleanup(room.cancel_removal)
+        self.assertEqual(self._names(room), ["Alice", "AI"])
+
+    @patch("server.app._HOST_AWAY_SECONDS", 0.01)
+    def test_a_lost_host_is_replaced_after_a_while(self):
+        room, ws = self._waiting("Alice", "Bob")
+        self._leave(room, ws["Alice"])
+        self.assertEqual(self._names(room), ["Alice", "Bob"], "the phone may show another app")
+        self._wait(1)
+        self.assertEqual(self._names(room), ["Bob"])
+        self.assertTrue(self._frames(ws["Bob"], "player_left")[0]["is_host"])
+
+    @patch("server.app._HOST_AWAY_SECONDS", 0.01)
+    def test_a_host_who_returned_keeps_the_seat(self):
+        room, ws = self._waiting("Alice", "Bob")
+        self._leave(room, ws["Alice"])
+        back, _joined = self._join(room, "Alice")
+        self._wait(1)
+        self.assertEqual(self._names(room), ["Alice", "Bob"])
+        self.assertTrue(self._frames(back, "room_joined")[0]["is_host"])
+
+    def test_a_second_loss_starts_the_wait_anew(self):
+        room, ws = self._waiting("Alice", "Bob")
+        with patch("server.app._HOST_AWAY_SECONDS", 0.01):
+            self._leave(room, ws["Alice"])
+        self.now += 170
+        back, _joined = self._join(room, "Alice")
+        self._leave(room, back)
+        self._wait(20)  # the first timer ends now, 20 seconds after the second loss
+        self.assertEqual(self._names(room), ["Alice", "Bob"])
+
+    def test_a_guest_who_comes_later_does_not_wait_for_a_lost_host(self):
+        room, ws = self._waiting("Alice")
+        self._leave(room, ws["Alice"])
+        self.now += app_module._HOST_AWAY_SECONDS + 5
+        friend, _joined = self._join(room, "Bob")
+        self.assertEqual(self._names(room), ["Bob"])
+        self.assertTrue(self._frames(friend, "player_left")[0]["is_host"])
+
+    @patch("server.app._HOST_AWAY_SECONDS", 0.01)
+    def test_a_game_that_has_begun_keeps_the_seat(self):
+        room, ws = self._waiting("Alice", "Bob")
+        self._leave(room, ws["Alice"])
+        room.started = True
+        self._wait(1)
+        self.assertEqual(self._names(room), ["Alice", "Bob"])
+
+    def test_whoever_left_finds_the_way_back_as_a_guest(self):
+        from server.app import seat_status
+
+        room, ws = self._waiting("Alice", "Bob")
+        token = room.players[0]["token"]
+        self._press_leave(room, ws["Alice"])
+        seat = {"room_code": room.code, "seat_token": token}
+        self.assertEqual(
+            self._run(seat_status(seat)), {"open": True, "started": False, "others": ["Bob"]}
+        )
+        back = _make_ws()
+        self._run(app_module._handle_join_room(back, {**seat, "player_name": "Alice"}))
+        self.assertEqual(self._names(room), ["Bob", "Alice"])
+        self.assertFalse(self._frames(back, "room_joined")[0]["is_host"])
+
+    def test_no_way_back_into_a_full_room_or_a_running_game(self):
+        from server.app import seat_status
+
+        room, ws = self._waiting("Alice", "Bob")
+        seat = {"room_code": room.code, "seat_token": room.players[0]["token"]}
+        self._press_leave(room, ws["Alice"])
+        room.started = True
+        self.assertFalse(self._run(seat_status(seat))["open"])
+        room.started = False
+        for name in ("Cid", "Dora", "Eva"):
+            self._join(room, name)
+        self.assertFalse(self._run(seat_status(seat))["open"])
+
+
 class TestPublicRoom(_RoomScenario):
     """The creator decides whether strangers see the game, also while the room waits."""
 
