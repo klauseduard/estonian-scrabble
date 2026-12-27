@@ -90,7 +90,7 @@
 }
 /* On a phone the whole sheet; beside the board it lies in the box (column.css) */
 @media not all and (min-aspect-ratio: 5/4) and (min-width: 560px) and (min-height: 520px) {
-  .table[data-talk="paper"][data-surface] .talk { background: var(--sheet); }
+  .table[data-talk="paper"][data-surface] :is(.talk--open, .talk:not(.talk--open) .talk__part) { background: var(--sheet); }
 }
 /* Every item is one line of the sheet with a name, as in a book of scores */
 .table[data-talk="paper"] #chat-messages li { padding: 0 2px; color: var(--p, var(--text-muted)); line-height: var(--square); }

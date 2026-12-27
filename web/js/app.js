@@ -3,8 +3,8 @@
  * Handles view routing (lobby <-> game) and orchestrates all modules.
  */
 
-import ScrabbleWebSocket from "./websocket.js?v=20261227x";
-import { closeBlankPicker, draggedSquare, initBoard, updateBoard, dropTile, showBlankPicker } from "./board.js?v=20261227x";
+import ScrabbleWebSocket from "./websocket.js?v=20261227y";
+import { closeBlankPicker, draggedSquare, initBoard, updateBoard, dropTile, showBlankPicker } from "./board.js?v=20261227y";
 import {
   chooseReturningLetter,
   clearSupplySelection,
@@ -15,11 +15,11 @@ import {
   isFromSupply,
   showCards,
   updateCard,
-} from "./card.js?v=20261227x";
-import { newsOf } from "./news.js?v=20261227x";
-import { finishLaying, firstMoveOnTheWay, initLaying, layMove, squaresOnTheWay, startLaying } from "./laying.js?v=20261227x";
-import { BAG_TIME, playArrival, playBag, playSignal, playTile, playTyping, setSound } from "./sound.js?v=20261227x";
-import { sortOf, squaresOf, stands } from "./pairs.js?v=20261227x";
+} from "./card.js?v=20261227y";
+import { newsOf } from "./news.js?v=20261227y";
+import { finishLaying, firstMoveOnTheWay, initLaying, layMove, squaresOnTheWay, startLaying } from "./laying.js?v=20261227y";
+import { BAG_TIME, playArrival, playBag, playSignal, playTile, playTyping, setSound } from "./sound.js?v=20261227y";
+import { sortOf, squaresOf, stands } from "./pairs.js?v=20261227y";
 import {
   initRack,
   setRackOfPairs,
@@ -34,11 +34,11 @@ import {
   resetRackOrder,
   shuffleRack,
   localToServerIdx,
-} from "./rack.js?v=20261227x";
-import { hideSlip, isSlipOpen, learnForms, toggleSlip } from "./slip.js?v=20261227x";
-import { EVENTS, fieldText, listOf, moveText, shortMoveText, storyOf } from "./story.js?v=20261227x";
-import { addMessage, addStoryMove, atEnd, colourClass, linkWords, typeMessage, typingTimes } from "./talk.js?v=20261227x";
-import { tileFace } from "./tile.js?v=20261227x";
+} from "./rack.js?v=20261227y";
+import { hideSlip, isSlipOpen, learnForms, toggleSlip } from "./slip.js?v=20261227y";
+import { EVENTS, fieldText, listOf, moveText, shortMoveText, storyOf } from "./story.js?v=20261227y";
+import { addMessage, addStoryMove, atEnd, colourClass, linkWords, typeMessage, typingTimes } from "./talk.js?v=20261227y";
+import { tileFace } from "./tile.js?v=20261227y";
 
 /* ------------------------------------------------------------------ */
 /*  State                                                              */
@@ -830,7 +830,7 @@ function _onChat(msg) {
   if (msg.about_move) return;  /* the moves come with the state of the game */
 
   const seen = _chatIsVisible();
-  if (seen) _forgetNewMarks();
+  _forgetNewMarks();
 
   const isMine = !msg.system && msg.seat === room.me;
   const follow = isMine || atEnd(chatMessages);
@@ -2133,6 +2133,10 @@ menu.addEventListener("click", (e) => {
   if (e.target.closest("button")) _closeSheets();
 });
 document.getElementById("talk-close").addEventListener("click", _closeSheets);
+/* On a phone the end of the list below the board opens the whole list */
+talk.addEventListener("click", (e) => {
+  if (_isPhone() && !talk.classList.contains("talk--open") && !e.target.closest("a, button")) talkBtn.click();
+});
 document.getElementById("shade").addEventListener("click", _closeSheets);
 document.addEventListener("keydown", (e) => {
   /* The key closes the slip first, and the list under it stays */
@@ -2146,9 +2150,16 @@ function _chatIsVisible() {
     getComputedStyle(chatMessages).visibility === "visible";
 }
 
+/** Whether the few lines below the board of a phone hold all the new messages. */
+function _newAreInSight() {
+  if (!_isPhone() || talk.classList.contains("talk--open")) return true;  /* the whole list can be read */
+  const first = chatMessages.querySelector(".is-new");
+  return !first || first.getBoundingClientRect().top >= chatMessages.getBoundingClientRect().top - 1;
+}
+
 /** The player sees the messages now; the marks show which of them are new. */
 function _markRead() {
-  if (unread === 0 || !_chatIsVisible()) return;
+  if (unread === 0 || !_chatIsVisible() || !_newAreInSight()) return;
   unread = 0;
   _renderUnread();
 }
