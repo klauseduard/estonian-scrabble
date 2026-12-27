@@ -361,8 +361,8 @@ class TestMoveHistory(unittest.TestCase):
 
     def test_record_move_sets_last_move_and_appends(self):
         room = Room("ABCD")
-        first = {"action": "pass", "player_name": "Alice"}
-        second = {"action": "exchange", "player_name": "Bob", "tile_count": 3}
+        first = {"action": "pass", "player_name": "Alice", "seat": 0}
+        second = {"action": "exchange", "player_name": "Bob", "seat": 1, "tile_count": 3}
         room.record_move(first)
         room.record_move(second)
         self.assertIs(room.last_move, second)
@@ -398,11 +398,13 @@ class TestMoveHistory(unittest.TestCase):
         room.game = _create_game(2)
         ws = _make_ws()
         room.add_player("Alice", ws)
-        room.record_move({"action": "pass", "player_name": "Alice"})
+        room.record_move({"action": "pass", "player_name": "Alice", "seat": 0})
 
         self._run(room.broadcast_game_state())
         payload = ws.send_json.call_args[0][0]
-        self.assertEqual(payload["move_history"], [{"action": "pass", "player_name": "Alice"}])
+        self.assertEqual(
+            payload["move_history"], [{"action": "pass", "player_name": "Alice", "seat": 0}]
+        )
 
 
 class TestForceCommitVsAI(unittest.TestCase):
@@ -1455,13 +1457,6 @@ class TestSeatToken(_RoomScenario):
         self.assertIs(joined, room)
         self.assertEqual(room.players[room.get_player_index(back)]["name"], "Õnne")
 
-    def test_the_very_same_name_goes_first(self):
-        room, ws = self._start("anna", "Anna")
-        self._leave(room, ws["anna"])
-        self._leave(room, ws["Anna"])
-        back, _ = self._join(room, "Anna")
-        self.assertEqual(room.get_player_index(back), 1)
-
     def test_running_game_tells_who_is_away(self):
         room, ws = self._start("Alice", "Bob", "Cid", "AI")
         self._leave(room, ws["Bob"])
@@ -1520,7 +1515,7 @@ class TestAdmin(_RoomScenario):
         room, _ws = self._start("Alice", "Bob", "AI")
         room.started_at = 1000.0
         with patch("server.room.time.time", return_value=1300.0):
-            room.record_move({"action": "pass", "player_name": "Alice"})
+            room.record_move({"action": "pass", "player_name": "Alice", "seat": 0})
         told = self._describe(room, 1360.0)
         self.assertEqual(told["state"], "playing")
         self.assertEqual((told["age"], told["moves"], told["last_move"]), (360, 1, 60))
@@ -1573,7 +1568,7 @@ class TestAdmin(_RoomScenario):
 
     def test_next_game_in_the_room_begins_without_a_last_move(self):
         room, _ws = self._start("Alice", "Bob")
-        room.record_move({"action": "pass", "player_name": "Alice"})
+        room.record_move({"action": "pass", "player_name": "Alice", "seat": 0})
         room.open_rematch()
         self.assertIsNone(room.last_move_at)
         self.assertEqual(self._describe(room, room.created_at)["state"], "waiting")
@@ -1796,10 +1791,11 @@ class TestBonusForAllTiles(_RoomScenario):
 class TestRecentMoves(_RoomScenario):
     """What happened since the player's own last move."""
 
-    def _word(self, name, word):
+    def _word(self, room, name, word):
         return {
             "action": "word",
             "player_name": name,
+            "seat": [player.name for player in room.game.players].index(name),
             "words": [{"word": word, "score": 5}],
             "tiles": [{"row": 7, "col": 7}],
         }
@@ -1814,26 +1810,26 @@ class TestRecentMoves(_RoomScenario):
     def test_all_moves_since_your_own(self):
         room, ws = self._start("Alice", "AI 1", "AI 2", "Bob")
         for name, word in (("Alice", "A"), ("AI 1", "B"), ("AI 2", "C"), ("Bob", "D")):
-            room.record_move(self._word(name, word))
+            room.record_move(self._word(room, name, word))
         self.assertEqual(self._recent(room, ws["Alice"]), ["B", "C", "D"])
         self.assertEqual(self._recent(room, ws["Bob"]), [])
 
     def test_everything_before_your_first_move(self):
         room, ws = self._start("Alice", "Bob")
-        room.record_move(self._word("Alice", "A"))
+        room.record_move(self._word(room, "Alice", "A"))
         self.assertEqual(self._recent(room, ws["Bob"]), ["A"])
 
     def test_passes_and_exchanges_count_as_moves(self):
         room, ws = self._start("Alice", "Bob", "Cid")
-        room.record_move({"action": "pass", "player_name": "Alice"})
-        room.record_move({"action": "exchange", "player_name": "Bob", "tile_count": 2})
+        room.record_move({"action": "pass", "player_name": "Alice", "seat": 0})
+        room.record_move({"action": "exchange", "player_name": "Bob", "seat": 1, "tile_count": 2})
         self.assertEqual(self._recent(room, ws["Cid"]), ["pass", "exchange"])
         self.assertEqual(self._recent(room, ws["Alice"]), ["exchange"])
 
     def test_move_that_was_taken_back_is_left_out(self):
         room, ws = self._start("Alice", "Bob", "Cid")
-        room.record_move(self._word("Alice", "A"))
-        room.record_move(self._word("Bob", "B"))
+        room.record_move(self._word(room, "Alice", "A"))
+        room.record_move(self._word(room, "Bob", "B"))
         taken_back = {"action": "challenge_accepted", "challenger": "Cid", "challenged": "Bob"}
         room.record_move(taken_back)
         self.assertEqual(self._recent(room, ws["Cid"]), ["A"])
@@ -1845,7 +1841,7 @@ class TestRematch(_RoomScenario):
 
     def _finish(self, *names, **create_payload):
         room, ws = self._start(*names, **create_payload)
-        room.record_move({"action": "pass", "player_name": names[0]})
+        room.record_move({"action": "pass", "player_name": names[0], "seat": 0})
         room.game.game_over = True
         for socket in ws.values():
             socket.send_json.reset_mock()
@@ -2331,7 +2327,7 @@ class TestHint(_RoomScenario):
 
         def timeout():
             room.game.next_player()
-            room.record_move({"action": "pass", "player_name": "Alice", "timeout": True})
+            room.record_move({"action": "pass", "player_name": "Alice", "seat": 0, "timeout": True})
 
         self._hint(ws["Alice"], room, meanwhile=timeout)
         self.assertFalse(room.game.current_turn_tiles)

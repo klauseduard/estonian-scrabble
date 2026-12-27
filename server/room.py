@@ -1,6 +1,7 @@
 """Room management for multiplayer Scrabble over WebSockets."""
 
 import asyncio
+import itertools
 import logging
 import random
 import secrets
@@ -203,15 +204,16 @@ class Room:
         return index
 
     def _free_seat(self, name: str) -> Optional[int]:
-        """The seat of a disconnected person: of this very name, or of one in other case."""
-        away = {
-            p["name"]: i
-            for i, p in enumerate(self.players)
-            if p["ws"] is None and i not in self.ai_players
-        }
-        if name in away:
-            return away[name]
-        return next((i for n, i in away.items() if n.casefold() == name.casefold()), None)
+        """The seat of the disconnected person of this name, in upper or lower case."""
+        return next(
+            (
+                i
+                for i in sorted(self.people)
+                if self.players[i]["ws"] is None
+                and self.players[i]["name"].casefold() == name.casefold()
+            ),
+            None,
+        )
 
     def seat_of(self, token: Any) -> Optional[int]:
         """The seat that this token opens, whether its player is connected or not."""
@@ -229,6 +231,26 @@ class Room:
         old, player["ws"] = player["ws"], ws
         if old is not None:
             await _send(old, {"type": "seat_moved"})
+
+    def is_name_taken(self, name: str) -> bool:
+        """Whether somebody here has this name, in upper or lower case.
+
+        That includes the viewers, who can still take a seat. Players are told
+        apart by their seats, but people tell each other apart by the names,
+        and who lost the connection returns with the name.
+        """
+        others = self.players + self.viewers
+        return name.casefold() in {other["name"].casefold() for other in others}
+
+    def free_computer_name(self, base: str) -> str:
+        """*base*, or with the first number that makes it a name of its own."""
+        absent = {name.casefold() for name in self.absent}
+        candidates = itertools.chain([base], (f"{base} {n}" for n in itertools.count(2)))
+        return next(
+            name
+            for name in candidates
+            if not self.is_name_taken(name) and name.casefold() not in absent
+        )
 
     @property
     def names_away(self) -> List[str]:
@@ -417,10 +439,10 @@ class Room:
         state["challenge"] = self._challenge_for(i)
         state["must_wait"] = self.must_wait(i)
         state["hints"] = self.hints
-        state["recent_moves"] = self._moves_since_own(self.players[i]["name"])
+        state["recent_moves"] = self._moves_since_own(i)
         await _send(self.players[i]["ws"], state)
 
-    def _moves_since_own(self, name: str) -> List[Dict[str, Any]]:
+    def _moves_since_own(self, seat: int) -> List[Dict[str, Any]]:
         """The moves that others made after this player's last one, oldest first."""
         moves: List[Dict[str, Any]] = []
         for move in self.move_history:
@@ -428,7 +450,7 @@ class Room:
                 del moves[-1:]  # the move before it was taken back
             else:
                 moves.append(move)
-        own = [i for i, move in enumerate(moves) if move["player_name"] == name]
+        own = [i for i, move in enumerate(moves) if move["seat"] == seat]
         return moves[own[-1] + 1 :] if own else moves
 
     def _approval_for(self, i: int) -> Optional[Dict[str, Any]]:

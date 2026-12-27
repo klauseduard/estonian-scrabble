@@ -28,9 +28,10 @@ class _OpenMoveScenario(_RoomScenario):
 
     def _start(self, *names, **create_payload):
         room, ws = super()._start(*names, **create_payload)
-        for player in room.game.players:
-            player.rack = list("aeiostl")
-        room.game.tile_bag = list("aeiostlkmnrdu")
+        if room.game is not None:
+            for player in room.game.players:
+                player.rack = list("aeiostl")
+            room.game.tile_bag = list("aeiostlkmnrdu")
         return room, ws
 
     def _send(self, room, ws, action, **data):

@@ -414,9 +414,10 @@ async def _pass(room: Room, text: str = "{} jättis käigu vahele.", **mark: Any
     """The current player lays no word. *text* tells so in the chat, *mark* in the history."""
     game = room.game
     player_name = game.current_player.name
+    move = {"action": "pass", "player_name": player_name, "seat": game.current_player_idx, **mark}
     await _settle_last_move(room)
     game.next_player()
-    room.record_move({"action": "pass", "player_name": player_name, **mark})
+    room.record_move(move)
     await _announce(room, text.format(player_name), about_move=True)
     await _go_on(room)
 
@@ -458,6 +459,7 @@ def _describe_move(game: GameState, force: bool, claim: Optional[Offer]) -> Dict
     return {
         "action": "word",
         "player_name": game.current_player.name,
+        "seat": game.current_player_idx,
         "words": [
             {"word": word, "score": score, "forms": _forms_of(word)} for word, score in scored
         ],
@@ -734,9 +736,7 @@ async def _handle_join_room(ws: WebSocket, data: Dict[str, Any]) -> Room | None:
         await _send_error(ws, _ERR_ROOM_FULL, code="room_full")
         return None
 
-    # Names key the challenge and reconnection logic — duplicates would
-    # let players act for each other (issue #36)
-    if any(p["name"] == player_name for p in room.players):
+    if room.is_name_taken(player_name):
         await _send_error(
             ws, "See nimi on toas juba kasutusel — vali teine nimi", code="name_taken"
         )
@@ -897,14 +897,8 @@ async def _handle_add_ai(ws: WebSocket, room: Room, data: Dict[str, Any]):
 
     # Generate AI name, mode visible to the players
     base_name = "Arvuti (lihtne)" if difficulty == "easy" else "Arvuti (tugev)"
-    existing = sum(
-        1
-        for i, p in enumerate(room.players)
-        if i in room.ai_players and p["name"].startswith(base_name)
-    )
-    ai_name = base_name if existing == 0 else f"{base_name} {existing + 1}"
-
-    await _announce_player(room, room.add_ai_player(ai_name, difficulty))
+    index = room.add_ai_player(room.free_computer_name(base_name), difficulty)
+    await _announce_player(room, index)
 
 
 async def _game_on_turn(ws: WebSocket, room: Room) -> Optional[GameState]:
@@ -1201,16 +1195,15 @@ async def _handle_exchange_tiles(ws: WebSocket, room: Room, data: Dict[str, Any]
 
     player_name = game.current_player.name
     count = len(tile_indices)
+    move = {
+        "action": "exchange",
+        "player_name": player_name,
+        "seat": game.current_player_idx,
+        "tile_count": count,
+    }
     await _settle_last_move(room)
     game.exchange_tiles(tile_indices)
-
-    room.record_move(
-        {
-            "action": "exchange",
-            "player_name": player_name,
-            "tile_count": count,
-        }
-    )
+    room.record_move(move)
 
     await _announce(
         room,
@@ -1266,6 +1259,7 @@ async def _handle_chat(ws: WebSocket, room: Room, data: Dict[str, Any]):
         {
             "type": "chat",
             "player_name": room.players[player_index]["name"],
+            "seat": player_index,
             "text": text,
         }
     )

@@ -479,15 +479,15 @@ class GameState:
         empty_rack_players = [p for p in self.players if len(p.rack) == 0]
 
         # Calculate remaining tile values for each player
-        remaining_values: Dict[str, int] = {}
+        remaining_values: List[int] = []
         total_remaining = 0
         for player in self.players:
             letters = [letter for tile in player.rack for letter in letters_of(tile)]
             value = sum(LETTER_DISTRIBUTION[letter.lower()]["points"] for letter in letters)
-            remaining_values[player.name] = value
+            remaining_values.append(value)
             total_remaining += value
 
-        for player in self.players:
+        for player, value in zip(self.players, remaining_values):
             detail = {
                 "name": player.name,
                 "word_score": player.score,
@@ -495,8 +495,8 @@ class GameState:
                 "tile_bonus": 0,
             }
             if len(player.rack) > 0:
-                detail["tile_deduction"] = -remaining_values[player.name]
-                player.score -= remaining_values[player.name]
+                detail["tile_deduction"] = -value
+                player.score -= value
             if len(empty_rack_players) == 1 and player in empty_rack_players:
                 detail["tile_bonus"] = total_remaining
                 player.score += total_remaining

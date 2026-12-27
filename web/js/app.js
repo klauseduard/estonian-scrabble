@@ -3,8 +3,8 @@
  * Handles view routing (lobby <-> game) and orchestrates all modules.
  */
 
-import ScrabbleWebSocket from "./websocket.js?v=20261227k";
-import { initBoard, updateBoard, dropTile, showBlankPicker } from "./board.js?v=20261227k";
+import ScrabbleWebSocket from "./websocket.js?v=20261227l";
+import { initBoard, updateBoard, dropTile, showBlankPicker } from "./board.js?v=20261227l";
 import {
   fieldName,
   fieldOf,
@@ -16,11 +16,11 @@ import {
   isFromSupply,
   showCards,
   updateCard,
-} from "./card.js?v=20261227k";
-import { eitherOf } from "./forms.js?v=20261227k";
-import { finishLaying, firstMoveOnTheWay, initLaying, layMove, squaresOnTheWay, startLaying } from "./laying.js?v=20261227k";
-import { BAG_TIME, playArrival, playBag, playSignal, playTile, playTyping, setSound } from "./sound.js?v=20261227k";
-import { sortOf, squaresOf, stands } from "./pairs.js?v=20261227k";
+} from "./card.js?v=20261227l";
+import { eitherOf } from "./forms.js?v=20261227l";
+import { finishLaying, firstMoveOnTheWay, initLaying, layMove, squaresOnTheWay, startLaying } from "./laying.js?v=20261227l";
+import { BAG_TIME, playArrival, playBag, playSignal, playTile, playTyping, setSound } from "./sound.js?v=20261227l";
+import { sortOf, squaresOf, stands } from "./pairs.js?v=20261227l";
 import {
   initRack,
   setRackOfPairs,
@@ -35,9 +35,9 @@ import {
   resetRackOrder,
   shuffleRack,
   localToServerIdx,
-} from "./rack.js?v=20261227k";
-import { hideSlip, isSlipOpen, learnForms, toggleSlip } from "./slip.js?v=20261227k";
-import { addMessage, addStoryMove, atEnd, colourClass, linkWords, typeMessage, typingTimes } from "./talk.js?v=20261227k";
+} from "./rack.js?v=20261227l";
+import { hideSlip, isSlipOpen, learnForms, toggleSlip } from "./slip.js?v=20261227l";
+import { addMessage, addStoryMove, atEnd, colourClass, linkWords, typeMessage, typingTimes } from "./talk.js?v=20261227l";
 
 /* ------------------------------------------------------------------ */
 /*  State                                                              */
@@ -838,14 +838,6 @@ function _onChallengeResolved(msg) {
   /* "dropped", when the challenged player is gone: the chat tells it */
 }
 
-/** Get the current player's name. */
-function _getMyName() {
-  if (gameState && gameState.players && myPlayerIndex !== null) {
-    return gameState.players[myPlayerIndex]?.name;
-  }
-  return null;
-}
-
 /** Show the whole message that is being typed. The next message does it, and a tap on the list. */
 let finishTyping = () => {};
 chatMessages.addEventListener("click", () => finishTyping());
@@ -856,7 +848,7 @@ function _onChat(msg) {
   const seen = _chatIsVisible();
   if (seen) _forgetNewMarks();
 
-  const isMine = msg.player_name === _getMyName();
+  const isMine = !msg.system && msg.seat === myPlayerIndex;
   const follow = isMine || atEnd(chatMessages);
   const item = addMessage(chatMessages, msg.system ? null : msg.player_name, msg.text);
   if (!seen && !msg.system && !isMine) {
@@ -1200,7 +1192,7 @@ function _noticeMoves() {
   const history = gameState.move_history || [];
   const before = knownMoves ?? history.length;
   knownMoves = history.length;
-  const mine = (move) => move.player_name === _getMyName();
+  const mine = (move) => move.seat === myPlayerIndex;
   const fresh = history.slice(before);
   const exchanged = fresh.some((move) => move.action === "exchange");
 
@@ -1311,7 +1303,7 @@ function _renderScores(isMyTurn) {
     name.title = player.name;
 
     const score = untold
-      .filter((move) => move.player_name === player.name)
+      .filter((move) => move.seat === i)
       .reduce((sum, move) => sum - (move.total_score || 0), player.score);
     const nums = _span("player__nums", "");
     const clock = _span("player__clock", "");
@@ -1319,7 +1311,7 @@ function _renderScores(isMyTurn) {
     nums.append(_span("player__score", String(score)));
     nums.append(clock);
 
-    const move = lastMoves.get(player.name);
+    const move = lastMoves.get(i);
     cell.append(name, nums, _span("player__last", move ? _shortMoveText(move) : ""));
     return cell;
   });
@@ -1344,7 +1336,7 @@ function _shortComputerName(name, among) {
   return among && kind ? kind[0].toUpperCase() + kind.slice(1) + number : base;
 }
 
-/** The last move of each player that still counts, by name. */
+/** The last move of each player that still counts, by seat. */
 function _lastMoves() {
   const moves = [];
   for (const move of _toldMoves()) {
@@ -1354,7 +1346,7 @@ function _lastMoves() {
       moves.push(move);
     }
   }
-  return new Map(moves.map((move) => [move.player_name, move]));
+  return new Map(moves.map((move) => [move.seat, move]));
 }
 
 /* ---- Clocks ---- */
@@ -1436,7 +1428,7 @@ function _lineContent(isMyTurn) {
   if (noHint) return { text: _canExchange() ? TEXT.noHint() : TEXT.noHintNoExchange() };
 
   /* Placing a tile accepts the last move, so the button goes with it */
-  const canChallenge = lastMove?.challengeable && lastMove.player_name !== _getMyName();
+  const canChallenge = lastMove?.challengeable && lastMove.seat !== myPlayerIndex;
   const buttons = canChallenge ? [challengeBtn] : [];
   if (isMyTurn && recent.length === 0) return { text: TEXT.yourTurn, buttons };
   if (isMyTurn && recent.length === 1) return { text: _moveText(recent[0]), buttons, moves: recent };
