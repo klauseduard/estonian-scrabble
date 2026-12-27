@@ -8,7 +8,7 @@ import {
   ESTONIAN_LETTERS,
   PREMIUM_LABELS,
   PREMIUM_DESCRIPTIONS,
-} from "./constants.js?v=20261227p";
+} from "./constants.js?v=20261227q";
 
 /**
  * @typedef {object} BoardState
@@ -33,9 +33,6 @@ let onCellRightClick = null;
 
 /** @type {((row: number, col: number, dragged: string) => void)|null} */
 let _onTileDrop = null;
-
-/** @type {((letter: string) => void)|null} */
-let pendingBlankCallback = null;
 
 /** An empty square with its premium label, and the star in the middle of the board. */
 function _buildCell(row, col) {
@@ -255,8 +252,6 @@ export function dropTile(squares, duration, delay = 0) {
  * @param {(letter: string) => void} callback - called with the chosen letter
  */
 export function showBlankPicker(callback) {
-  pendingBlankCallback = callback;
-
   const overlay = document.createElement("div");
   overlay.className = "modal-overlay";
   overlay.id = "blank-picker-overlay";
@@ -277,11 +272,8 @@ export function showBlankPicker(callback) {
     btn.textContent = letter;
     btn.setAttribute("aria-label", `Vali täht ${letter}`);
     btn.addEventListener("click", () => {
-      _closeBlankPicker();
-      if (pendingBlankCallback) {
-        pendingBlankCallback(letter.toLowerCase());
-        pendingBlankCallback = null;
-      }
+      closeBlankPicker();
+      callback(letter.toLowerCase());
     });
     grid.appendChild(btn);
   }
@@ -290,18 +282,15 @@ export function showBlankPicker(callback) {
   overlay.appendChild(modal);
 
   overlay.addEventListener("click", (e) => {
-    if (e.target === overlay) {
-      _closeBlankPicker();
-      pendingBlankCallback = null;
-    }
+    if (e.target === overlay) closeBlankPicker();
   });
 
   document.body.appendChild(overlay);
 }
 
-function _closeBlankPicker() {
-  const overlay = document.getElementById("blank-picker-overlay");
-  if (overlay) overlay.remove();
+/** Close the picker without a choice, if it is open. */
+export function closeBlankPicker() {
+  document.getElementById("blank-picker-overlay")?.remove();
 }
 
 function _handleCellClick(row, col) {

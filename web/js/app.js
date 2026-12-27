@@ -3,8 +3,8 @@
  * Handles view routing (lobby <-> game) and orchestrates all modules.
  */
 
-import ScrabbleWebSocket from "./websocket.js?v=20261227p";
-import { initBoard, updateBoard, dropTile, showBlankPicker } from "./board.js?v=20261227p";
+import ScrabbleWebSocket from "./websocket.js?v=20261227q";
+import { closeBlankPicker, initBoard, updateBoard, dropTile, showBlankPicker } from "./board.js?v=20261227q";
 import {
   clearSupplySelection,
   draggedSupplyLetter,
@@ -14,11 +14,11 @@ import {
   isFromSupply,
   showCards,
   updateCard,
-} from "./card.js?v=20261227p";
-import { newsOf } from "./news.js?v=20261227p";
-import { finishLaying, firstMoveOnTheWay, initLaying, layMove, squaresOnTheWay, startLaying } from "./laying.js?v=20261227p";
-import { BAG_TIME, playArrival, playBag, playSignal, playTile, playTyping, setSound } from "./sound.js?v=20261227p";
-import { sortOf, squaresOf, stands } from "./pairs.js?v=20261227p";
+} from "./card.js?v=20261227q";
+import { newsOf } from "./news.js?v=20261227q";
+import { finishLaying, firstMoveOnTheWay, initLaying, layMove, squaresOnTheWay, startLaying } from "./laying.js?v=20261227q";
+import { BAG_TIME, playArrival, playBag, playSignal, playTile, playTyping, setSound } from "./sound.js?v=20261227q";
+import { sortOf, squaresOf, stands } from "./pairs.js?v=20261227q";
 import {
   initRack,
   setRackOfPairs,
@@ -32,10 +32,10 @@ import {
   resetRackOrder,
   shuffleRack,
   localToServerIdx,
-} from "./rack.js?v=20261227p";
-import { hideSlip, isSlipOpen, learnForms, toggleSlip } from "./slip.js?v=20261227p";
-import { EVENTS, fieldText, lastMoves, listOf, moveText, shortMoveText, storyOf } from "./story.js?v=20261227p";
-import { addMessage, addStoryMove, atEnd, colourClass, linkWords, typeMessage, typingTimes } from "./talk.js?v=20261227p";
+} from "./rack.js?v=20261227q";
+import { hideSlip, isSlipOpen, learnForms, toggleSlip } from "./slip.js?v=20261227q";
+import { EVENTS, fieldText, lastMoves, listOf, moveText, shortMoveText, storyOf } from "./story.js?v=20261227q";
+import { addMessage, addStoryMove, atEnd, colourClass, linkWords, typeMessage, typingTimes } from "./talk.js?v=20261227q";
 
 /* ------------------------------------------------------------------ */
 /*  State                                                              */
@@ -518,12 +518,11 @@ function _startRejoin(seat, delay = 0) {
 async function _tryRejoin() {
   if (!rejoin) return;
   rejoin.timer = null;
-  const { seat } = rejoin;
-  if (ws && ws.isOpen) {
-    ws.joinRoom(seat.code, seat.name, seat.token);
-  } else if (await connectWebSocket()) {
-    ws.joinRoom(seat.code, seat.name, seat.token);
-  }
+  const attempt = rejoin;
+  const isConnected = (ws && ws.isOpen) || await connectWebSocket();
+  if (rejoin !== attempt) return;  /* the player has left meanwhile */
+  const { code, name, token } = attempt.seat;
+  if (isConnected) ws.joinRoom(code, name, token);
   /* A failed connection reports "connection_lost", which schedules the next try */
 }
 
@@ -571,6 +570,10 @@ document.addEventListener("visibilitychange", () => {
  * @param {boolean} [canReturn] - whether the lobby may offer this game again
  */
 function _backToLobby(canReturn = false) {
+  /* Nothing of the room may act on the first page or bring the player back */
+  if (rejoin) _endRejoin();
+  if (askDialog.open) askDialog.close();
+  closeBlankPicker();
   _forgetSeat(canReturn);
   if (ws) ws.leave();
   lobbyView.classList.remove("lobby--invited");

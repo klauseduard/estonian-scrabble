@@ -2,9 +2,9 @@
  * Tile rack rendering, drag-and-drop, and tap-to-select interaction.
  */
 
-import { getLetterPoints } from "./constants.js?v=20261227p";
-import { lettersOf, sortOf, stands } from "./pairs.js?v=20261227p";
-import { playRackTiles } from "./sound.js?v=20261227p";
+import { getLetterPoints } from "./constants.js?v=20261227q";
+import { lettersOf, sortOf, stands } from "./pairs.js?v=20261227q";
+import { playRackTiles } from "./sound.js?v=20261227q";
 
 /** How long a tile slides to its new place on the rack, in milliseconds. */
 const SLIDE = 200;
@@ -131,7 +131,10 @@ function _reconcileRackOrder(serverRack, gaps) {
  */
 export function updateRack(rack, gaps, played) {
   const known = localRackOrder.map((place) => (typeof place === "string" || played ? place : place.gapOf));
+  const chosen = localRackOrder[selectedTileIdx];
   localRackOrder = _reconcileRackOrder(rack, gaps);
+  /* A hint can lay the chosen tile; the next tap must not lay another one instead */
+  if (localRackOrder[selectedTileIdx] !== chosen) selectedTileIdx = null;
   _drawRack();
   return [...localRackOrder.keys()].filter((i) => {
     const place = localRackOrder[i];
