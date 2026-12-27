@@ -8,3 +8,6 @@ tests/
 main.py
 ui/
 *.pyc
+.env
+corpus/
+sketches/
