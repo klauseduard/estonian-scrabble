@@ -17,7 +17,7 @@ logger = logging.getLogger(__name__)
 OUTCOMES = ("refused", "approved", "challenged")
 
 PATH_ENV = "SCRABBLE_WORD_LOG"
-# Some 200,000 lines. The limit is there because anybody can send words.
+# Some 200,000 lines, from many addresses: limits.WORDS_PER_DAY holds for each
 MAX_BYTES = 5_000_000
 
 

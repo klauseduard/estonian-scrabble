@@ -11,7 +11,7 @@ from fastapi import HTTPException, Request
 import server.app as app_module
 from game.ai_player import Move
 from server import limits
-from server.room import RoomManager
+from server.room import Room, RoomManager
 from tests.test_server import _make_ws, _OneConnection, _RoomScenario
 
 
@@ -210,7 +210,7 @@ class TestRoomCodes(_RoomScenario):
     """A code has four letters, so a script could try all of them."""
 
     def setUp(self):
-        self._patch("_guesses", limits.Guesses())
+        self._patch("_guesses", limits.Allowance(1 / 3, limits.CONNECTIONS_PER_ADDRESS))
         self.now = 0
         self._patch("_now", lambda: self.now)
 
@@ -265,10 +265,43 @@ class TestRoomCodes(_RoomScenario):
         self.assertNotEqual(self._try(room.code), "too_many_codes")
 
     def test_the_count_forgets_an_address_that_has_rested(self):
-        guesses = limits.Guesses()
+        allowance = limits.Allowance(per_second=1 / 3, burst=60)
         for i in range(5000):
-            guesses.count(f"8.8.{i // 250}.{i % 250}", now=i)
-        self.assertLess(len(guesses), 1200)
+            allowance.count(f"8.8.{i // 250}.{i % 250}", now=i)
+        self.assertLess(len(allowance), 1200)
+
+
+class TestWordsForTheLog(_RoomScenario):
+    """Seven letters have thousands of orders, and a script could try them all."""
+
+    def setUp(self):
+        for name, value in (
+            ("_words_to_log", limits.Allowance(limits.WORDS_PER_DAY / 86400, limits.WORDS_PER_DAY)),
+            ("word_log", MagicMock()),
+            ("_now", lambda: self.now),
+        ):
+            patcher = patch.object(app_module, name, value)
+            patcher.start()
+            self.addCleanup(patcher.stop)
+        self.now = 0
+
+    def _log(self, address, words):
+        """Refuse *words* in a new room of *address*, and return those that the file got."""
+        app_module.word_log.reset_mock()
+        app_module._log_words(Room("TEST", address), "refused", words)
+        return [w for call in app_module.word_log.add.call_args_list for w in call.args[1]]
+
+    def test_one_address_fills_only_its_own_share(self):
+        many = [f"sõna{i}" for i in range(limits.WORDS_PER_DAY + 50)]
+        self.assertAlmostEqual(len(self._log("8.8.8.8", many)), limits.WORDS_PER_DAY, delta=1)
+        self.assertEqual(self._log("8.8.8.8", ["raoke"]), [], "a new room does not help")
+        self.assertEqual(self._log("8.8.4.4", ["raoke"]), ["raoke"])
+        self.assertEqual(self._log(None, ["raoke"]), ["raoke"], "nobody knows whose it is")
+        self.now = 86400
+        self.assertEqual(self._log("8.8.8.8", ["raoke"]), ["raoke"])
+
+    def test_a_word_that_stands_twice_in_a_move_is_logged_once(self):
+        self.assertEqual(self._log("8.8.8.8", ["ks", "ks"]), ["ks"])
 
 
 class TestAnswersToTheBrowser(_RoomScenario):

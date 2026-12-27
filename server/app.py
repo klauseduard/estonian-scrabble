@@ -90,7 +90,9 @@ room_manager = RoomManager()
 word_log = WordLog(os.environ.get(PATH_ENV) or None)
 # How many connections each address has now (see server/limits.py)
 _connections: Counter[str] = Counter()
-_guesses = limits.Guesses()
+# After a restart of the server, each open page asks once for a room that is gone
+_guesses = limits.Allowance(limits.WRONG_CODES_PER_MINUTE / 60, limits.CONNECTIONS_PER_ADDRESS)
+_words_to_log = limits.Allowance(limits.WORDS_PER_DAY / 86400, limits.WORDS_PER_DAY)
 _now = time.monotonic
 # The searches of all computers share one thread of Python with the players, so
 # they take turns. More at a time would only make everybody slower.
@@ -779,7 +781,7 @@ async def _handle_join_room(ws: WebSocket, data: Dict[str, Any]) -> Room | None:
     room = room_manager.get_room(room_code)
     seat = room.seat_of(data.get("seat_token")) if room is not None else None
     address = limits.address_of(_host_of(ws))
-    if seat is None and _guesses.are_used_up(address, _now()):
+    if seat is None and _guesses.is_used_up(address, _now()):
         # Also for a right code, or the difference would tell which one is right.
         # Whoever holds the token of a seat did not guess.
         await _send_error(ws, _ERR_TOO_MANY_CODES, code="too_many_codes")
@@ -1143,10 +1145,19 @@ async def _refuse_move(ws: WebSocket, room: Room, refusal: Refusal):
 
 
 def _log_words(room: Room, outcome: str, words: List[str]):
-    """Log each word at most once per game and outcome, however often it is tried."""
-    new = [word for word in words if (outcome, word) not in room.logged_words]
+    """Log each word at most once per game and outcome, however often it is tried.
+
+    An address has a share for each day. Beyond it the words are lost, which
+    costs some statistics, while a full file would lose the words of everybody.
+    """
+    new = []
+    for word in words:
+        if (outcome, word) in room.logged_words or _words_to_log.is_used_up(room.address, _now()):
+            continue
+        _words_to_log.count(room.address, _now())
+        room.logged_words.add((outcome, word))
+        new.append(word)
     if new:
-        room.logged_words.update((outcome, word) for word in new)
         word_log.add(outcome, new)
 
 
