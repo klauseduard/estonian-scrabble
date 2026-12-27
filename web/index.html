@@ -26,20 +26,20 @@
   <link rel="preconnect" href="https://fonts.googleapis.com">
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
   <link href="https://fonts.googleapis.com/css2?family=JetBrains+Mono:wght@700&family=Noto+Sans:wght@400;600;700&display=swap" rel="stylesheet">
-  <link rel="stylesheet" href="css/style.css?v=20261227h">
-  <link rel="stylesheet" href="css/board.css?v=20261227h">
-  <link rel="stylesheet" href="css/table.css?v=20261227h">
-  <link rel="stylesheet" href="css/surface.css?v=20261227h">
-  <link rel="stylesheet" href="css/card.css?v=20261227h">
-  <link rel="stylesheet" href="css/domino.css?v=20261227h">
-  <link rel="stylesheet" href="css/talk.css?v=20261227h">
-  <link rel="stylesheet" href="css/slip.css?v=20261227h">
-  <link rel="stylesheet" href="css/candle.css?v=20261227h">
-  <link rel="stylesheet" href="css/view3d.css?v=20261227h">
-  <link rel="stylesheet" href="css/first.css?v=20261227h">
-  <link rel="stylesheet" href="css/responsive.css?v=20261227h">
-  <link rel="stylesheet" href="css/help.css?v=20261227h">
-  <link rel="stylesheet" href="css/looks.css?v=20261227h">
+  <link rel="stylesheet" href="css/style.css?v=20261227k">
+  <link rel="stylesheet" href="css/board.css?v=20261227k">
+  <link rel="stylesheet" href="css/table.css?v=20261227k">
+  <link rel="stylesheet" href="css/surface.css?v=20261227k">
+  <link rel="stylesheet" href="css/card.css?v=20261227k">
+  <link rel="stylesheet" href="css/domino.css?v=20261227k">
+  <link rel="stylesheet" href="css/talk.css?v=20261227k">
+  <link rel="stylesheet" href="css/slip.css?v=20261227k">
+  <link rel="stylesheet" href="css/candle.css?v=20261227k">
+  <link rel="stylesheet" href="css/view3d.css?v=20261227k">
+  <link rel="stylesheet" href="css/first.css?v=20261227k">
+  <link rel="stylesheet" href="css/responsive.css?v=20261227k">
+  <link rel="stylesheet" href="css/help.css?v=20261227k">
+  <link rel="stylesheet" href="css/looks.css?v=20261227k">
 </head>
 <body>
 
@@ -51,35 +51,38 @@
     <div class="first__picture" aria-hidden="true"><div class="first__glow"></div></div>
 
     <div class="first__page">
-      <h1 class="first__title">Eesti Scrabble</h1>
-      <p class="first__sub">Mängi üksi või kuni neljakesi</p>
+      <header class="first__head">
+        <h1 class="first__title">Eesti Scrabble</h1>
+        <p class="first__sub">Mängi üksi või kuni neljakesi</p>
+      </header>
 
       <!-- The way back to a game that this browser left; app.js fills it -->
-      <section id="open-game" class="first__open hidden">
+      <section id="open-game" class="panel first__open hidden">
         <p id="open-game-text"></p>
-        <button id="open-game-btn" class="key key--main"></button>
+        <button id="open-game-btn" class="key key--main key--wide"></button>
       </section>
 
-      <div class="first__row">
-        <label for="player-name" class="first__label">Sinu nimi</label>
-        <input type="text" id="player-name" class="field" maxlength="20" placeholder="Sisesta oma nimi" autocomplete="off">
-      </div>
-      <p id="lobby-error" class="first__error" aria-live="polite"></p>
-      <div id="away-players" class="first__away"></div>
-
       <!-- Which game: for the computers as well as for the others -->
-      <div class="first__row first__kind">
-        <p id="kind-label" class="first__label">Mäng</p>
-        <div class="choice" id="kind-row" role="radiogroup" aria-labelledby="kind-label">
-          <button type="button" class="key" role="radio" aria-checked="true" data-kind="classic">Tavaline</button>
-          <button type="button" class="key" role="radio" aria-checked="false" data-kind="forms">Vormimäng</button>
-          <button type="button" class="key" role="radio" aria-checked="false" data-kind="domino">Doomino</button>
+      <div class="kinds">
+        <div class="kinds__row" id="kind-row" role="radiogroup" aria-label="Mäng">
+          <button type="button" class="kind" role="radio" aria-checked="true" data-kind="classic">
+            <i class="piece" aria-hidden="true"><b>Õ</b><small>4</small></i>Tavaline
+          </button>
+          <button type="button" class="kind" role="radio" aria-checked="false" data-kind="forms">
+            <i class="piece piece--card" aria-hidden="true"><b>-ga</b></i>Vormimäng
+          </button>
+          <button type="button" class="kind" role="radio" aria-checked="false" data-kind="domino">
+            <i class="piece piece--pair" aria-hidden="true"><span><b>K</b><small>1</small></span><span><b>A</b><small>1</small></span></i>Doomino
+          </button>
         </div>
-        <p class="kind-note hidden" data-kind="forms">Lisapunkte saad ka käänete ja pöörete eest, kui jõuad need enne teisi kaardile märkida. Võõrtähti F, Š, Z ja Ž võib laua kõrvalt võtta igaüks.</p>
-        <p class="kind-note hidden" data-kind="domino">Mõnel klotsil on kaks tähte: KA + TU + S = KATUS. Kui tähed on kõrvuti, saad selle klotsiga laduda sõna ainult vasakult paremale, kui teineteise all, siis ainult ülalt alla.</p>
+        <div id="kind-lines" aria-live="polite">
+          <p class="kind-note" data-kind="classic">Reeglid on nagu Scrabble'is ikka.</p>
+          <p class="kind-note hidden" data-kind="forms">Lisapunkte saad ka käänete ja pöörete eest.</p>
+          <p class="kind-note hidden" data-kind="domino">Mõnel klotsil on ühe tähe asemel kaks.</p>
+        </div>
       </div>
 
-      <section class="first__solo">
+      <section class="first__group first__solo">
         <h2>Mängi arvuti vastu</h2>
         <div class="first__pair">
           <button id="solo-easy-btn" class="key key--main">Lihtne vastane</button>
@@ -87,40 +90,45 @@
         </div>
       </section>
 
-      <section class="first__create">
+      <p id="lobby-error" class="first__error" aria-live="polite"></p>
+      <div id="away-players" class="first__away"></div>
+
+      <section class="first__group first__others">
         <h2>Mängi teistega</h2>
-        <button id="create-btn" class="key key--main">Loo mäng</button>
-        <details class="first__settings">
-          <summary>Mängu seaded</summary>
-          <div class="first__row">
-            <p id="timer-label" class="first__quiet">Ajakontroll</p>
-            <div class="choice" id="timer-mode-row" role="radiogroup" aria-labelledby="timer-label">
+        <input type="text" id="player-name" class="field" maxlength="20" placeholder="Sinu nimi" aria-label="Sinu nimi" autocomplete="off" aria-describedby="name-error">
+        <p id="name-error" class="first__error" aria-live="polite"></p>
+
+        <!-- Only when somebody waits for players -->
+        <div id="public-rooms" class="panel rooms hidden">
+          <h2>Liitu avaliku mänguga</h2>
+          <ul id="public-rooms-list"></ul>
+        </div>
+
+        <div class="first__create">
+          <button id="create-btn" class="key key--wide">Loo mäng</button>
+          <label class="check"><input type="checkbox" id="public-toggle"> Avalik mäng: liituda võib igaüks</label>
+          <details class="settings">
+            <summary>Mängu seaded <span id="settings-now" class="settings__now"></span></summary>
+            <div class="choice" id="timer-mode-row" role="radiogroup" aria-label="Ajakontroll">
               <button type="button" class="key" role="radio" aria-checked="true" data-mode="none">Piiramatu</button>
               <button type="button" class="key" role="radio" aria-checked="false" data-mode="turn" title="Aeg käigu kohta">Käiguaeg</button>
               <button type="button" class="key" role="radio" aria-checked="false" data-mode="game" title="Aeg kogu mängu kohta, nagu males">Malekell</button>
             </div>
             <div class="choice hidden" id="timer-value-row" role="radiogroup" aria-label="Ajapiirang"></div>
-          </div>
-          <div class="first__pair">
-            <label class="check"><input type="checkbox" id="public-toggle"> Avalik</label>
             <label class="check" title="Kes hätta jääb, saab oma käigu ajal vihjet küsida"><input type="checkbox" id="hints-toggle" checked> Vihjed</label>
-          </div>
-        </details>
-      </section>
-
-      <section class="first__join">
-        <div class="first__row">
-          <h2>Liitu koodiga</h2>
-          <div class="first__pair">
-            <input type="text" id="room-code-input" class="field field--code" maxlength="4" placeholder="ABCD" autocomplete="off" aria-label="Toa kood">
-            <button id="join-btn" class="key">Liitu</button>
-          </div>
+          </details>
         </div>
-      </section>
 
-      <section id="public-rooms" class="first__rooms hidden">
-        <h2>Avalikud mängud</h2>
-        <ul id="public-rooms-list"></ul>
+        <!-- The input lies over the four places and stays invisible; app.js lays its letters down as tiles -->
+        <div class="join">
+          <label for="room-code-input">Liitu koodiga</label>
+          <div class="code">
+            <i class="piece" aria-hidden="true"></i><i class="piece" aria-hidden="true"></i><i class="piece" aria-hidden="true"></i><i class="piece" aria-hidden="true"></i>
+            <input type="text" id="room-code-input" maxlength="4" autocomplete="off" autocapitalize="characters" spellcheck="false" aria-describedby="code-error">
+          </div>
+          <button id="join-btn" class="key">Liitu</button>
+        </div>
+        <p id="code-error" class="first__error" aria-live="polite"></p>
       </section>
 
       <p class="first__note">See on hobiprojekt, nii et juhuslikke mängukaaslasi leiab siit harva. Loo mäng ja saada link neile, kellega tahad mängida, või mängi arvuti vastu.</p>
@@ -132,26 +140,34 @@
     <div class="first__picture" aria-hidden="true"><div class="first__glow"></div></div>
 
     <div class="first__page">
-      <h1 class="first__title">Ootesaal</h1>
-      <div class="waiting__code-row">
-        <span>Toa kood:</span>
-        <span id="waiting-room-code" class="waiting__code"></span>
-      </div>
+      <header class="first__head">
+        <h1 class="first__title">Ootesaal</h1>
+        <!-- Far from the start, so that a tap meant for that does not leave the room -->
+        <button id="leave-waiting-btn" class="key">Lahku mängust</button>
+      </header>
       <div id="waiting-kind">
         <p class="kind-note hidden" data-kind="forms">See on vormimäng. Lisapunkte saad ka käänete ja pöörete eest, kui jõuad need enne teisi kaardile märkida. Võõrtähti F, Š, Z ja Ž võib laua kõrvalt võtta igaüks.</p>
         <p class="kind-note hidden" data-kind="domino">Siin mängitakse Doominot. Mõnel klotsil on kaks tähte: KA + TU + S = KATUS. Kui tähed on kõrvuti, saad selle klotsiga laduda sõna ainult vasakult paremale, kui teineteise all, siis ainult ülalt alla.</p>
       </div>
-      <button id="invite-btn" class="key waiting__wide"></button>
+      <div class="waiting__code">
+        <span>Toa kood:</span>
+        <span id="waiting-room-code" class="waiting__tiles"></span>
+      </div>
+      <button id="invite-btn" class="key key--wide"></button>
+      <label id="waiting-public" class="check hidden"><input type="checkbox" id="waiting-public-toggle"> Avalik mäng: avalehelt võib liituda igaüks</label>
+      <p id="waiting-public-note" class="waiting__public hidden">See mäng on avalik: avalehelt võib liituda igaüks.</p>
 
-      <h2>Mängijad</h2>
-      <ul id="waiting-player-list" class="waiting__players"></ul>
-      <button id="add-ai-btn" class="waiting__add-ai hidden" title="Mängib meelega leebemalt — hea harjutamiseks">+ Lisa lihtne arvutivastane</button>
-      <button id="add-ai-strong-btn" class="waiting__add-ai hidden" title="Leiab alati parima käigu, ka pikad sõnad ja tühjad klotsid">+ Lisa tugev arvutivastane</button>
+      <section class="first__group">
+        <h2>Mängijad</h2>
+        <ul id="waiting-player-list" class="seats"></ul>
+        <div id="waiting-computers" class="first__pair waiting__computers hidden">
+          <button id="add-ai-btn" class="key" title="Mängib meelega leebemalt — hea harjutamiseks">+ Arvuti (lihtne)</button>
+          <button id="add-ai-strong-btn" class="key" title="Leiab alati parima käigu, ka pikad sõnad ja tühjad klotsid">+ Arvuti (tugev)</button>
+        </div>
+      </section>
 
-      <button id="start-game-btn" class="key key--main waiting__wide waiting__start hidden" disabled>Alusta mängu</button>
+      <button id="start-game-btn" class="key key--main key--wide waiting__start hidden" disabled>Alusta mängu</button>
       <p id="waiting-status" class="waiting__status" aria-live="polite"></p>
-      <button id="leave-waiting-btn" class="key waiting__wide">Lahku mängust</button>
-      <p class="first__note">Testimiseks <a href="#" id="open-test-tab">ava teine aken</a> teise mängijana</p>
     </div>
   </div>
 
@@ -434,6 +450,6 @@
     </div>
   </div>
 
-  <script type="module" src="js/app.js?v=20261227h"></script>
+  <script type="module" src="js/app.js?v=20261227k"></script>
 </body>
 </html>

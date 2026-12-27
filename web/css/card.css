@@ -189,12 +189,6 @@
   .table--forms .scores__meta { flex: 1 0 100%; }
 }
 
-/* ---- The first page and the waiting room ---- */
-
-.first__kind { margin-top: 12px; }
-.kind-note { margin-top: 6px; color: var(--text-muted); font-size: 0.93em; }
-.first__row .kind-note { grid-column: 2; }
-
 /* ---- The table of the forms in the notebook ---- */
 
 .help__forms { width: 100%; border-collapse: collapse; margin-top: var(--square); }

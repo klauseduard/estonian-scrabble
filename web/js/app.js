@@ -3,8 +3,8 @@
  * Handles view routing (lobby <-> game) and orchestrates all modules.
  */
 
-import ScrabbleWebSocket from "./websocket.js?v=20261227h";
-import { initBoard, updateBoard, dropTile, showBlankPicker } from "./board.js?v=20261227h";
+import ScrabbleWebSocket from "./websocket.js?v=20261227k";
+import { initBoard, updateBoard, dropTile, showBlankPicker } from "./board.js?v=20261227k";
 import {
   fieldName,
   fieldOf,
@@ -16,11 +16,11 @@ import {
   isFromSupply,
   showCards,
   updateCard,
-} from "./card.js?v=20261227h";
-import { eitherOf } from "./forms.js?v=20261227h";
-import { finishLaying, firstMoveOnTheWay, initLaying, layMove, squaresOnTheWay, startLaying } from "./laying.js?v=20261227h";
-import { BAG_TIME, playArrival, playBag, playSignal, playTile, playTyping, setSound } from "./sound.js?v=20261227h";
-import { sortOf, squaresOf, stands } from "./pairs.js?v=20261227h";
+} from "./card.js?v=20261227k";
+import { eitherOf } from "./forms.js?v=20261227k";
+import { finishLaying, firstMoveOnTheWay, initLaying, layMove, squaresOnTheWay, startLaying } from "./laying.js?v=20261227k";
+import { BAG_TIME, playArrival, playBag, playSignal, playTile, playTyping, setSound } from "./sound.js?v=20261227k";
+import { sortOf, squaresOf, stands } from "./pairs.js?v=20261227k";
 import {
   initRack,
   setRackOfPairs,
@@ -35,9 +35,9 @@ import {
   resetRackOrder,
   shuffleRack,
   localToServerIdx,
-} from "./rack.js?v=20261227h";
-import { hideSlip, isSlipOpen, learnForms, toggleSlip } from "./slip.js?v=20261227h";
-import { addMessage, addStoryMove, atEnd, colourClass, linkWords, typeMessage, typingTimes } from "./talk.js?v=20261227h";
+} from "./rack.js?v=20261227k";
+import { hideSlip, isSlipOpen, learnForms, toggleSlip } from "./slip.js?v=20261227k";
+import { addMessage, addStoryMove, atEnd, colourClass, linkWords, typeMessage, typingTimes } from "./talk.js?v=20261227k";
 
 /* ------------------------------------------------------------------ */
 /*  State                                                              */
@@ -54,6 +54,8 @@ let roomCode = null;
 
 /** @type {boolean} Whether we are the host (first player). */
 let isHost = false;
+/** Whether strangers see the waiting game on the first page. */
+let isPublic = false;
 
 /** @type {object|null} Latest game state from the server. */
 let gameState = null;
@@ -100,6 +102,14 @@ function listOf(names) {
 
 /** Texts that code inserts in more than one place or chooses between. */
 const TEXT = {
+  settings: { none: "Ajapiiranguta", turn: "Käiguaeg", game: "Malekell" },
+  withHints: "vihjetega",
+  creator: "toa looja",
+  you: "sina",
+  freeSeat: "Vaba koht",
+  tooFew: (isPublic) => "Alustada saab, kui mängijaid on vähemalt kaks. " + (isPublic
+    ? "Ehk liitub keegi avalehelt, aga kindlam on saata teistele link või lisada arvutivastane."
+    : "Saada teistele link või lisa arvutivastane."),
   reconnecting: "Ühendus on katkenud. Oota veidi, püüame seda taastada.",
   roomGone: "Pooleli jäänud mängu ei saa enam jätkata: mängutuba on kustutatud.",
   rejoinGaveUp: "Ühendust ei õnnestunud taastada. Kui ühendus jälle töötab, saad siit edasi mängida.",
@@ -230,6 +240,7 @@ const waitingPlayerList = document.getElementById("waiting-player-list");
 const startGameBtn = document.getElementById("start-game-btn");
 const addAiBtn = document.getElementById("add-ai-btn");
 const addAiStrongBtn = document.getElementById("add-ai-strong-btn");
+const waitingComputers = document.getElementById("waiting-computers");
 const inviteBtn = document.getElementById("invite-btn");
 const waitingStatus = document.getElementById("waiting-status");
 const waitingKind = document.getElementById("waiting-kind");
@@ -432,6 +443,26 @@ openGameBtn.addEventListener("click", () => {
   if (seat) _enterRoom(seat.code, seat.name, seat.token);
 });
 
+/** A letter on a tile, or a tile without one. */
+function _letterTile(letter) {
+  const tile = document.createElement("i");
+  tile.className = "piece";
+  if (letter) tile.append(Object.assign(document.createElement("b"), { textContent: letter }));
+  return tile;
+}
+
+/** Fill in the code of a room. Its letters lie down on four places, and with the last one the button lights up. */
+function _setRoomCode(code) {
+  roomCodeInput.value = code;
+  const places = [...document.querySelectorAll(".code .piece")];
+  places.forEach((place, i) => {
+    const tile = _letterTile(code[i]);
+    tile.classList.toggle("piece--next", i === Math.min(code.length, places.length - 1));
+    place.replaceWith(tile);
+  });
+  joinBtn.classList.toggle("key--main", code.length === places.length);
+}
+
 /** The people whose seats in this running game are free; one of them may be this player. */
 function _offerAwayPlayers(code, names) {
   awayPlayers.replaceChildren(...names.map((name) => {
@@ -444,7 +475,7 @@ function _offerAwayPlayers(code, names) {
 }
 
 async function _enterRoom(code, name, token = null) {
-  lobbyError.textContent = "";
+  _clearLobbyErrors();
   if (await _connectFromLobby()) ws.joinRoom(code, name, token);
 }
 
@@ -502,7 +533,7 @@ function _endRejoin(message = null, canReturn = false) {
   if (message === null) return;
   _backToLobby(canReturn);
   nameInput.value = seat.name;
-  roomCodeInput.value = seat.code;
+  _setRoomCode(seat.code);
   _lobbyError(message);
 }
 
@@ -548,6 +579,11 @@ function handleServerMessage(msg) {
       break;
     case "seat_moved":
       _onSeatMoved();
+      break;
+    case "visibility":
+      isPublic = msg.public;
+      _renderVisibility();
+      _renderWaitingPlayers();
       break;
     case "player_joined":
       _onPlayerJoined(msg);
@@ -647,6 +683,7 @@ function _onConnectionLost() {
 function _onRoomCreated(msg) {
   roomCode = msg.room_code;
   _showNote(waitingKind, msg.kind);
+  isPublic = msg.public;
   myPlayerIndex = msg.player_index;
   isHost = true;
   waitingPlayers = msg.players;
@@ -663,6 +700,7 @@ function _onRoomCreated(msg) {
 function _onRoomJoined(msg) {
   roomCode = msg.room_code;
   _showNote(waitingKind, msg.kind);
+  isPublic = msg.public;
   myPlayerIndex = msg.player_index;
   isHost = msg.is_host;
   waitingPlayers = msg.players;
@@ -857,65 +895,57 @@ function _onChat(msg) {
 
 function _showWaitingRoom() {
   _setBusy(false);
-  lobbyError.textContent = "";
+  _clearLobbyErrors();
   showView(waitingView);
   /* The code lies there in letter tiles; its text is still the plain code */
-  waitingRoomCode.replaceChildren(...[...roomCode].map((letter) => {
-    const tile = document.createElement("span");
-    tile.className = "waiting__tile";
-    tile.textContent = letter;
-    return tile;
-  }));
+  waitingRoomCode.replaceChildren(...[...roomCode].map(_letterTile));
   startGameBtn.classList.toggle("hidden", !isHost);
-  addAiBtn.classList.toggle("hidden", !isHost);
-  addAiStrongBtn.classList.toggle("hidden", !isHost);
+  _renderVisibility();
   _renderWaitingPlayers();
 }
 
-function _renderWaitingPlayers() {
-  /* Clear existing children safely */
-  while (waitingPlayerList.firstChild) {
-    waitingPlayerList.removeChild(waitingPlayerList.firstChild);
+/** Whether strangers see this game on the first page; only its creator can change that. */
+function _renderVisibility() {
+  waitingPublicToggle.checked = isPublic;
+  document.getElementById("waiting-public").classList.toggle("hidden", !isHost);
+  document.getElementById("waiting-public-note").classList.toggle("hidden", isHost || !isPublic);
+}
+
+const SEATS = 4;
+
+/** One of the four seats: a player with the first letter of the name on a tile, or a free one. */
+function _seat(name, i) {
+  const seat = document.createElement("li");
+  seat.className = "seat";
+  const tile = _letterTile(name?.[0].toUpperCase());
+  tile.setAttribute("aria-hidden", "true");
+  seat.append(tile);
+  if (name === undefined) {
+    seat.classList.add("seat--free");
+    seat.setAttribute("aria-label", TEXT.freeSeat);
+    return seat;
   }
-  waitingPlayers.forEach((name, i) => {
-    const li = document.createElement("li");
-    const label = document.createElement("span");
-    label.className = "waiting__name";
-    label.textContent = name;
-    li.appendChild(label);
-    if (aiPlayerNames.has(name)) {
-      const badge = document.createElement("span");
-      badge.className = "badge badge--ai";
-      badge.textContent = "arvuti";
-      li.appendChild(badge);
-    } else if (i === 0) {
-      const badge = document.createElement("span");
-      badge.className = "badge";
-      badge.textContent = "looja";
-      li.appendChild(badge);
-    }
-    if (i === myPlayerIndex) {
-      const badge = document.createElement("span");
-      badge.className = "badge badge--you";
-      badge.textContent = "sina";
-      li.appendChild(badge);
-    }
-    waitingPlayerList.appendChild(li);
-  });
+  const isComputer = aiPlayerNames.has(name);
+  seat.classList.toggle("seat--computer", isComputer);
+  seat.classList.toggle("seat--you", i === myPlayerIndex);
+  seat.append(_span("seat__name", name));
+  const roles = [...(i === 0 && !isComputer ? [TEXT.creator] : []), ...(i === myPlayerIndex ? [TEXT.you] : [])];
+  if (roles.length > 0) seat.append(_span("seat__role", roles.join(" · ")));
+  return seat;
+}
+
+function _renderWaitingPlayers() {
+  waitingPlayerList.replaceChildren(...Array.from({ length: SEATS }, (_, i) => _seat(waitingPlayers[i], i)));
+  waitingComputers.classList.toggle("hidden", !isHost || waitingPlayers.length >= SEATS);
 
   /* Enable start if host and 2+ players */
   if (isHost) {
     startGameBtn.disabled = waitingPlayers.length < 2;
     /* One button stands out: first the invitation, then the start */
     inviteBtn.classList.toggle("key--main", waitingPlayers.length < 2);
-    /* Hide add-ai buttons when room is full */
-    addAiBtn.classList.toggle("hidden", waitingPlayers.length >= 4);
-    addAiStrongBtn.classList.toggle("hidden", waitingPlayers.length >= 4);
     /* Explain why the start button is disabled */
     waitingStatus.textContent =
-      waitingPlayers.length < 2
-        ? "Alustada saab, kui mängijaid on vähemalt kaks. Saada teistele link või lisa arvutivastane."
-        : "";
+      waitingPlayers.length < 2 ? TEXT.tooFew(isPublic) : "";
   } else {
     inviteBtn.classList.remove("key--main");
     waitingStatus.textContent = "Mängu alustab toa looja.";
@@ -1786,14 +1816,24 @@ function showError(message) {
 }
 
 /**
- * Show an error on the first page, under the name. On a phone the button that
- * caused it may be a screen further down, so the page moves to the message.
- * @param {HTMLElement} [field] - what the player has to fill in
+ * Show an error on the first page, below the field that it is about. On a phone
+ * that may be a screen away from the button, so the page moves there.
+ * @param {HTMLInputElement} [field] - what the player has to fill in
  */
 function _lobbyError(message, field = null) {
-  lobbyError.textContent = message;
-  if (field) field.focus();
-  (field || lobbyError).scrollIntoView({ block: "center" });
+  _clearLobbyErrors();
+  const place = field ? document.getElementById(field.getAttribute("aria-describedby")) : lobbyError;
+  place.textContent = message;
+  if (field) {
+    field.setAttribute("aria-invalid", "true");
+    field.focus();
+  }
+  (field || place).scrollIntoView({ block: "center" });
+}
+
+function _clearLobbyErrors() {
+  lobbyView.querySelectorAll(".first__error").forEach((place) => { place.textContent = ""; });
+  for (const field of [nameInput, roomCodeInput]) field.removeAttribute("aria-invalid");
 }
 
 /** The name on the first page, or null after asking for it. */
@@ -1809,6 +1849,8 @@ function _requiredName() {
 /* ------------------------------------------------------------------ */
 
 const publicToggle = document.getElementById("public-toggle");
+const waitingPublicToggle = document.getElementById("waiting-public-toggle");
+waitingPublicToggle.addEventListener("change", () => ws.setPublic(waitingPublicToggle.checked));
 const hintsToggle = document.getElementById("hints-toggle");
 
 /* --- Time control: the mode, then the value --- */
@@ -1822,12 +1864,34 @@ const TIMER_VALUES = {
   game: [[300, "5 min"], [900, "15 min"], [1500, "25 min"]],
 };
 
+/** What holds, on the closed line of the settings: "Käiguaeg 2 min · vihjetega". */
+function _showSettings() {
+  const value = (TIMER_VALUES[timerMode] || []).find(([seconds]) => seconds === timerSeconds);
+  const time = value ? `${TEXT.settings[timerMode]} ${value[1]}` : TEXT.settings.none;
+  document.getElementById("settings-now").textContent = [time, ...(hintsToggle.checked ? [TEXT.withHints] : [])].join(" · ");
+}
+hintsToggle.addEventListener("change", _showSettings);
+
 let timerMode = "none";
 let timerSeconds = null;
 
+/** Mark one choice of a group; only that one is reached by Tab, and the arrow keys go on from there. */
 function _choose(row, chosen) {
   row.querySelectorAll("[role=radio]").forEach((choice) => {
     choice.setAttribute("aria-checked", String(choice === chosen));
+    choice.tabIndex = choice === chosen ? 0 : -1;
+  });
+}
+
+function _chooseWithArrows(row) {
+  row.addEventListener("keydown", (e) => {
+    const step = { ArrowRight: 1, ArrowDown: 1, ArrowLeft: -1, ArrowUp: -1 }[e.key];
+    if (!step) return;
+    e.preventDefault();
+    const choices = [...row.querySelectorAll("[role=radio]:not(.hidden)")];
+    const next = choices[(choices.indexOf(document.activeElement) + step + choices.length) % choices.length];
+    next.focus();
+    next.click();
   });
 }
 
@@ -1849,9 +1913,11 @@ function _renderTimerValueRow() {
     choice.addEventListener("click", () => {
       timerSeconds = seconds;
       _choose(timerValueRow, choice);
+      _showSettings();
     });
     timerValueRow.appendChild(choice);
   }
+  _choose(timerValueRow, timerValueRow.querySelector('[aria-checked="true"]'));
 }
 
 timerModeRow.querySelectorAll("[role=radio]").forEach((choice) => {
@@ -1861,8 +1927,12 @@ timerModeRow.querySelectorAll("[role=radio]").forEach((choice) => {
     timerSeconds = timerMode === "none" ? null : TIMER_VALUES[timerMode][0][0];
     _choose(timerModeRow, choice);
     _renderTimerValueRow();
+    _showSettings();
   });
 });
+_choose(timerModeRow, timerModeRow.querySelector('[aria-checked="true"]'));
+for (const row of [timerModeRow, timerValueRow]) _chooseWithArrows(row);
+_showSettings();
 
 /* --- Classic or with the forms; the browser keeps the choice for the next game --- */
 
@@ -1875,8 +1945,10 @@ function _chooseKind(kind) {
   if (!chosen) return;  /* nothing saved yet */
   kindOfGame = kind;
   _choose(kindRow, chosen);
-  _showNote(kindRow.parentElement, kind);
+  _showNote(document.getElementById("kind-lines"), kind);
 }
+_chooseKind(kindOfGame);
+_chooseWithArrows(kindRow);
 
 kindRow.querySelectorAll("[role=radio]").forEach((choice) => {
   choice.addEventListener("click", () => {
@@ -1907,7 +1979,7 @@ function _timeLimits() {
 async function _playAgainstComputer(difficulty) {
   if (soloDifficulty !== null) return;  /* a second tap while the game starts */
   soloDifficulty = difficulty;
-  lobbyError.textContent = "";
+  _clearLobbyErrors();
   if (!(await _connectFromLobby())) {
     soloDifficulty = null;
     return;
@@ -1925,7 +1997,7 @@ document.getElementById("solo-strong-btn").addEventListener("click", () => {
 createBtn.addEventListener("click", async () => {
   const name = _requiredName();
   if (!name) return;
-  lobbyError.textContent = "";
+  _clearLobbyErrors();
   if (!(await _connectFromLobby())) return;
   ws.createRoom(name, publicToggle.checked, ..._timeLimits(), hintsToggle.checked, kindOfGame);
 });
@@ -2074,16 +2146,6 @@ async function _askToLeave() {
 document.getElementById("table-leave-btn").addEventListener("click", _askToLeave);
 document.getElementById("menu-leave-btn").addEventListener("click", _askToLeave);
 
-/* Test tab — opens second window with room code pre-filled */
-document.getElementById("open-test-tab").addEventListener("click", (e) => {
-  e.preventDefault();
-  if (roomCode) {
-    /* noopener also keeps the new tab from getting a copy of this tab's
-       sessionStorage, and with it this player's seat */
-    window.open(`${location.pathname}?join=${roomCode}`, "_blank", "noopener");
-  }
-});
-
 /* Info / Help modal */
 infoBtn.addEventListener("click", () => {
   _showLooks(false);
@@ -2227,10 +2289,12 @@ soundSwitch.addEventListener("click", () => playTile());  /* a first example of 
 
 _keepChoice(document.getElementById("talk-look-row"), "talk", "scrabble-talk", _showNewest);
 
-/* Force uppercase on room code input */
 roomCodeInput.addEventListener("input", () => {
-  roomCodeInput.value = roomCodeInput.value.toUpperCase().replace(/[^A-Z]/g, "");
+  _clearLobbyErrors();
+  _setRoomCode(roomCodeInput.value.toUpperCase().replace(/[^A-Z]/g, ""));
 });
+roomCodeInput.addEventListener("keydown", (e) => { if (e.key === "Enter") joinBtn.click(); });
+nameInput.addEventListener("input", _clearLobbyErrors);
 
 /* ---- Chat controls ---- */
 
@@ -2437,7 +2501,7 @@ const savedSeat = _savedSeat();
 if (savedSeat && (!joinCode || joinCode === savedSeat.code)) {
   _startRejoin(savedSeat);
 } else if (joinCode) {
-  roomCodeInput.value = joinCode;
+  _setRoomCode(joinCode);
   lobbyView.classList.add("lobby--invited");
   nameInput.focus();
 }
@@ -2449,6 +2513,12 @@ if (savedSeat && (!joinCode || joinCode === savedSeat.code)) {
 const publicRooms = document.getElementById("public-rooms");
 const publicRoomsList = document.getElementById("public-rooms-list");
 
+/** When a finger or a mouse last moved over the first page, in milliseconds. */
+let lastPointed = 0;
+for (const event of ["pointerdown", "pointermove"]) {
+  document.getElementById("lobby-view").addEventListener(event, () => { lastPointed = Date.now(); }, { passive: true });
+}
+
 /** The public games, when there are any; an empty list would only take room. */
 async function _refreshPublicRooms() {
   let rooms, kinds;
@@ -2458,9 +2528,12 @@ async function _refreshPublicRooms() {
     return;  /* no answer: keep what is there */
   }
   _offerKinds(kinds);
-  /* A new list would take the button away from under a finger */
   const look = JSON.stringify(rooms);
   if (publicRoomsList.dataset.look === look || lobbyView.classList.contains("lobby--busy")) return;
+  /* The list moves the form below it, so a change waits while somebody points at a button there.
+     The first list is no change: the page has only just come. */
+  const isFirst = publicRoomsList.dataset.look === undefined;
+  if (!isFirst && Date.now() - lastPointed < 1500) return;
   publicRoomsList.dataset.look = look;
   publicRooms.classList.toggle("hidden", rooms.length === 0);
   publicRoomsList.replaceChildren(...rooms.map(_publicRoomItem));
@@ -2469,7 +2542,7 @@ async function _refreshPublicRooms() {
 function _publicRoomItem(room) {
   const item = document.createElement("li");
   const button = document.createElement("button");
-  button.className = "key";
+  button.className = "key key--main";
   button.textContent = "Liitu";
   button.addEventListener("click", async () => {
     const name = _requiredName();

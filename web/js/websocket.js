@@ -148,6 +148,11 @@ class ScrabbleWebSocket {
     this.send({ action: "start_game" });
   }
 
+  /** Show the waiting game on the first page of everybody, or hide it again. */
+  setPublic(isPublic) {
+    this.send({ action: "set_public", public: isPublic });
+  }
+
   /**
    * Add an AI player to the room (host only).
    * @param {string} [difficulty="medium"]
