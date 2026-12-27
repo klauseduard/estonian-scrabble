@@ -7,8 +7,8 @@ import random
 import secrets
 import string
 import time
-from collections import Counter, deque
-from typing import Any, Callable, Deque, Dict, List, Optional, Set, Tuple
+from collections import Counter
+from typing import Any, Callable, Dict, List, Optional, Set, Tuple
 
 from fastapi import WebSocket, WebSocketDisconnect
 
@@ -40,6 +40,23 @@ def _generate_room_code(length: int = 4) -> str:
     return "".join(random.choices(string.ascii_uppercase, k=length))
 
 
+# What Room.snapshot leaves out: running tasks and the times of this process, the
+# game, which has a snapshot of its own, and whose room it is, which nobody
+# needs to know later
+_NOT_IN_SNAPSHOT = frozenset(
+    {
+        "address",
+        "game",
+        "viewers",
+        "_removal_task",
+        "_turn_timer_task",
+        "_turn_deadline",
+        "_clock_running_for",
+        "_clock_started_at",
+    }
+)
+
+
 class Room:
     """A single game room holding a WebSocket connection per player.
 
@@ -68,7 +85,7 @@ class Room:
         self.viewers: List[Dict[str, Any]] = []
         self.absent: List[Dict[str, Any]] = []
         # Who left the waiting room lately; the first page offers them the way back
-        self.former_tokens: Deque[str] = deque(maxlen=8)
+        self.former_tokens: List[str] = []
         self.host_lost_at: float = 0.0  # when the connection of the host was lost last
         self.public: bool = False  # visible in lobby for strangers to join
         # "classic", "forms" (game/form_card.py) or "domino" (game/domino.py)
@@ -98,6 +115,23 @@ class Room:
         # Words of the computer that the player challenged; it leaves them alone in this game
         self.challenged_words: Set[str] = set()
         self._removal_task: Optional[Any] = None  # asyncio.Task, set while nobody is connected
+
+    def snapshot(self) -> Dict[str, Any]:
+        """The state of a room that nobody is connected to, without its game.
+
+        It holds every attribute that is not excluded by name, so that a new
+        one cannot be forgotten.
+        """
+        state = {k: v for k, v in vars(self).items() if k not in _NOT_IN_SNAPSHOT}
+        for seats in ("players", "absent"):
+            state[seats] = [{**person, "ws": None} for person in state[seats]]
+        return state
+
+    def restore(self, snapshot: Dict[str, Any]):
+        """Take the state of a snapshot over, in a new room of the same code."""
+        if snapshot.keys() != self.snapshot().keys():
+            raise ValueError("the room has other fields in this version")
+        vars(self).update(snapshot)
 
     @property
     def player_count(self) -> int:
@@ -162,7 +196,7 @@ class Room:
     def free_seat(self, index: int) -> str:
         """Remove the person of this seat (pre-game only). Return the name."""
         person = self.players.pop(index)
-        self.former_tokens.append(person["token"])
+        self.former_tokens = [*self.former_tokens, person["token"]][-8:]
         self.index_ai_players()
         return person["name"]
 
@@ -297,10 +331,15 @@ class Room:
         """Check if a human player with this name is disconnected and can reconnect."""
         return self._free_seat(name) is not None
 
-    def schedule_removal(self, seconds: float, remove: Callable[[], None]):
-        """Call *remove* after *seconds*, unless somebody returns before that."""
+    def schedule_removal(
+        self, seconds: float, remove: Callable[[], None], since: Optional[float] = None
+    ):
+        """Call *remove* after *seconds*, unless somebody returns before that.
+
+        *since* tells when the last player left, if that was before a restart.
+        """
         self.cancel_removal()
-        self.empty_since = time.time()
+        self.empty_since = since or time.time()
 
         async def wait():
             await asyncio.sleep(seconds)

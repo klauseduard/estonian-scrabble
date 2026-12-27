@@ -29,7 +29,7 @@ The game knows the inflected forms of Estonian words, and it has the letters õ,
 - **Messages and moves** stand in one list in the order of time. A tap on a played word shows which word it is a form of, with a link to the dictionary [Sõnaveeb](https://sonaveeb.ee).
 - **The move of another player** begins with a knock on the table and is laid tile by tile. All sounds can be switched off.
 - **Settings:** two boards, six surfaces of the table, three looks of the list, and a 3D view for large windows.
-- **Return:** a reload brings the player back by itself. Later the first page offers the open game with one button. A game that everybody left is kept for six hours, but not through a restart of the server.
+- **Return:** a reload brings the player back by itself. Later the first page offers the open game with one button. A game that everybody left is kept for six hours. When a new version of the server starts, the games go on after a few seconds.
 
 The interface of the game is in Estonian.
 
@@ -70,6 +70,7 @@ The game is at http://localhost:8080, for this computer only. Put a web server w
 | `SCRABBLE_PUBLIC_URL` | the public address of the game, such as `https://example.org/scrabble/`; networks need it to show the picture of a shared link |
 | `SCRABBLE_ADMIN_PASSWORD` | turns on the page `/admin`, which shows who plays and since when |
 | `SCRABBLE_WORD_LOG` | a file that collects the words that the game refused, without names; in Docker for example `/data/words.tsv` |
+| `SCRABBLE_GAMES` | a file in which the games wait while the server stops and starts again; the next start deletes it. `docker-compose.yml` sets it. Without it, a restart ends the games |
 
 ## How to play
 

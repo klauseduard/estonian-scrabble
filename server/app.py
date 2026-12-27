@@ -28,7 +28,7 @@ from game.state import GameState
 from game.word_validator import Refusal
 from wordlist import make_wordlist
 
-from . import limits
+from . import limits, saved_games
 from .admin import create_router
 from .open_move import OpenMove
 from .room import Room, RoomManager, send
@@ -81,13 +81,35 @@ async def _lifespan(_app: FastAPI):
         _shared_form_index()
     except FormIndexUnavailableError as e:
         logger.warning("No form games and no forms of words: %s", e)
+    _read_games()
     yield
+    _write_games()  # each connection is closed by now, so all rooms are empty
+
+
+def _write_games():
+    running = [r for r in room_manager.rooms.values() if r.game is None or not r.game.game_over]
+    saved_games.write(_GAMES_FILE, running)
+
+
+def _read_games():
+    """Take over the rooms of the server before. They are empty, and their time goes on."""
+    for room in saved_games.read(_GAMES_FILE, _new_game):
+        left = _seconds_when_empty(room) - (time.time() - room.empty_since)
+        if left <= 0:
+            continue
+        room_manager.rooms[room.code] = room
+        room.schedule_removal(left, _remover(room), since=room.empty_since)
+        if not room.started:
+            room.host_lost_at = _now()
+            asyncio.ensure_future(_replace_lost_host(room, after=_HOST_AWAY_SECONDS))
 
 
 # Without the pages on which FastAPI describes a server: nobody needs them here
 app = FastAPI(lifespan=_lifespan, docs_url=None, redoc_url=None, openapi_url=None)
 room_manager = RoomManager()
 word_log = WordLog(os.environ.get(PATH_ENV) or None)
+# Where the games wait during a restart; without a path a restart ends them
+_GAMES_FILE = os.environ.get(saved_games.PATH_ENV) or None
 # How many connections each address has now (see server/limits.py)
 _connections: Counter[str] = Counter()
 # After a restart of the server, each open page asks once for a room that is gone
@@ -889,6 +911,15 @@ async def _handle_start_game(ws: WebSocket, room: Room):
     await _start_game(room)
 
 
+def _new_game(room: Room) -> GameState:
+    return GameState(
+        num_players=room.player_count,
+        wordlist=_shared_wordlist(),
+        form_index=_shared_form_index() if room.kind == "forms" else None,
+        domino=room.kind == "domino",
+    )
+
+
 async def _start_game(room: Room):
     """Deal the tiles to everybody who has a seat and begin."""
     # Randomize player order
@@ -896,12 +927,7 @@ async def _start_game(room: Room):
 
     room.index_ai_players()
 
-    room.game = GameState(
-        num_players=room.player_count,
-        wordlist=_shared_wordlist(),
-        form_index=_shared_form_index() if room.kind == "forms" else None,
-        domino=room.kind == "domino",
-    )
+    room.game = _new_game(room)
     # Overwrite default player names with the ones chosen in the lobby
     for i, player_info in enumerate(room.players):
         room.game.players[i].name = player_info["name"]
@@ -1764,8 +1790,16 @@ def _put_empty_room_on_hold(room: Room):
     if room.game is not None and room.game.game_over:
         room_manager.remove_room(room.code)
         return
-    seconds = _EMPTY_GAME_SECONDS if room.started else _EMPTY_WAITING_SECONDS
-    room.schedule_removal(seconds, lambda: room_manager.remove_room(room.code))
+    room.schedule_removal(_seconds_when_empty(room), _remover(room))
+
+
+def _seconds_when_empty(room: Room) -> int:
+    """How long the server keeps this room after everybody has left."""
+    return _EMPTY_GAME_SECONDS if room.started else _EMPTY_WAITING_SECONDS
+
+
+def _remover(room: Room) -> Callable[[], None]:
+    return lambda: room_manager.remove_room(room.code)
 
 
 @app.websocket("/ws")
