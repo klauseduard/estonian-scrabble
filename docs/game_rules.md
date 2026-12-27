@@ -1,35 +1,70 @@
-# Estonian Scrabble Game Rules
+# Rules of the game
 
-## Overview
+This page is for whoever changes the code. Players find the rules in Estonian behind the button **?** of the game, and both must say the same.
 
-Estonian Scrabble follows the standard Scrabble rules with adaptations for the Estonian language and alphabet. Supports 2–4 players.
+There are three kinds of games. The first part holds for all of them, and the last two parts tell only what Vormimäng and Doomino do differently. A test compares the numbers on this page with the code.
 
-## Game Components
+| | Scrabble | Vormimäng | Doomino |
+|---|---|---|---|
+| Tiles in the bag | 102 | 98 | 74, with 98 letters |
+| Tiles on a rack | 7 | 7 | 9, with 13 letters |
+| 50 extra points for | 7 tiles in one move | 7 tiles in one move | 8 letters in one move |
 
-### Board
-- 15x15 grid
-- Center square (7,7) is a Double Word Score
-- Premium squares for bonus scoring:
-  - Triple Word Score (3×S, red squares)
-  - Double Word Score (2×S, pink squares)
-  - Triple Letter Score (3×T, dark blue squares)
-  - Double Letter Score (2×T, light blue squares)
+## All games
 
-### Tiles (102 total)
-Estonian Scrabble uses the following letter distribution:
+Two to four people or computers play on a board of 15 × 15 squares. The server draws the order of the players at the start.
 
-| Letter | Count | Points |
-|--------|-------|--------|
-| _ (blank) | 2 | 0 |
+### A turn
+
+A player lays tiles to form a word, exchanges tiles or passes.
+
+- The new tiles stand in one line without a gap. The first word covers the square in the centre, and each later one touches a word on the board.
+- Each new word of two or more letters must be in the word list, also those that arise across the main word. [lexicon.md](lexicon.md) tells what the list holds.
+- A word that the list lacks can stand if all other people approve it. Against computers alone this is not possible.
+- An exchange needs at least 7 letters in the bag, and it ends the turn.
+- A blank tile stands for any letter and brings no points.
+
+### Doubtful words
+
+Until the next player lays a tile, the others can challenge the last move of a person. Its author takes the move back or refuses. After a minute without an answer the word stands.
+
+The move of a computer can be challenged only by somebody who plays alone against computers. The computer then always takes it back, and it does not play those words again in this game.
+
+### Points
+
+Each letter brings its points. A square with a premium counts only in the move that covers it:
+
+| Square | Effect |
+|---|---|
+| 2×T, 3×T | the points of this letter two or three times |
+| 2×S, 3×S | the points of the whole word two or three times |
+
+The premiums for letters come first, then those for words. Two premiums for words in one word multiply each other. The centre is a 2×S.
+
+### The end
+
+The game ends when the bag is empty and a player has laid the last tile, or when all players pass one after another. An exchange or a word in between starts the count of the passes again.
+
+Each player then loses the points of the tiles on the own rack. Whoever has emptied the rack receives the points of all the tiles that the others hold.
+
+### Time
+
+The host can choose a limit. With a limit for each turn, the game passes for a player whose time is over. With a chess clock, each started minute beyond the limit costs 10 points at the end.
+
+### Letters
+
+| Letter | Tiles | Points |
+|---|---|---|
+| blank | 2 | 0 |
 | a | 10 | 1 |
 | e | 9 | 1 |
 | i | 9 | 1 |
-| o | 5 | 1 |
-| u | 5 | 1 |
 | s | 8 | 1 |
 | t | 7 | 1 |
 | k | 5 | 1 |
 | l | 5 | 1 |
+| o | 5 | 1 |
+| u | 5 | 1 |
 | d | 4 | 2 |
 | m | 4 | 2 |
 | n | 4 | 2 |
@@ -49,84 +84,24 @@ Estonian Scrabble uses the following letter distribution:
 | z | 1 | 10 |
 | ž | 1 | 10 |
 
-## Game Play
+## Vormimäng
 
-### Setup
-1. Select number of players (2–4)
-2. Each player draws 7 tiles
-3. First player places a word through the center square
-4. Play continues clockwise
+**The foreign letters lie beside the board.** F, Š, Z and Ž are not in the bag. Anybody can use one of them in a move, as if it were on the rack. It does not count towards the 7 tiles of the extra points.
 
-### Turn Actions
-Players can:
-1. Place new tiles to form words
-2. Remove incorrectly placed tiles (before committing turn)
-3. Reorder tiles in the rack by dragging
-4. Pass their turn
-5. Exchange tiles with the bag (only when bag has ≥ 7 tiles)
+**Forms bring points.** Two cards belong to all players together: one with the 14 cases of the noun, the other with 14 forms of the verb. After a move, the player can claim one form that a new word has. Each form can be claimed once in a game, by whoever comes first.
 
-### Blank Tiles
-- Can represent any letter — player chooses when placing
-- Score 0 points regardless of the letter they represent
-- Do not activate letter premium squares (DLS/TLS)
-- Word premium squares (DWS/TWS) still apply to words containing blanks
+| Points | Cases | Forms of the verb |
+|---|---|---|
+| 5 | nominative, genitive, partitive | imperative |
+| 10 | illative, inessive, adessive | first, second and third person singular, past, past participle |
+| 15 | the other eight | the other eight |
 
-### Word Formation
-1. Words must:
-   - Connect to existing tiles
-   - Form valid Estonian words (validated using Hunspell dictionary)
-   - Read left-to-right or top-to-bottom
+If the letters can be a form of several words, the player needs only one of them to fit. A word that the others approved brings no form, because nobody knows of which word it is a form.
 
-2. All connected tiles must form valid words
+## Doomino
 
-### Scoring
-1. Letter Points:
-   - Each letter has a point value shown as a subscript on the tile
-   - Premium squares multiply points for newly placed tiles only
-   - Premiums are "used up" — they do not apply to tiles from previous turns
+**Some tiles hold two letters.** The bag has 24 pairs, such as KA and ST, and single letters. F, Š, Z and Ž are not in this game.
 
-2. Premium Squares:
-   - Triple Word Score (red squares)
-   - Double Word Score (pink squares, including center)
-   - Triple Letter Score (dark blue squares)
-   - Double Letter Score (light blue squares)
+**A pair has a fixed direction.** One that lies reads from left to right, and one that stands reads from top to bottom. It covers two squares, and each letter counts the premium of its own square.
 
-3. Word Multipliers:
-   - Apply after letter premiums
-   - Multiple word multipliers stack multiplicatively
-
-4. Bingo Bonus:
-   - Using all 7 tiles in one turn awards a 50-point bonus
-
-5. A live score preview is shown above the rack while tiles are placed
-
-### Game End
-The game ends when:
-1. The bag is empty and one player uses all their tiles
-2. All players pass consecutively (one full round of passes); a word or a tile
-   exchange in between starts the count again
-
-Final score adjustments:
-- Subtract the point value of remaining tiles from each player's score
-- If a player emptied their rack, add the total value of all opponents' remaining tiles to their score
-
-A game-over screen shows the final score breakdown (word score, tile adjustment, total) for each player.
-
-## User Interface
-
-### Tile Placement
-1. Drag tiles from rack to board
-2. Right-click to remove placed tiles
-3. Drag tiles within the rack to reorder
-4. Visual feedback: green for valid words, red for invalid
-
-### Turn Management
-1. Commit turn when all words are valid (button enables automatically)
-2. Pass turn if no moves possible
-3. A transition screen hides tiles between players
-
-### Display
-- Point values shown on each tile
-- Remaining tile count displayed below the rack
-- Player scores and turn indicator at the top
-- Language toggle (Estonian/English) in the bottom-right corner
+**A rack holds 2 lying pairs, 2 standing pairs and 5 single tiles.** A tile that was played or exchanged is replaced by one of the same sort, as long as the bag has one.

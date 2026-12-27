@@ -24,7 +24,7 @@ A fresh clone plays with the Hunspell dictionary and without Vormimäng. The pub
 
 ## What surprises
 
-- The repository is public. A security hole that is not repaired, the address of a server or a password must not stand in a file, a commit message, an issue or a pull request. Working material goes into `sketches/`, which git ignores.
+- The repository is public. A security hole that is not repaired, the address of a server or a password must not stand in a file, a commit message, an issue or a pull request. Working material goes into `sketches/`, which git ignores, and so do design documents and plans, also those of the skills of Superpowers.
 - A planned restart carries the games over to the next server (`server/saved_games.py`). It drops them if `Room` or `GameState` has a new, renamed or missing attribute. Before such a deployment, wait until `/stats` shows `players_connected` 0. If a value keeps its name and gets another meaning, raise `FORMAT` there.
 - `tests/classic_game.json` holds recorded games of classic Scrabble. If its test fails after a change for another kind of game, the change is wrong and not the file.
 - `docs/shortcomings.md` lists what the game does badly on purpose, with the reason. Add a decision of this kind there.
