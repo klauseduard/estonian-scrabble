@@ -3,8 +3,8 @@
  * Handles view routing (lobby <-> game) and orchestrates all modules.
  */
 
-import ScrabbleWebSocket from "./websocket.js?v=20261227m";
-import { initBoard, updateBoard, dropTile, showBlankPicker } from "./board.js?v=20261227m";
+import ScrabbleWebSocket from "./websocket.js?v=20261227n";
+import { initBoard, updateBoard, dropTile, showBlankPicker } from "./board.js?v=20261227n";
 import {
   fieldName,
   fieldOf,
@@ -16,11 +16,11 @@ import {
   isFromSupply,
   showCards,
   updateCard,
-} from "./card.js?v=20261227m";
-import { eitherOf } from "./forms.js?v=20261227m";
-import { finishLaying, firstMoveOnTheWay, initLaying, layMove, squaresOnTheWay, startLaying } from "./laying.js?v=20261227m";
-import { BAG_TIME, playArrival, playBag, playSignal, playTile, playTyping, setSound } from "./sound.js?v=20261227m";
-import { sortOf, squaresOf, stands } from "./pairs.js?v=20261227m";
+} from "./card.js?v=20261227n";
+import { eitherOf } from "./forms.js?v=20261227n";
+import { finishLaying, firstMoveOnTheWay, initLaying, layMove, squaresOnTheWay, startLaying } from "./laying.js?v=20261227n";
+import { BAG_TIME, playArrival, playBag, playSignal, playTile, playTyping, setSound } from "./sound.js?v=20261227n";
+import { sortOf, squaresOf, stands } from "./pairs.js?v=20261227n";
 import {
   initRack,
   setRackOfPairs,
@@ -35,9 +35,9 @@ import {
   resetRackOrder,
   shuffleRack,
   localToServerIdx,
-} from "./rack.js?v=20261227m";
-import { hideSlip, isSlipOpen, learnForms, toggleSlip } from "./slip.js?v=20261227m";
-import { addMessage, addStoryMove, atEnd, colourClass, linkWords, typeMessage, typingTimes } from "./talk.js?v=20261227m";
+} from "./rack.js?v=20261227n";
+import { hideSlip, isSlipOpen, learnForms, toggleSlip } from "./slip.js?v=20261227n";
+import { addMessage, addStoryMove, atEnd, colourClass, linkWords, typeMessage, typingTimes } from "./talk.js?v=20261227n";
 
 /* ------------------------------------------------------------------ */
 /*  State                                                              */
@@ -69,17 +69,31 @@ let refusal = null;
 /** @type {string|null} The field that this player will claim with the move on the board. */
 let claim = null;
 
-/** @type {boolean} Whether the server searches a word for this player now. */
-let hintPending = false;
+/**
+ * What this player asked the server and has no answer to yet. _startRequest
+ * and handleServerMessage alone change it, and _drawRequest closes and opens
+ * the buttons: a game from the first page, a hint, a word about a move of
+ * somebody (a challenge, an approval, the answer to a challenge), another game.
+ * @type {{about: "lobby"|"hint"|"verdict"|"rematch", computer: string|null}|null}
+ *   *computer* is the strength of the only opponent, for a game without a waiting room
+ */
+let request = null;
+
+/**
+ * Messages that answer no request: they tell about the others, or a game state
+ * follows them. Every other message ends the request, so a new type that is
+ * missing here opens a button too early, and never leaves it closed.
+ */
+const NO_ANSWER = new Set([
+  "chat", "visibility", "player_joined", "player_left", "player_disconnected", "player_reconnected",
+  "rematch", "challenge", "challenge_resolved", "game_started", "reconnected",
+]);
 
 /** @type {boolean} Whether the search found no word for this turn. */
 let noHint = false;
 
 /** @type {string[]} Who still looks at the last result while others want a rematch. */
 let rematchMissing = [];
-
-/** @type {string|null} Difficulty of the computer while a solo game is being set up. */
-let soloDifficulty = null;
 
 /** @type {string[]} Player names in the waiting room. */
 let waitingPlayers = [];
@@ -346,19 +360,41 @@ async function connectWebSocket() {
   }
 }
 
-/** While a game is being set up the first page takes no other tap. */
-function _setBusy(busy) {
-  lobbyView.classList.toggle("lobby--busy", busy);
-  lobbyView.querySelectorAll("button").forEach((button) => { button.disabled = busy; });
+/** Close the buttons of a request; the caller sends it, and the answer opens them again. */
+function _startRequest(about, computer = null) {
+  request = { about, computer };
+  _drawRequest(about);
+}
+
+function _dropRequest() {
+  if (!request) return;
+  const { about } = request;
+  request = null;
+  _drawRequest(about);
+}
+
+/** Draw the buttons that a request of this kind closes, after its start and after its end. */
+function _drawRequest(about) {
+  const waits = request !== null;
+  if (about === "lobby") {
+    /* While a game is being set up the first page takes no other tap */
+    lobbyView.classList.toggle("lobby--busy", waits);
+    lobbyView.querySelectorAll("button").forEach((button) => { button.disabled = waits; });
+  } else if (about === "rematch") {
+    playAgainBtn.disabled = waits;
+  } else if (gameState) {
+    _renderChallenge();
+    _renderActions();
+  }
 }
 
 /** Connect from the lobby, where a failure needs a message and a fresh start. */
-async function _connectFromLobby() {
+async function _connectFromLobby(computer = null) {
   awayPlayers.replaceChildren();
-  _setBusy(true);
+  _startRequest("lobby", computer);
   if (ws && ws.isOpen) return true;
   if (await connectWebSocket()) return true;
-  _setBusy(false);
+  _dropRequest();
   ws = null;
   _lobbyError(TEXT.serverUnreachable);
   return false;
@@ -567,14 +603,23 @@ function _backToLobby(canReturn = false) {
   _offerLastGame();
 }
 
+/** Take a message from the server, and with it the end of the request that it answers. */
+function handleServerMessage(msg) {
+  const answered = NO_ANSWER.has(msg.type) ? null : request;
+  if (answered) request = null;
+  _handleMessage(msg, answered);
+  if (answered) _drawRequest(answered.about);
+}
+
 /**
  * Dispatch incoming server messages to the appropriate handler.
  * @param {object} msg
+ * @param {typeof request} answered - the request that this message ends
  */
-function handleServerMessage(msg) {
+function _handleMessage(msg, answered) {
   switch (msg.type) {
     case "room_created":
-      _onRoomCreated(msg);
+      _onRoomCreated(msg, answered);
       break;
     case "room_joined":
       _onRoomJoined(msg);
@@ -634,7 +679,7 @@ function handleServerMessage(msg) {
       _onError(msg);
       break;
     case "connection_lost":
-      _onConnectionLost();
+      _onConnectionLost(answered);
       break;
     default:
       console.warn("Unknown message type:", msg.type);
@@ -646,10 +691,6 @@ function handleServerMessage(msg) {
 /* ------------------------------------------------------------------ */
 
 function _onError(msg) {
-  soloDifficulty = null;
-  hintPending = false;
-  _setBusy(false);
-  playAgainBtn.disabled = false;
   if (!rejoin) {
     /* An invitation that no longer works: offer everything else again */
     if (["room_not_found", "game_started", "room_full"].includes(msg.code)) {
@@ -665,10 +706,7 @@ function _onError(msg) {
   }
 }
 
-function _onConnectionLost() {
-  soloDifficulty = null;
-  hintPending = false;
-  _setBusy(false);
+function _onConnectionLost(unanswered) {
   if (rejoin) {
     _scheduleRejoin();
     return;
@@ -676,10 +714,12 @@ function _onConnectionLost() {
   const seat = _savedSeat();
   if (seat) {
     _startRejoin(seat, 500);
+  } else if (unanswered) {
+    showError(TEXT.serverUnreachable);  /* nothing else would tell why the button did nothing */
   }
 }
 
-function _onRoomCreated(msg) {
+function _onRoomCreated(msg, answered) {
   roomCode = msg.room_code;
   _showNote(waitingKind, msg.kind);
   isPublic = msg.public;
@@ -687,9 +727,10 @@ function _onRoomCreated(msg) {
   isHost = true;
   waitingPlayers = msg.players;
   _rememberSeat(waitingPlayers[myPlayerIndex], msg.seat_token);
-  if (soloDifficulty !== null) {
+  if (answered?.computer) {
     /* The game against the computer has no use for the waiting room */
-    ws.addAi(soloDifficulty);
+    _startRequest("lobby");
+    ws.addAi(answered.computer);
     ws.startGame();
     return;
   }
@@ -715,7 +756,7 @@ function _onPlayerJoined(msg) {
   if (msg.is_ai) {
     aiPlayerNames.add(msg.player_name);
   }
-  if (soloDifficulty !== null) return;
+  if (request?.about === "lobby") return;  /* a game against the computer starts */
   _renderWaitingPlayers();
   if (!msg.is_ai) playArrival();
 }
@@ -738,6 +779,7 @@ function _onReconnected(msg) {
 /** Who wants another game after this one, and who is still missing. */
 function _onRematchStatus(msg) {
   rematchLine.textContent = msg.players.length > 0 ? TEXT.rematch(msg.players) : "";
+  rematchLine.classList.remove("game-over-overlay__rematch--error");
   if (waitingView.classList.contains("hidden")) return;
   /* The seats move when somebody loses the connection, and with the first
      seat comes the right to start the game */
@@ -753,7 +795,6 @@ function _onRematchStatus(msg) {
 function _clearLastGame() {
   gameState = null;
   refusal = null;
-  hintPending = false;
   noHint = false;
   prevCurrentPlayerIdx = null;
   gameHasStarted = false;
@@ -761,7 +802,6 @@ function _clearLastGame() {
   setExchangeMode(false);
   rematchLine.textContent = "";
   rematchMissing = [];
-  playAgainBtn.disabled = false;
   gameOverOverlay.classList.add("hidden");
 }
 
@@ -777,16 +817,11 @@ function _onGameState(msg) {
   gameState = msg;
   learnForms((msg.move_history || []).flatMap((move) => move.words || []));
   refusal = null;
-  hintPending = false;
-  soloDifficulty = null;
   /* Update player index — may change after shuffle at game start */
   if (msg.your_player_index !== undefined) {
     myPlayerIndex = msg.your_player_index;
   }
-  if (gameView.classList.contains("hidden")) {
-    _setBusy(false);
-    showView(gameView);
-  }
+  if (gameView.classList.contains("hidden")) showView(gameView);
   /* Only here: the values are those of the moment when the server sent them,
      and drawing the same state again must not set the clocks back */
   _syncClocks(msg.turn_time_remaining, msg.game_clock);
@@ -807,13 +842,13 @@ function _onGameOver(msg) {
   _renderGameOver(msg.scores);
 }
 
-/** The question to the challenged player; it stays until the state says that it is answered. */
+/** The question to the challenged player; it stays until this player or the state answers it. */
 function _renderChallenge() {
   const { challenge } = gameState;
   if (challenge?.yours) {
     challengeText.textContent = `${challenge.challenger} vaidlustab sinu käigu. Kas võtad tagasi?`;
   }
-  challengePrompt.classList.toggle("hidden", !challenge?.yours);
+  challengePrompt.classList.toggle("hidden", !challenge?.yours || request?.about === "verdict");
 }
 
 function _onChallengeResolved(msg) {
@@ -872,7 +907,6 @@ function _onChat(msg) {
 /* ------------------------------------------------------------------ */
 
 function _showWaitingRoom() {
-  _setBusy(false);
   _clearLobbyErrors();
   showView(waitingView);
   /* The code lies there in letter tiles; its text is still the plain code */
@@ -1395,7 +1429,7 @@ function _renderClocks() {
 function _lineContent(isMyTurn) {
   const { approval, challenge, last_move: lastMove, recent_moves: recent } = gameState;
   if (isExchangeMode()) return { text: TEXT.chooseTiles() };
-  if (hintPending) return { text: TEXT.hintPending };
+  if (request?.about === "hint") return { text: TEXT.hintPending };
 
   if (approval) {
     return approval.yours && !approval.challenged
@@ -1439,7 +1473,7 @@ function _lineContent(isMyTurn) {
 
 function _renderLine(isMyTurn) {
   /* Until their tiles lie on the board, the line keeps what it said before */
-  const waits = firstMoveOnTheWay() < Infinity && !isExchangeMode() && !hintPending;
+  const waits = firstMoveOnTheWay() < Infinity && !isExchangeMode() && request?.about !== "hint";
   const { text, kind, buttons = [], moves = [] } = waits
     ? { text: lineText.textContent }
     : _lineContent(isMyTurn);
@@ -1451,7 +1485,7 @@ function _renderLine(isMyTurn) {
   line.classList.toggle("line--refused", kind === "refused");
   for (const button of [forceSubmitBtn, challengeBtn, forcedWordOk]) {
     button.classList.toggle("hidden", !buttons.includes(button));
-    button.disabled = false;
+    button.disabled = request?.about === "verdict";
   }
 }
 
@@ -1495,7 +1529,7 @@ function _renderControls(canAct) {
   passBtn.disabled = !canAct;
   exchangeBtn.disabled = !canAct || !_canExchange() || hasTilesPlaced;
   hintBtn.classList.toggle("hidden", !gameState.hints);
-  hintBtn.disabled = !canAct || hintPending || noHint;
+  hintBtn.disabled = !canAct || request?.about === "hint" || noHint;
 
   controls.classList.toggle("controls--exchange", isExchangeMode());
   const chosen = getExchangeSelection().length;
@@ -1793,6 +1827,9 @@ function showError(message) {
     _lobbyError(message);
   } else if (!waitingView.classList.contains("hidden")) {
     waitingStatus.textContent = message;  /* the box for errors belongs to the table */
+  } else if (!gameOverOverlay.classList.contains("hidden")) {
+    rematchLine.textContent = message;  /* and lies in the dark behind the result */
+    rematchLine.classList.add("game-over-overlay__rematch--error");
   } else {
     toast.show(message, true);
   }
@@ -1960,13 +1997,8 @@ function _timeLimits() {
 }
 
 async function _playAgainstComputer(difficulty) {
-  if (soloDifficulty !== null) return;  /* a second tap while the game starts */
-  soloDifficulty = difficulty;
   _clearLobbyErrors();
-  if (!(await _connectFromLobby())) {
-    soloDifficulty = null;
-    return;
-  }
+  if (!(await _connectFromLobby(difficulty))) return;
   ws.createRoom(nameInput.value.trim() || TEXT.soloName, false, ..._timeLimits(), true, kindOfGame);
 }
 
@@ -2076,8 +2108,7 @@ passBtn.addEventListener("click", async () => {
 });
 
 hintBtn.addEventListener("click", () => {
-  hintPending = true;  /* until the next state */
-  _renderActions();
+  _startRequest("hint");
   ws.hint();
 });
 
@@ -2089,32 +2120,29 @@ exchangeOkBtn.addEventListener("click", () => {
   _toggleExchange(false);
 });
 
-/* Both answers count once; the next state shows what the line needs then */
 challengeBtn.addEventListener("click", () => {
+  _startRequest("verdict");
   ws.challenge();
-  challengeBtn.disabled = true;
-  forcedWordOk.disabled = true;
 });
 
 forcedWordOk.addEventListener("click", () => {
+  _startRequest("verdict");
   ws.forceAck();
-  challengeBtn.disabled = true;
-  forcedWordOk.disabled = true;
 });
 
 challengeAcceptBtn.addEventListener("click", () => {
+  _startRequest("verdict");
   ws.challengeAccept();
-  challengePrompt.classList.add("hidden");
 });
 
 challengeRefuseBtn.addEventListener("click", () => {
+  _startRequest("verdict");
   ws.challengeRefuse();
-  challengePrompt.classList.add("hidden");
 });
 
 playAgainBtn.addEventListener("click", () => {
   if (ws && ws.isOpen) {
-    playAgainBtn.disabled = true;  /* until the server answers */
+    _startRequest("rematch");
     ws.playAgain();
   } else {
     _backToLobby();  /* the connection dropped while the result was open */
@@ -2442,7 +2470,7 @@ function _resetClientState() {
   boardInitialized = false;
   rackInitialized = false;
   resetRackOrder();
-  hintPending = false;
+  _dropRequest();
   noHint = false;
   prevCurrentPlayerIdx = null;
   gameHasStarted = false;
