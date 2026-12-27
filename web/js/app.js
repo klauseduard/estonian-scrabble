@@ -3,8 +3,8 @@
  * Handles view routing (lobby <-> game) and orchestrates all modules.
  */
 
-import ScrabbleWebSocket from "./websocket.js?v=20261227v";
-import { closeBlankPicker, draggedSquare, initBoard, updateBoard, dropTile, showBlankPicker } from "./board.js?v=20261227v";
+import ScrabbleWebSocket from "./websocket.js?v=20261227w";
+import { closeBlankPicker, draggedSquare, initBoard, updateBoard, dropTile, showBlankPicker } from "./board.js?v=20261227w";
 import {
   chooseReturningLetter,
   clearSupplySelection,
@@ -15,11 +15,11 @@ import {
   isFromSupply,
   showCards,
   updateCard,
-} from "./card.js?v=20261227v";
-import { newsOf } from "./news.js?v=20261227v";
-import { finishLaying, firstMoveOnTheWay, initLaying, layMove, squaresOnTheWay, startLaying } from "./laying.js?v=20261227v";
-import { BAG_TIME, playArrival, playBag, playSignal, playTile, playTyping, setSound } from "./sound.js?v=20261227v";
-import { sortOf, squaresOf, stands } from "./pairs.js?v=20261227v";
+} from "./card.js?v=20261227w";
+import { newsOf } from "./news.js?v=20261227w";
+import { finishLaying, firstMoveOnTheWay, initLaying, layMove, squaresOnTheWay, startLaying } from "./laying.js?v=20261227w";
+import { BAG_TIME, playArrival, playBag, playSignal, playTile, playTyping, setSound } from "./sound.js?v=20261227w";
+import { sortOf, squaresOf, stands } from "./pairs.js?v=20261227w";
 import {
   initRack,
   setRackOfPairs,
@@ -34,11 +34,11 @@ import {
   resetRackOrder,
   shuffleRack,
   localToServerIdx,
-} from "./rack.js?v=20261227v";
-import { hideSlip, isSlipOpen, learnForms, toggleSlip } from "./slip.js?v=20261227v";
-import { EVENTS, fieldText, listOf, moveText, shortMoveText, storyOf } from "./story.js?v=20261227v";
-import { addMessage, addStoryMove, atEnd, colourClass, linkWords, typeMessage, typingTimes } from "./talk.js?v=20261227v";
-import { tileFace } from "./tile.js?v=20261227v";
+} from "./rack.js?v=20261227w";
+import { hideSlip, isSlipOpen, learnForms, toggleSlip } from "./slip.js?v=20261227w";
+import { EVENTS, fieldText, listOf, moveText, shortMoveText, storyOf } from "./story.js?v=20261227w";
+import { addMessage, addStoryMove, atEnd, colourClass, linkWords, typeMessage, typingTimes } from "./talk.js?v=20261227w";
+import { tileFace } from "./tile.js?v=20261227w";
 
 /* ------------------------------------------------------------------ */
 /*  State                                                              */
@@ -1284,10 +1284,10 @@ function _lineContent(isMyTurn) {
 
   if (game.state.score_preview.length > 0) return { kind: "good", text: _previewText() };
   if (_hasTilesPlaced()) return { text: "" };
-  if (game.noHint) return { text: _canExchange() ? TEXT.noHint() : TEXT.noHintNoExchange() };
 
   /* Placing a tile accepts the last move, so the button goes with it */
   const buttons = lastMove?.challengeable ? [challengeBtn] : [];
+  if (game.noHint) return { text: _canExchange() ? TEXT.noHint() : TEXT.noHintNoExchange(), buttons };
   const turn = isMyTurn ? TEXT.yourTurn : TEXT.waiting(game.state.players[game.state.current_player_index].name);
   if (isMyTurn && recent.length === 1) {
     return { text: moveText(recent[0], game.state.kind), turn, buttons, moves: recent };
