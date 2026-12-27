@@ -1,9 +1,8 @@
 /* ================================================================
-   The message window: messages and moves in one list, in three looks
+   The message window: messages and moves in one list, in two looks
    app.js puts the choice on .table as data-talk:
    "story" the played words as small tiles
    "paper" a squared sheet, each player with a pen of another colour
-   "tiles" the first letter of the speaker's name as a tile
    ================================================================ */
 
 .table {
@@ -20,15 +19,11 @@
 .talk__list { scrollbar-width: thin; scrollbar-color: rgba(255, 255, 255, 0.25) transparent; }
 .talk__list b { color: var(--p, var(--text-gold)); }
 
-.mini-tile { --tile-size: var(--size, 34px); display: inline-grid; font-size: calc(var(--tile-size) * 0.6); }
-
 /* ---- Common to all looks ---- */
 
 .talk #chat-messages li { margin: 0; padding: 0.32em 2px; border-radius: 0; line-height: 1.4; }
 .talk #chat-messages .msg--more { padding-top: 0; }
 .talk #chat-messages .is-new { padding-left: 9px; }
-.msg > .mini-tile,
-.story-move > .mini-tile { display: none; }
 /* Read aloud all the same: who speaks must be clear without the layout */
 .msg--more .msg__name { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); }
 
@@ -49,11 +44,11 @@
 /* The tiles share the width that there is, so that a long word stays in one line */
 .table[data-talk="story"] .story-move__words { grid-area: 1 / 2; display: flex; flex-wrap: wrap; gap: 4px 9px; container-type: inline-size; }
 .table[data-talk="story"] .story-move__word { display: flex; gap: 1px; }
-.table[data-talk="story"] .story-move__word .mini-tile { --size: min(20px, calc(100cqw / var(--letters) - 1px)); --tile-shadow: inset 0 calc(var(--strip) * -1) 0 var(--tile-side); }
-/* The other looks write the words instead of laying them */
-.table:not([data-talk="story"]) .story-move__word + .story-move__word::before { content: ", "; display: inline-block; white-space: pre; }
-.table:not([data-talk="story"]) .story-move__word { text-decoration: underline dotted 1px rgba(255, 255, 255, 0.38); }
-.table:not([data-talk="story"]) .story-move__word .mini-tile { display: inline; padding: 0; outline: 0; background: none; box-shadow: none; color: inherit; font: inherit; }
+.table[data-talk="story"] .story-move__word .mini-tile { --tile-size: min(20px, calc(100cqw / var(--letters) - 1px)); font-size: calc(var(--tile-size) * 0.6); --tile-shadow: inset 0 calc(var(--strip) * -1) 0 var(--tile-side); }
+/* On paper the words are written and not laid */
+.table[data-talk="paper"] .story-move__word + .story-move__word::before { content: ", "; display: inline-block; white-space: pre; }
+.table[data-talk="paper"] .story-move__word { text-decoration: underline dotted 1px rgba(255, 255, 255, 0.38); }
+.table[data-talk="paper"] .story-move__word .mini-tile { display: inline; padding: 0; outline: 0; background: none; box-shadow: none; color: inherit; font: inherit; }
 .story-move__more { min-width: 0; font-size: 0.86em; color: var(--text-muted); }
 .table[data-talk="story"] .story-move__more { grid-column: 2 / -1; font-size: 0.82em; }
 .table[data-talk="story"] .story-move b + .story-move__more { font-size: 0.93em; }
@@ -65,28 +60,11 @@
   text-underline-offset: 0.22em;
 }
 .table[data-talk="paper"] .talk :is(.word-link, .story-move__word) { text-decoration-color: rgba(31, 42, 53, 0.42); }
-.word-link:hover, .word-link:focus-visible, .table:not([data-talk="story"]) .story-move__word:is(:hover, :focus-visible) { text-decoration: underline solid 1px currentColor; }
+.word-link:hover, .word-link:focus-visible, .table[data-talk="paper"] .story-move__word:is(:hover, :focus-visible) { text-decoration: underline solid 1px currentColor; }
 .story-move__word { color: inherit; text-decoration: none; }
 .story-move__word:hover .mini-tile, .story-move__word:focus-visible .mini-tile { --ring: var(--text-gold); }
 
 .table[data-talk="story"] .story-move--last .mini-tile { --ring: #E08A1C; outline-width: 1.5px; outline-offset: -1px; }
-/* ---- Tiles ---- */
-
-.table[data-talk="tiles"] .msg { display: grid; grid-template-columns: 34px minmax(0, 1fr); column-gap: 10px; }
-.table[data-talk="tiles"] .msg:not(.msg--more) > .mini-tile { display: inline-grid; grid-row: 1 / span 2; align-self: start; }
-.table[data-talk="tiles"] .msg:not(.msg--more) { padding: 0.5em 2px 0.2em; }
-.table[data-talk="tiles"] .msg__name { margin: 0; font-size: 0.86em; line-height: 1.2; }
-.table[data-talk="tiles"] .msg__text { grid-column: 2; }
-.table[data-talk="tiles"] #chat-messages .by-game { padding-left: 46px; }
-/* A move: the player's letter, the name above the word, the score at the end */
-.table[data-talk="tiles"] .story-move { display: grid; grid-template-columns: 34px max-content minmax(0, 1fr) max-content; column-gap: 10px; align-items: baseline; padding: 0.5em 2px 0.2em; }
-.table[data-talk="tiles"] .story-move > .mini-tile { display: inline-grid; grid-row: 1 / span 2; align-self: start; }
-.table[data-talk="tiles"] .story-move b { grid-column: 2 / 4; font-size: 0.86em; line-height: 1.2; }
-.table[data-talk="tiles"] .story-move em { grid-area: 1 / 4 / span 2; align-self: center; }
-.table[data-talk="tiles"] .story-move__words { grid-area: 2 / 2; }
-.table[data-talk="tiles"] .story-move__more { grid-area: 2 / 3; }
-.table[data-talk="tiles"] .story-move b + .story-move__more { grid-column: 2 / 4; }
-
 /* ---- Paper ---- */
 
 /* The sheet is defined for every look, because the help window is one too */

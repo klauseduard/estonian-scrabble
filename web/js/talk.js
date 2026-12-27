@@ -1,13 +1,11 @@
 /**
  * What stands in the message window: messages, and the moves between them.
  *
- * Every item carries all that any of the three looks needs (talk.css): the
- * speaker's letter tile, the name, the text. Which look applies is only an
- * attribute of the table, so changing it does not touch the items.
+ * Every item carries all that both looks need (talk.css). Which one applies is
+ * only an attribute of the table, so changing it does not touch the items.
  */
 
-import { getLetterPoints } from "./constants.js?v=20261227w";
-import { wordLink } from "./slip.js?v=20261227w";
+import { wordLink } from "./slip.js?v=20261227x";
 
 /** @type {Map<string, number>} The colour of each player, 1 to 4, by the order of appearance. */
 const colours = new Map();
@@ -49,14 +47,6 @@ export function linkWords(text, words) {
   });
 }
 
-/** The first letter of a player's name as a tile, for the look "Klotsid". */
-function _nameTile(name) {
-  const tile = _tile(name[0]);
-  const points = getLetterPoints(name[0].toLowerCase());
-  if (points) tile.append(_element("sub", "", String(points)));
-  return tile;
-}
-
 /** Add a message of a player, or of the game when *name* is null. */
 export function addMessage(list, name, text) {
   if (name === null) {
@@ -67,7 +57,7 @@ export function addMessage(list, name, text) {
   /* Several messages in a row belong together: the name stands at the first */
   if (list.lastElementChild?.dataset.name === name) item.classList.add("msg--more");
   item.dataset.name = name;
-  item.append(_nameTile(name), _element("b", "msg__name", name), _element("span", "msg__text", text));
+  item.append(_element("b", "msg__name", name), _element("span", "msg__text", text));
   list.append(item);
   return item;
 }
@@ -134,7 +124,7 @@ export function addStoryMove(list, { name, label = name, seat, words = [], more,
   item.style.setProperty("--seat", String(seat + 1));  /* its column on the score sheet */
   const speaker = _element("b", "", label);
   speaker.title = name;
-  item.append(_nameTile(name), speaker);
+  item.append(speaker);
   if (words.length > 0) {
     const all = _element("span", "story-move__words");
     all.style.setProperty("--letters", String(words[0].length));  /* a long word gets smaller tiles (talk.css) */

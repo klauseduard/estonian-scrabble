@@ -28,7 +28,7 @@ The game knows the inflected forms of Estonian words, and it has the letters õ,
 - **Time:** optionally a limit for each turn, or a chess clock for the whole game.
 - **Messages and moves** stand in one list in the order of time. A tap on a played word shows which word it is a form of, with a link to the dictionary [Sõnaveeb](https://sonaveeb.ee).
 - **The move of another player** begins with a knock on the table and is laid tile by tile. All sounds can be switched off.
-- **Settings:** two boards, six surfaces of the table, three looks of the list, and a 3D view for large windows.
+- **Settings:** two boards, six surfaces of the table, two looks of the list, and a 3D view for large windows.
 - **Return:** a reload brings the player back by itself. Later the first page offers the open game with one button. A game that everybody left is kept for six hours. When a new version of the server starts, the games go on after a few seconds.
 
 The interface of the game is in Estonian.
