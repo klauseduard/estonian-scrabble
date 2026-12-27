@@ -20,7 +20,7 @@ def _content(game):
 
 
 class TestSnapshot(unittest.TestCase):
-    def _play(self, game):
+    def _play(self, game, settle=False):
         """The first move of the game, with a blank in it."""
         rack = game.current_player.rack
         rack[:3] = ["_", "a", "-st"] if game.kind == "domino" else ["_", "a", "s"]
@@ -28,7 +28,7 @@ class TestSnapshot(unittest.TestCase):
         game.place_tile(7, 6, 0, designated_letter="k")
         game.place_tile(7, 7, 0)
         game.place_tile(7, 8, 0)
-        self.assertTrue(game.commit_turn(defer_draw=True))
+        self.assertTrue(game.commit_turn(settle=settle))
         return before
 
     def test_a_move_with_a_blank_is_undone_completely(self):
@@ -44,7 +44,7 @@ class TestSnapshot(unittest.TestCase):
             with self.subTest(kind=game.kind):
                 game.tile_bag.clear()
                 del game.current_player.rack[3:]
-                before, snapshot = self._play(game)
+                before, snapshot = self._play(game, settle=True)
                 self.assertTrue(game.game_over)
                 self.assertTrue(game.end_game_details)
                 game.restore(snapshot)

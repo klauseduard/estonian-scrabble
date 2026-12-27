@@ -199,11 +199,11 @@ class TestSupply(unittest.TestCase):
         self.assertEqual(all_tiles(game), FULL_SET)
 
     def test_the_new_tiles_replace_only_those_of_the_rack(self):
-        for defer in (False, True):
+        for settle in (False, True):
             game = form_game("okkaeiu")
             lay(game, "šokk")
-            game.commit_turn(defer_draw=defer)
-            game.draw_deferred_tiles()
+            game.commit_turn(settle=settle)
+            game.settle_move()
             self.assertEqual(len(game.players[0].rack), 7)
 
 

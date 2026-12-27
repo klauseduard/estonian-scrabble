@@ -179,6 +179,8 @@ const TEXT = {
   notInDictionary: (name, words) => `${name}: ${_listOf(words)} ei ole sõnastikus!`,
   needsApproval: (words) =>
     `Sõna ${words.join(", ")} ei ole sõnastikus — vajab teiste mängijate heakskiitu.`,
+  challenged: ({ challenger, challenged }) =>
+    `${challenger} vaidlustab mängija ${challenged} käigu`,
   nameMissing: "Palun sisesta oma nimi.",
   codeMissing: "Palun sisesta 4-täheline toa kood.",
 };
@@ -620,8 +622,7 @@ function handleServerMessage(msg) {
     case "chat":
       _onChat(msg);
       break;
-    case "challenge":
-      _onChallenge(msg);
+    case "challenge":  /* the game state that follows holds it too */
       break;
     case "challenge_resolved":
       _onChallengeResolved(msg);
@@ -731,7 +732,6 @@ function _onReconnected(msg) {
   myPlayerIndex = msg.player_index;
   waitingPlayers = msg.players;
   gameHasStarted = true;
-  challengePrompt.classList.add("hidden");  /* the server dropped the challenge */
   if (rejoin) _endRejoin();
   _rememberSeat(waitingPlayers[myPlayerIndex], msg.seat_token);
   /* The server will send a game_state right after, which switches to game view */
@@ -809,29 +809,16 @@ function _onGameOver(msg) {
   _renderGameOver(msg.scores);
 }
 
-function _onChallenge(msg) {
-  const myName = _getMyName();
-  /* The question to approve waits until the challenge is settled */
-  if (gameState?.approval) {
-    gameState.approval.challenged = true;
-    _renderActions();
+/** The question to the challenged player; it stays until the state says that it is answered. */
+function _renderChallenge() {
+  const { challenge } = gameState;
+  if (challenge?.yours) {
+    challengeText.textContent = `${challenge.challenger} vaidlustab sinu käigu. Kas võtad tagasi?`;
   }
-  if (myName === msg.challenged) {
-    /* I'm being challenged — show accept/refuse prompt */
-    challengeText.textContent = `${msg.challenger} vaidlustab sinu käigu. Kas võtad tagasi?`;
-    challengePrompt.classList.remove("hidden");
-  } else {
-    /* Someone else is challenging — just show notification */
-    _showEvent({
-      action: "challenge_pending",
-      player_name: msg.challenger,
-      challenged: msg.challenged,
-    });
-  }
+  challengePrompt.classList.toggle("hidden", !challenge?.yours);
 }
 
 function _onChallengeResolved(msg) {
-  challengePrompt.classList.add("hidden");
   if (msg.result === "accepted") {
     _showEvent({
       action: "challenge_accepted",
@@ -845,9 +832,10 @@ function _onChallengeResolved(msg) {
       player_name: msg.challenged,
       challenger: msg.challenger,
     });
+  } else if (msg.result === "withdrawn") {
+    _showEvent({ action: "challenge_withdrawn", player_name: msg.challenger });
   }
-  /* result "dropped" (challenged player disconnected): the system chat
-     message explains it — no banner needed */
+  /* "dropped", when the challenged player is gone: the chat tells it */
 }
 
 /** Get the current player's name. */
@@ -988,10 +976,10 @@ function _moveText(lastMove) {
     text = `${lastMove.player_name} katkestas ühenduse`;
   } else if (lastMove.action === "reconnected_other") {
     text = `${lastMove.player_name} ühines uuesti`;
-  } else if (lastMove.action === "challenge_pending") {
-    text = `${lastMove.player_name} vaidlustab mängija ${lastMove.challenged} käigu`;
   } else if (lastMove.action === "challenge_accepted") {
     text = `${lastMove.challenged || lastMove.player_name} võttis käigu tagasi`;
+  } else if (lastMove.action === "challenge_withdrawn") {
+    text = `${lastMove.player_name} loobus vaidlustamisest`;
   } else if (lastMove.action === "challenge_refused") {
     text = `${lastMove.challenged || lastMove.player_name} keeldus käiku tagasi võtmast`;
   }
@@ -1102,6 +1090,7 @@ function _renderGame() {
   if (theyLay) startLaying(time);
   else if (turnStarts) playSignal(time / 1000);
   _renderNews();
+  _renderChallenge();
   _renderControlsNow();
 }
 
@@ -1128,7 +1117,7 @@ function _renderCard() {
   gameView.classList.toggle("table--forms", isShown);
   cardArea.classList.toggle("hidden", !isShown);
   if (!isShown) return;
-  const canAct = _isMyTurn() && !gameState.approval;
+  const canAct = _canAct();
   updateCard({
     supply: gameState.supply,
     taken: _takenFields(),
@@ -1284,8 +1273,12 @@ function _renderActions() {
 }
 
 function _renderControlsNow() {
-  /* Nobody can move while a word waits for approval */
-  _renderControls(_isMyTurn() && !gameState.approval);
+  _renderControls(_canAct());
+}
+
+/** Whether I may move: not while the last move waits for somebody's answer. */
+function _canAct() {
+  return _isMyTurn() && !gameState.must_wait;
 }
 
 function _span(className, text) {
@@ -1410,7 +1403,7 @@ function _renderClocks() {
  *   *moves* are those whose words the text names
  */
 function _lineContent(isMyTurn) {
-  const { approval, last_move: lastMove, recent_moves: recent } = gameState;
+  const { approval, challenge, last_move: lastMove, recent_moves: recent } = gameState;
   if (isExchangeMode()) return { text: TEXT.chooseTiles() };
   if (hintPending) return { text: TEXT.hintPending };
 
@@ -1422,6 +1415,7 @@ function _lineContent(isMyTurn) {
         }
       : { text: TEXT.needsApproval(approval.words) };
   }
+  if (challenge) return { text: TEXT.challenged(challenge) };
 
   if (refusal) {
     const { reason, words } = refusal;
