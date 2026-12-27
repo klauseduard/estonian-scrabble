@@ -7,6 +7,7 @@ import random
 import secrets
 import string
 import time
+from collections import Counter
 from typing import Any, Callable, Dict, List, Optional, Set, Tuple
 
 from fastapi import WebSocket, WebSocketDisconnect
@@ -14,6 +15,7 @@ from fastapi import WebSocket, WebSocketDisconnect
 from game.ai_player import Move
 from game.state import GameState
 
+from . import limits
 from .open_move import OpenMove
 from .serialization import serialize_game_over, serialize_game_state
 
@@ -45,8 +47,9 @@ class Room:
     slot (and rack) is preserved for reconnection.
     """
 
-    def __init__(self, room_code: str):
+    def __init__(self, room_code: str, address: Optional[str] = None):
         self.code: str = room_code
+        self.address = address  # of whoever created it (limits.address_of), only to count rooms
         # Each entry: {"name": str, "ws": WebSocket | None, "difficulty": str | None}.
         # A person's entry also has the "token" that opens this seat again.
         self.players: List[Dict[str, Any]] = []
@@ -504,15 +507,39 @@ class RoomManager:
     def __init__(self):
         self.rooms: Dict[str, Room] = {}
 
-    def create_room(self) -> Room:
-        """Create a new room with a unique code."""
+    def create_room(self, address: Optional[str] = None) -> Optional[Room]:
+        """Create a new room with a unique code, or return None when there is no place for it."""
+        rooms = list(self.rooms.values())
+        if address is not None:
+            of_address = [room for room in rooms if room.address == address]
+            if not self._make_place(of_address, limits.ROOMS_PER_ADDRESS):
+                return None
+        if not self._make_place(list(self.rooms.values()), limits.ROOMS):
+            return None
         for _ in range(100):
             code = _generate_room_code()
             if code not in self.rooms:
-                room = Room(code)
+                room = Room(code, address)
                 self.rooms[code] = room
                 return room
         raise RuntimeError("Failed to generate unique room code")
+
+    def _make_place(self, rooms: List[Room], limit: int) -> bool:
+        """Whether one more fits. If the limit is reached, an empty room has to go.
+
+        It is one of the address that has the most rooms, and there the one that
+        is empty for the longest time. So many rooms of one visitor do not push
+        out the game of another.
+        """
+        if len(rooms) < limit:
+            return True
+        empty = [room for room in rooms if room.empty_since is not None]
+        if not empty:
+            return False
+        count = Counter(room.address for room in rooms)
+        first = max(empty, key=lambda room: (count[room.address], -room.empty_since))
+        self.remove_room(first.code)
+        return True
 
     def get_room(self, code: str) -> Optional[Room]:
         """Look up a room by its code."""
@@ -520,4 +547,6 @@ class RoomManager:
 
     def remove_room(self, code: str):
         """Delete a room from the registry."""
-        self.rooms.pop(code.upper(), None)
+        room = self.rooms.pop(code.upper(), None)
+        if room is not None:
+            room.cancel_removal()  # or it would later remove another room with this code

@@ -46,5 +46,12 @@ USER scrabble
 
 EXPOSE 8080
 
-# Use $PORT env var if set (Heroku), otherwise default to 8080
-CMD uvicorn server.app:app --host 0.0.0.0 --port ${PORT:-8080}
+# The port is open only to the web server in front (docker-compose.yml), so what
+# that server tells about the address of a visitor can be believed. Without this
+# the limits of server/limits.py for one address would not apply.
+ENV FORWARDED_ALLOW_IPS=*
+
+# Use $PORT env var if set (Heroku), otherwise default to 8080. The longest
+# message of a page is a chat text of 200 characters. The limit is that low
+# because a message takes more memory than it has bytes on the way.
+CMD exec uvicorn server.app:app --host 0.0.0.0 --port ${PORT:-8080} --ws-max-size 4096

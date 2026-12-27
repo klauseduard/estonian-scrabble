@@ -3,16 +3,18 @@
 import asyncio
 import functools
 import html
+import json
 import logging
 import mimetypes
 import os
 import random
 import time
+from collections import Counter
 from contextlib import asynccontextmanager
 from pathlib import Path
-from typing import Any, Dict, List, Optional, Sequence
+from typing import Any, Callable, Dict, List, Optional, Sequence
 
-from fastapi import FastAPI, WebSocket, WebSocketDisconnect
+from fastapi import Depends, FastAPI, HTTPException, Request, WebSocket, WebSocketDisconnect
 from fastapi.responses import HTMLResponse
 from fastapi.staticfiles import StaticFiles
 from fastapi.websockets import WebSocketState
@@ -26,6 +28,7 @@ from game.state import GameState
 from game.word_validator import Refusal
 from wordlist import make_wordlist
 
+from . import limits
 from .admin import create_router
 from .open_move import OpenMove
 from .room import Room, RoomManager, send
@@ -84,6 +87,11 @@ async def _lifespan(_app: FastAPI):
 app = FastAPI(title="Estonian Scrabble Server", lifespan=_lifespan)
 room_manager = RoomManager()
 word_log = WordLog(os.environ.get(PATH_ENV) or None)
+# How many connections each address has now (see server/limits.py)
+_connections: Counter[str] = Counter()
+# The searches of all computers share one thread of Python with the players, so
+# they take turns. More at a time would only make everybody slower.
+_search_turn = asyncio.Lock()
 
 # Letters a blank tile may be designated as (everything except the blank itself)
 _VALID_LETTERS = frozenset(k for k in LETTER_DISTRIBUTION if k != "_")
@@ -151,6 +159,10 @@ _ERR_OWN_MOVE = "Oma käiku ei saa vaidlustada"
 _ERR_CHALLENGE_PENDING = "See käik on juba vaidlustatud"
 _ERR_CHALLENGE_OVER = "See vaidlus on juba lõppenud"
 _ERR_NOT_CHALLENGED = "Vastata saab ainult see, kelle käik vaidlustati"
+_ERR_TOO_MANY_GAMES = "Praegu on korraga liiga palju mänge. Proovi mõne minuti pärast uuesti."
+_ERR_TOO_MANY_CONNECTIONS = (
+    "Sinu võrgust on mänguga liiga palju ühendusi. Sulge mõni mänguaken ja proovi uuesti."
+)
 _ERR_NO_ROOM = "Loo kõigepealt mäng või liitu mõne mänguga"
 _ERR_NOBODY_TO_APPROVE = "Mängus ei ole teisi inimesi, kes saaksid selle sõna heaks kiita"
 # The player did nothing wrong: the page sent something that the server cannot read
@@ -194,13 +206,16 @@ _register_types()
 async def public_lobby():
     """List public rooms waiting for players, and the kinds of games on offer."""
     rooms = []
+    shown = Counter()  # for each address
     for room in room_manager.rooms.values():
         if (
             room.public
             and not room.started
             and room.player_count < 4
             and room.players[0]["ws"] is not None  # only the host can start the game
+            and (room.address is None or shown[room.address] < limits.PUBLIC_PER_ADDRESS)
         ):
+            shown[room.address] += 1
             rooms.append(
                 {
                     "code": room.code,
@@ -212,8 +227,24 @@ async def public_lobby():
     return {"rooms": rooms, "kinds": _playable_kinds()}
 
 
+async def _small_json(request: Request) -> Dict[str, Any]:
+    """The JSON object of a request, read only as far as a page of the game could send."""
+    body = b""
+    async for part in request.stream():
+        body += part
+        if len(body) > limits.MAX_BODY:
+            raise HTTPException(413)
+    try:
+        data = json.loads(body)
+    except (ValueError, RecursionError) as e:
+        raise HTTPException(400) from e
+    if not isinstance(data, dict):
+        raise HTTPException(400)
+    return data
+
+
 @app.post("/seat")
-async def seat_status(data: Dict[str, Any]):
+async def seat_status(data: Dict[str, Any] = Depends(_small_json)):
     """Whether a player who kept the token of a seat can go on with that game.
 
     The token comes in the body and not in the address, so that it does not
@@ -433,10 +464,11 @@ async def _maybe_run_ai_turn(room: Room):
     """If the current player is an AI, schedule their turn execution.
 
     Not while the last move waits for an answer: the AI's move would close the
-    question for good. Whatever answers it calls this again.
+    question for good. Whatever answers it calls this again. Not in a room
+    without people either: the first one who returns calls this.
     """
     game = room.game
-    if game is None or game.game_over or room.game_waits:
+    if game is None or game.game_over or room.game_waits or room.connected_count == 0:
         return
     player_idx = game.current_player_idx
     if player_idx not in room.ai_players:
@@ -479,14 +511,23 @@ def _describe_move(game: GameState, force: bool, claim: Optional[Offer]) -> Dict
 
 
 async def _choose_move(
-    room: Room, difficulty: str, max_blanks: Optional[int] = None
+    room: Room, difficulty: str, wanted: Callable[[], bool], max_blanks: Optional[int] = None
 ) -> Optional[Move]:
     """Search a move for the current player in a thread, so that other games go on.
 
     With *max_blanks* the move uses at most so many blank tiles. It never
     forms a word that a player has challenged in this game.
-    game.wordlist.strict is resolved in there too: its first access may load
-    the strict dictionary, which takes seconds.
+
+    The search waits for its turn, and then asks *wanted* whether anybody still
+    needs the move. The caller has to ask that too, before it uses the move.
+    """
+    async with _search_turn:
+        return await _run_search(room, difficulty, max_blanks) if wanted() else None
+
+
+async def _run_search(room: Room, difficulty: str, max_blanks: Optional[int]) -> Optional[Move]:
+    """The search itself. game.wordlist.strict is resolved in the thread too: its first
+    access may load the strict dictionary, which takes seconds.
     """
     game = room.game
     avoid = frozenset(room.challenged_words)
@@ -550,6 +591,7 @@ async def _execute_ai_turn(room: Room):
             room.game is not game
             or game.game_over
             or room.game_waits
+            or room.connected_count == 0
             or game.current_player_idx != player_idx
             or len(room.move_history) != turn
         )
@@ -560,7 +602,16 @@ async def _execute_ai_turn(room: Room):
         return
 
     difficulty = room.players[player_idx].get("difficulty", "medium")
-    move = await _choose_move(room, difficulty)
+
+    # A search with two blanks takes ten times longer than with one, and all other
+    # searches wait for it. So the second blank stays on the rack, unless the
+    # computer would have to pass without it (docs/shortcomings.md).
+    def wanted() -> bool:
+        return not overtaken()
+
+    move = await _choose_move(room, difficulty, wanted, max_blanks=1)
+    if move is None and wanted() and game.current_player.rack.count("_") > 1:
+        move = await _choose_move(room, difficulty, wanted)
     if overtaken():
         return
 
@@ -594,6 +645,11 @@ async def _execute_ai_turn(room: Room):
         await _go_on(room)
 
 
+def _host_of(ws: WebSocket) -> Optional[str]:
+    """The address of the page, as the web server in front of the game told it."""
+    return ws.client.host if ws.client else None
+
+
 async def _handle_create_room(ws: WebSocket, data: Dict[str, Any]) -> Optional[Room]:
     """Handle the ``create_room`` action and return the new Room."""
     player_name = _clean_player_name(data, "Player 1")
@@ -612,7 +668,10 @@ async def _handle_create_room(ws: WebSocket, data: Dict[str, Any]) -> Optional[R
             logger.error("A player asked for a form game: %s", e)
             await _send_error(ws, _ERR_NO_FORMS)
             return None
-    room = room_manager.create_room()
+    room = room_manager.create_room(limits.address_of(_host_of(ws)))
+    if room is None:
+        await _send_error(ws, _ERR_TOO_MANY_GAMES)
+        return None
     room.kind = kind
     room.public = bool(data.get("public", False))
     room.hints = bool(data.get("hints", True))
@@ -730,6 +789,8 @@ async def _handle_join_room(ws: WebSocket, data: Dict[str, Any]) -> Room | None:
             if nobody_was_here:
                 _arm_turn_timer(room)  # time stood still while the room was empty
             await room.send_game_state(player_index)
+            if nobody_was_here:
+                await _maybe_run_ai_turn(room)  # and so did the computer
             if room.game.game_over:
                 await send(ws, serialize_game_over(room.game, room.time_penalties()))
         return room
@@ -1088,11 +1149,23 @@ async def _handle_hint(ws: WebSocket, room: Room):
     _take_back_tiles(game)
     if room.turn_hint is None:
         turn = len(room.move_history)
+
+        def wanted() -> bool:
+            """Whether the player still waits for this very search."""
+            return (
+                room.game is game
+                and not game.game_over
+                and len(room.move_history) == turn
+                and room.turn_hint is None  # another request, after a reload, was faster
+                and not game.current_turn_tiles
+                and room.connected_count > 0
+            )
+
         # A blank is worth keeping, and each one makes the search ten times longer
         for max_blanks in range(game.current_player.rack.count("_") + 1):
-            move = await _choose_move(room, "easy", max_blanks)
-            if room.game is not game or game.game_over or len(room.move_history) != turn:
-                return  # the time ran out meanwhile, and the turn is over
+            move = await _choose_move(room, "easy", wanted, max_blanks)
+            if not wanted():
+                return
             if move is not None:
                 break
         room.turn_hint = [move] if move is not None else []
@@ -1618,7 +1691,28 @@ def _put_empty_room_on_hold(room: Room):
 
 @app.websocket("/ws")
 async def websocket_endpoint(ws: WebSocket):
-    """Main WebSocket endpoint. Clients send JSON actions, receive JSON events.
+    """Serve a connection until it ends, unless its address has too many of them."""
+    await ws.accept()
+    address = limits.address_of(_host_of(ws))
+    if address is None:
+        await _serve(ws)
+        return
+    if _connections[address] >= limits.CONNECTIONS_PER_ADDRESS:
+        await _send_error(ws, _ERR_TOO_MANY_CONNECTIONS, code="too_many_connections")
+        if ws.application_state is WebSocketState.CONNECTED:
+            await ws.close(1008)
+        return
+    _connections[address] += 1
+    try:
+        await _serve(ws)
+    finally:
+        _connections[address] -= 1
+        if not _connections[address]:
+            del _connections[address]
+
+
+async def _serve(ws: WebSocket):
+    """Read the messages of one connection. Clients send JSON actions, receive JSON events.
 
     A malformed or malicious message must never take down the connection
     loop with the player slot still attached: handler errors are caught and
@@ -1629,11 +1723,15 @@ async def websocket_endpoint(ws: WebSocket):
     would fail at once: the loop would go round without ever waiting, and no
     other player would get a turn.
     """
-    await ws.accept()
     room: Room | None = None
+    clock = asyncio.get_running_loop().time
+    pace = limits.Pace(clock())
 
     try:
         while ws.application_state is WebSocketState.CONNECTED:
+            pause = pace.wait(clock())
+            if pause:
+                await asyncio.sleep(pause)
             try:
                 data = encodable(await ws.receive_json())
             except (ValueError, KeyError, TypeError, RecursionError):
