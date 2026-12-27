@@ -6,8 +6,6 @@
 import ScrabbleWebSocket from "./websocket.js?v=20261227n";
 import { initBoard, updateBoard, dropTile, showBlankPicker } from "./board.js?v=20261227n";
 import {
-  fieldName,
-  fieldOf,
   clearSupplySelection,
   draggedSupplyLetter,
   drawFormTables,
@@ -17,7 +15,6 @@ import {
   showCards,
   updateCard,
 } from "./card.js?v=20261227n";
-import { eitherOf } from "./forms.js?v=20261227n";
 import { finishLaying, firstMoveOnTheWay, initLaying, layMove, squaresOnTheWay, startLaying } from "./laying.js?v=20261227n";
 import { BAG_TIME, playArrival, playBag, playSignal, playTile, playTyping, setSound } from "./sound.js?v=20261227n";
 import { sortOf, squaresOf, stands } from "./pairs.js?v=20261227n";
@@ -37,6 +34,7 @@ import {
   localToServerIdx,
 } from "./rack.js?v=20261227n";
 import { hideSlip, isSlipOpen, learnForms, toggleSlip } from "./slip.js?v=20261227n";
+import { EVENTS, fieldText, lastMoves, listOf, moveText, shortMoveText, storyOf } from "./story.js?v=20261227n";
 import { addMessage, addStoryMove, atEnd, colourClass, linkWords, typeMessage, typingTimes } from "./talk.js?v=20261227n";
 
 /* ------------------------------------------------------------------ */
@@ -109,11 +107,6 @@ let gameHasStarted = false;
 
 const DEFAULT_TITLE = "Eesti Scrabble";
 
-/** "Jüri, Muri ja Mari" */
-function listOf(names) {
-  return new Intl.ListFormat("et").format(names);
-}
-
 /** Texts that code inserts in more than one place or chooses between. */
 const TEXT = {
   settings: { none: "Ajapiiranguta", turn: "Käiguaeg", game: "Malekell" },
@@ -150,7 +143,7 @@ const TEXT = {
     apart: "Uus sõna peab puudutama mõnda laual olevat sõna.",
     single: "Sõnas peab olema vähemalt kaks tähte.",
     words: (words) =>
-      `Sõnastikus ei ole ${words.length === 1 ? "sõna" : "sõnu"} ${_listOf(words)}.`,
+      `Sõnastikus ei ole ${words.length === 1 ? "sõna" : "sõnu"} ${listOf(words)}.`,
   },
   soloName: "Mängija",
   invite: "Saada teistele link",
@@ -162,8 +155,8 @@ const TEXT = {
   rematch: (names) =>
     names.length === 1
       ? `${names[0]} tahab uuesti mängida ja ootab sind.`
-      : `${_listOf(names)} tahavad uuesti mängida ja ootavad sind.`,
-  rematchWaiting: (names) => `${_listOf(names)} on veel puudu. Mäng algab ise, kui kõik on kohal.`,
+      : `${listOf(names)} tahavad uuesti mängida ja ootavad sind.`,
+  rematchWaiting: (names) => `${listOf(names)} on veel puudu. Mäng algab ise, kui kõik on kohal.`,
   yourTurn: "Sinu käik",
   waiting: (name) => `Ootab: ${name}`,
   bag: (n) => `Tähti kotis: ${n}`,
@@ -173,24 +166,14 @@ const TEXT = {
   chooseTiles: () => `Vali ${_isDomino() ? "klotsid" : "tähed"}, mille tahad vahetada.`,
   exchangeSome: (n) => (_isDomino() ? `Vaheta ${n} klots${n === 1 ? "" : "i"}` : `Vaheta ${n} täh${n === 1 ? "t" : "te"}`),
   kinds: { forms: "vormimäng", domino: "doomino" },
-  bonusPart: (points) => `${points} kõigi seitsme tähe eest`,
-  fieldPart: ({ field: code, points, lemmas }) =>
-    `${points} ${fieldOf(code)} eest${lemmas.length ? ` (${eitherOf(lemmas)})` : ""}`,
-  passed: "jättis vahele",
-  tookBack: "võttis käigu tagasi",
-  exchanged: (n) => {
-    const [one, some] = _isDomino() ? ["klotsi", "klotsi"] : ["tähe", "tähte"];
-    return `vahetas ${n === 1 ? `ühe ${one}` : `${n} ${some}`}`;
-  },
   hintPending: "Mäng otsib sõna...",
   noHint: () => `Sobivat sõna ei leidunud. Vaheta ${_isDomino() ? "klotse" : "tähti"} või jäta käik vahele.`,
   noHintNoExchange: () =>
     `Sobivat sõna ei leidunud ja ${_isDomino() ? "klotse" : "tähti"} enam vahetada ei saa. Jäta käik vahele.`,
-  askedHint: "küsis vihjet",
   askPass: "Kas jätad käigu vahele?",
   askPassYes: "Jäta vahele",
   askPassNo: "Tühista",
-  notInDictionary: (name, words) => `${name}: ${_listOf(words)} ei ole sõnastikus!`,
+  notInDictionary: (name, words) => `${name}: ${listOf(words)} ei ole sõnastikus!`,
   needsApproval: (words) =>
     `Sõna ${words.join(", ")} ei ole sõnastikus — vajab teiste mängijate heakskiitu.`,
   challenged: ({ challenger, challenged }) =>
@@ -199,29 +182,9 @@ const TEXT = {
   codeMissing: "Palun sisesta 4-täheline toa kood.",
 };
 
-/** "A", "A ja B", "A, B ja C" */
-function _listOf(words) {
-  return words.length < 2 ? words.join() : `${words.slice(0, -1).join(", ")} ja ${words.at(-1)}`;
-}
-
-/** "alalütlev (väi)": the form, and its word when the letters can be a form of several. */
-function _fieldText({ field: code, lemmas }) {
-  return fieldName(code) + (lemmas.length ? ` (${eitherOf(lemmas)})` : "");
-}
-
 /** In Doomino a tile can hold two letters, so some texts speak of tiles and not of letters. */
 function _isDomino() {
   return gameState?.kind === "domino";
-}
-
-/** ", neist 50 kõigi seitsme tähe eest ja 15 kaasaütleva käände eest": what a move brought besides its words. */
-function _extraText({ bonus, claim: claimed }) {
-  if (!claimed) return bonus ? `, neist ${bonus} lisapunkti` : "";
-  const parts = [
-    ...(bonus ? [TEXT.bonusPart(bonus)] : []),
-    TEXT.fieldPart(claimed),
-  ];
-  return `, neist ${_listOf(parts)}`;
 }
 
 /** Where this tab sits: {code, name}. Survives a reload, not a closed tab. */
@@ -642,10 +605,10 @@ function _handleMessage(msg, answered) {
       _onReconnected(msg);
       break;
     case "player_disconnected":
-      _showEvent({ action: "disconnected", player_name: msg.player_name });
+      toast.show(EVENTS.disconnected(msg));
       break;
     case "player_reconnected":
-      _showEvent({ action: "reconnected_other", player_name: msg.player_name });
+      toast.show(EVENTS.reconnected(msg));
       playArrival();
       break;
     case "game_started":
@@ -852,23 +815,9 @@ function _renderChallenge() {
 }
 
 function _onChallengeResolved(msg) {
-  if (msg.result === "accepted") {
-    _showEvent({
-      action: "challenge_accepted",
-      player_name: msg.challenged,
-      challenger: msg.challenger,
-    });
-    playTile(0, 0.45);  /* the tiles leave the board */
-  } else if (msg.result === "refused") {
-    _showEvent({
-      action: "challenge_refused",
-      player_name: msg.challenged,
-      challenger: msg.challenger,
-    });
-  } else if (msg.result === "withdrawn") {
-    _showEvent({ action: "challenge_withdrawn", player_name: msg.challenger });
-  }
-  /* "dropped", when the challenged player is gone: the chat tells it */
+  const text = EVENTS[msg.result]?.(msg);
+  if (text) toast.show(text);
+  if (msg.result === "accepted") playTile(0, 0.45);  /* the tiles leave the board */
 }
 
 /** Show the whole message that is being typed. The next message does it, and a tap on the list. */
@@ -976,51 +925,6 @@ function _updateTabTitle(isMyTurn) {
   document.title = isMyTurn
     ? `Sinu käik! - ${DEFAULT_TITLE}`
     : DEFAULT_TITLE;
-}
-
-/** Tell about an event that is not a move; moves stand in the line above the rack. */
-function _showEvent(event) {
-  toast.show(_moveText(event));
-}
-
-/** One sentence about a move or another event, or "" when there is nothing to say. */
-function _moveText(lastMove) {
-  if (!lastMove) return "";
-  let text = "";
-  if (lastMove.action === "word") {
-    text = `${lastMove.player_name} pani lauale ${_wordsOf(lastMove)} — ${lastMove.total_score}\u00a0punkti`;
-    text += _extraText(lastMove);
-  } else if (lastMove.action === "pass") {
-    text = lastMove.timeout
-      ? `Aeg sai otsa — ${lastMove.player_name} jättis käigu vahele`
-      : `${lastMove.player_name} jättis käigu vahele`;
-  } else if (lastMove.action === "exchange") {
-    text = `${lastMove.player_name} ${TEXT.exchanged(lastMove.tile_count)}`;
-  } else if (lastMove.action === "disconnected") {
-    text = `${lastMove.player_name} katkestas ühenduse`;
-  } else if (lastMove.action === "reconnected_other") {
-    text = `${lastMove.player_name} ühines uuesti`;
-  } else if (lastMove.action === "challenge_accepted") {
-    text = `${lastMove.challenged || lastMove.player_name} võttis käigu tagasi`;
-  } else if (lastMove.action === "challenge_withdrawn") {
-    text = `${lastMove.player_name} loobus vaidlustamisest`;
-  } else if (lastMove.action === "challenge_refused") {
-    text = `${lastMove.challenged || lastMove.player_name} keeldus käiku tagasi võtmast`;
-  }
-
-  return text;
-}
-
-/** What a player did in a few words, for the places where the name stands before it. */
-function _shortMoveText(move) {
-  if (move.action === "word") return `${_wordsOf(move)} ${move.total_score}`;
-  if (move.action === "pass") return TEXT.passed;
-  if (move.action === "exchange") return TEXT.exchanged(move.tile_count);
-  return "";
-}
-
-function _wordsOf(move) {
-  return (move.words || []).map((w) => w.word.toUpperCase()).join(", ");
 }
 
 /**
@@ -1315,7 +1219,7 @@ function _span(className, text) {
 /** A cell for each player: name, score, clock and last move. */
 function _renderScores(isMyTurn) {
   const computers = new Set(gameState.ai_players || []);
-  const lastMoves = _lastMoves();
+  const latest = lastMoves(_toldMoves());
   const untold = _untoldMoves();
   const cells = gameState.players.map((player, i) => {
     const cell = document.createElement("div");
@@ -1343,8 +1247,8 @@ function _renderScores(isMyTurn) {
     nums.append(_span("player__score", String(score)));
     nums.append(clock);
 
-    const move = lastMoves.get(i);
-    cell.append(name, nums, _span("player__last", move ? _shortMoveText(move) : ""));
+    const move = latest.get(i);
+    cell.append(name, nums, _span("player__last", move ? shortMoveText(move, gameState.kind) : ""));
     return cell;
   });
   /* The line below stays in its place, or a button in it would lose the focus */
@@ -1366,19 +1270,6 @@ function _renderScores(isMyTurn) {
 function _shortComputerName(name, among) {
   const [, base, kind, number] = name.match(/^(.*?) \((.*?)\)(.*)$/) || [null, name];
   return among && kind ? kind[0].toUpperCase() + kind.slice(1) + number : base;
-}
-
-/** The last move of each player that still counts, by seat. */
-function _lastMoves() {
-  const moves = [];
-  for (const move of _toldMoves()) {
-    if (move.action === "challenge_accepted") {
-      moves.pop();  /* the move before it was taken back */
-    } else {
-      moves.push(move);
-    }
-  }
-  return new Map(moves.map((move) => [move.seat, move]));
 }
 
 /* ---- Clocks ---- */
@@ -1462,9 +1353,9 @@ function _lineContent(isMyTurn) {
   /* Placing a tile accepts the last move, so the button goes with it */
   const buttons = lastMove?.challengeable ? [challengeBtn] : [];
   if (isMyTurn && recent.length === 0) return { text: TEXT.yourTurn, buttons };
-  if (isMyTurn && recent.length === 1) return { text: _moveText(recent[0]), buttons, moves: recent };
+  if (isMyTurn && recent.length === 1) return { text: moveText(recent[0], gameState.kind), buttons, moves: recent };
 
-  const parts = recent.map((move) => `${move.player_name}: ${_shortMoveText(move)}`);
+  const parts = recent.map((move) => `${move.player_name}: ${shortMoveText(move, gameState.kind)}`);
   if (!isMyTurn) {
     parts.unshift(TEXT.waiting(gameState.players[gameState.current_player_index].name));
   }
@@ -1499,7 +1390,7 @@ function _previewText() {
   }
   const offer = _chosenOffer();
   if (offer) {
-    parts.push(`${_fieldText(offer)}: ${offer.points}`);
+    parts.push(`${fieldText(offer)}: ${offer.points}`);
     total += offer.points;
   }
   return `${parts.join(" + ")} = ${total}\u00a0punkti`;
@@ -2424,39 +2315,10 @@ function _tellMoves(history) {
     chatMessages.querySelectorAll(".story-move").forEach((item) => item.remove());  /* a new game */
     toldMoves = 0;
   }
-  history.slice(toldMoves).forEach((move) => addStoryMove(chatMessages, _storyOf(move)));
+  history.slice(toldMoves).forEach((move) => addStoryMove(chatMessages, storyOf(move, gameState.kind)));
   toldMoves = history.length;
   chatMessages.querySelectorAll(".story-move").forEach((item, i) => { item.hidden = i >= firstMoveOnTheWay(); });
   if (follow) chatMessages.scrollTop = chatMessages.scrollHeight;
-}
-
-function _storyOf(move) {
-  const hint = move.hint ? `(${TEXT.askedHint})` : "";
-  if (move.action !== "word") {
-    const what = move.action === "challenge_accepted" ? TEXT.tookBack : _eventText(move);
-    return { name: move.challenged || move.player_name, more: `${what} ${hint}`.trim() };
-  }
-  /* The longest word is the one that the player meant; the others came of it */
-  const words = move.words.map((entry) => entry.word);
-  const main = words.reduce((best, word) => (word.length > best.length ? word : best));
-  words.splice(words.indexOf(main), 1);
-  const came = [
-    ...(words.length ? [`+ ${words.join(", ").toUpperCase()}`] : []),
-    ...(move.bonus ? [`+${move.bonus}`] : []),
-  ];
-  const marked = move.claim ? _fieldText(move.claim) : "";
-  const more = [
-    ...came,
-    marked && came.length ? `· ${marked}` : marked,
-    ...(move.forced ? ["⚠"] : []),
-    hint,
-  ].filter(Boolean).join(" ");
-  return { name: move.player_name, word: main, more, others: words, score: move.total_score };
-}
-
-/** A pass or an exchange, for a list where the name stands before it. */
-function _eventText(move) {
-  return _shortMoveText(move) + (move.timeout ? " (aeg sai otsa)" : "");
 }
 
 function _resetClientState() {
