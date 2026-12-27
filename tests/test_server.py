@@ -917,6 +917,7 @@ class TestInputValidation(unittest.TestCase):
             _handle_designate_blank,
             _handle_exchange_tiles,
             _handle_join_room,
+            _handle_move_tile,
             _handle_place_tile,
             _handle_remove_tile,
             room_manager,
@@ -929,6 +930,7 @@ class TestInputValidation(unittest.TestCase):
         self.exchange_tiles = _handle_exchange_tiles
         self.place_tile = _handle_place_tile
         self.remove_tile = _handle_remove_tile
+        self.move_tile = _handle_move_tile
         room_manager.rooms.clear()
 
         # A started 2-player room with a real (mock-wordlist) game
@@ -973,6 +975,36 @@ class TestInputValidation(unittest.TestCase):
     def test_place_tile_still_works_with_valid_payload(self):
         self._run(self.place_tile(self.ws1, self.room, {"row": 7, "col": 7, "tile_idx": 0}))
         self.assertIn((7, 7), self.game.current_turn_tiles)
+
+    def test_move_tile_takes_the_tile_to_the_other_square(self):
+        self._run(self.place_tile(self.ws1, self.room, {"row": 7, "col": 7, "tile_idx": 0}))
+        letter = self.game.board[7][7]
+        rack = list(self.game.current_player.rack)
+        move = {"row": 7, "col": 7, "to_row": 8, "to_col": 9}
+        self._run(self.move_tile(self.ws1, self.room, move))
+        self.assertEqual(self.game.current_turn_tiles, {(8, 9)})
+        self.assertEqual((self.game.board[7][7], self.game.board[8][9]), (None, letter))
+        self.assertEqual(self.game.current_player.rack, rack)
+
+    def test_move_tile_is_refused_without_a_tile_or_a_free_square(self):
+        self._run(self.place_tile(self.ws1, self.room, {"row": 7, "col": 7, "tile_idx": 0}))
+        self._run(self.place_tile(self.ws1, self.room, {"row": 7, "col": 8, "tile_idx": 0}))
+        good = {"row": 7, "col": 7, "to_row": 7, "to_col": 9}
+        for change in ({"row": 3}, {"to_col": 8}, {"to_col": 99}, {"to_row": None}, {"col": [7]}):
+            with self.subTest(change=change):
+                self.ws1.send_json.reset_mock()
+                self._run(self.move_tile(self.ws1, self.room, {**good, **change}))
+                self._assert_error(self.ws1)
+                self.assertEqual(self.game.current_turn_tiles, {(7, 7), (7, 8)})
+
+    def test_a_moved_blank_keeps_its_letter(self):
+        blank = self.game.current_player.rack.index("_")
+        place = {"row": 7, "col": 7, "tile_idx": blank, "designated_letter": "õ"}
+        self._run(self.place_tile(self.ws1, self.room, place))
+        move = {"row": 7, "col": 7, "to_row": 7, "to_col": 9}
+        self._run(self.move_tile(self.ws1, self.room, move))
+        self.assertEqual(self.game.blank_designations, {(7, 9): "õ"})
+        self.assertEqual(self.game.board[7][9], "õ")
 
     def test_remove_tile_rejects_malformed_payloads(self):
         for payload in [{"row": [1], "col": 7}, {"row": 7}, {"row": 7, "col": 99}]:

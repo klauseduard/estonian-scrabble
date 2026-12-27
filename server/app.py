@@ -417,10 +417,12 @@ def _get_int(data: Dict[str, Any], key: str) -> Optional[int]:
     return None
 
 
-def _get_board_position(game: GameState, data: Dict[str, Any]) -> Optional[tuple]:
+def _get_board_position(
+    game: GameState, data: Dict[str, Any], row_key: str = "row", col_key: str = "col"
+) -> Optional[tuple]:
     """Return a validated (row, col) from the payload, or None."""
-    row = _get_int(data, "row")
-    col = _get_int(data, "col")
+    row = _get_int(data, row_key)
+    col = _get_int(data, col_key)
     if row is None or col is None:
         return None
     if not (0 <= row < game.board_size and 0 <= col < game.board_size):
@@ -1162,6 +1164,29 @@ async def _handle_remove_tile(ws: WebSocket, room: Room, data: Dict[str, Any]):
     await room.broadcast_game_state()
 
 
+async def _handle_move_tile(ws: WebSocket, room: Room, data: Dict[str, Any]):
+    """Take a tile of this turn to another square."""
+    game = await _game_on_turn(ws, room)
+    if game is None:
+        return
+
+    start = _get_board_position(game, data)
+    end = _get_board_position(game, data, "to_row", "to_col")
+    if start is None or end is None:
+        await _send_bad_request(ws, "Missing or invalid row, col, to_row, or to_col")
+        return
+    if start not in game.current_turn_tiles:
+        await _send_error(ws, _ERR_NOTHING_TO_REMOVE)
+        return
+
+    if not game.move_tile(*start, *end):
+        is_taken = game.board[end[0]][end[1]] is not None
+        await _send_error(ws, _ERR_SQUARE_TAKEN if is_taken else _ERR_PAIR_ROOM)
+        return
+    game.validate_current_placement()
+    await room.broadcast_game_state()
+
+
 async def _refuse_move(ws: WebSocket, room: Room, refusal: Refusal):
     """Tell the player why the move is not allowed. The tiles stay on the board."""
     unknown = room.game.word_validator.unknown_words
@@ -1647,6 +1672,8 @@ async def _dispatch(ws: WebSocket, room: Room | None, data: Dict[str, Any]) -> R
 
     elif action == "remove_tile":
         await _handle_remove_tile(ws, room, data)
+    elif action == "move_tile":
+        await _handle_move_tile(ws, room, data)
 
     elif action == "commit_turn":
         await _handle_commit_turn(ws, room, data)

@@ -34,15 +34,13 @@
 
 .table__board { display: flex; align-items: center; justify-content: center; min-height: 0; min-width: 0; }
 
-.table .board-tile { border-radius: max(3px, calc(var(--cell-size) * 0.08)); }
-.table .board-tile--last-move,
-.table .board-tile--current-turn { border-width: max(2px, calc(var(--cell-size) * 0.055)); }
 .table .cell--center .cell__label + .cell__star { font-size: calc(var(--cell-size) * 0.3); }
 
 @media (max-width: 599px) {
-  .table .board-tile__letter { font-size: calc(var(--cell-size) * 0.62); }
-  .table .board-tile__points { font-size: 7px; right: 1px; }
-  .table .board-tile:not(.board-tile--blank) .board-tile__letter { margin-right: 4px; }
+  /* The letter is larger here, and makes room for the points */
+  .board-tile .tile__letter { font-size: calc(var(--tile-size) * 0.66); }
+  .board-tile .tile__points { margin: 0 1px 0 0; }
+  .board-tile:not(.tile--blank) .tile__letter { margin-right: 4px; }
   .table .cell__label { font-size: 8px; }
 }
 

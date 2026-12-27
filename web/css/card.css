@@ -141,9 +141,7 @@
     ) 0 0 / 100% calc(var(--supply-tile) + var(--board-edge));
   filter: drop-shadow(1px 3px 3px rgba(0, 0, 0, 0.5));
 }
-.supply .rack-tile { padding: 0; border-width: 1px; border-style: solid; font: inherit; }
-.table .supply .rack-tile__letter { font-size: 16px; transform: none; }
-.table .supply .rack-tile__points { font-size: 8px; right: 2px; bottom: 1px; }
+.supply .rack-tile { --tile-size: var(--supply-tile); }
 .table .supply .rack-gap { border: 0; background: rgba(0, 0, 0, 0.22); }
 .supply--closed .rack-tile { cursor: default; filter: brightness(0.72); }   /* not transparent: the cloth would show through */
 
@@ -158,8 +156,6 @@
   .card__who { top: 2px; font-size: 12px; }
   .card__ending { bottom: 2px; font-size: 9px; }
   .supply { --board-edge: 8px; grid-template-columns: repeat(2, var(--supply-tile)); gap: var(--board-edge) 2px; }
-  .table .supply .rack-tile__letter { font-size: 18px; }
-  .table .supply .rack-tile__points { font-size: 8.5px; }
 }
 @media (min-aspect-ratio: 5/4) and (min-width: 560px) and (min-height: 760px) {
   .card-area { --field: 28px; }
@@ -179,8 +175,7 @@
   .card-area { --supply-tile: 24px; --field: 34px; }
   .forms-bar { height: 32px; }
   .forms-bar__open, .forms-bar__form { height: 30px; font-size: 13px; }
-  .table .supply .rack-tile__letter { font-size: 14px; }
-  .table .supply .rack-tile__points { display: none; }
+  .supply .tile__points { display: none; }
   .supply { --board-edge: 5px; }
   /* All players in one row, and the line no higher than its text */
   .table--forms { row-gap: 4px; grid-template-rows: auto minmax(0, 1fr) minmax(30px, auto) auto auto; }

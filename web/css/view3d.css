@@ -88,8 +88,8 @@
 
   /* ---- The board has a front side ---- */
 
-  #game-view[data-view="3d"] { --board-side: linear-gradient(#B8A88A, #7D7058); --tile-side: linear-gradient(#D8C198, #A8906A); --rim: 0px; }
-  #game-view[data-view="3d"][data-board="candle"] { --board-side: linear-gradient(#6A4427, #3A2413); --tile-side: linear-gradient(#D9BE8A, #A98851); --rim: calc(var(--cell-size) * 0.17); }
+  #game-view[data-view="3d"] { --board-side: linear-gradient(#B8A88A, #7D7058); --rim: 0px; }
+  #game-view[data-view="3d"][data-board="candle"] { --board-side: linear-gradient(#6A4427, #3A2413); --rim: calc(var(--cell-size) * 0.17); }
 
   #game-view[data-view="3d"] .board {
     position: relative;
@@ -131,7 +131,9 @@
     transform: translateZ(var(--thick));
     transform-style: preserve-3d;
     animation: none;
-    box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.7);
+    /* Its side is a real one here and not a strip */
+    --strip: 0px;
+    --tile-shadow: var(--tile-light), 0 0 0 0.5px var(--tile-rim);
   }
   #game-view[data-view="3d"] .board-tile::before {
     content: "";
@@ -140,7 +142,7 @@
     height: var(--thick);
     transform-origin: 50% 0;
     transform: rotateX(-90deg);
-    background: var(--tile-side);
+    background: linear-gradient(rgba(255, 255, 255, 0.14), rgba(60, 30, 0, 0.22)), var(--tile-side);
     pointer-events: none;
   }
   #game-view[data-view="3d"] .board-tile::after {

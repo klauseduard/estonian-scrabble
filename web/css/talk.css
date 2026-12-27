@@ -20,23 +20,7 @@
 .talk__list { scrollbar-width: thin; scrollbar-color: rgba(255, 255, 255, 0.25) transparent; }
 .talk__list b { color: var(--p, var(--text-gold)); }
 
-.mini-tile {
-  display: inline-grid;
-  place-items: center;
-  position: relative;
-  flex: none;
-  width: var(--size, 34px);
-  height: var(--size, 34px);
-  border: 1px solid var(--tile-border);
-  border-radius: calc(var(--size, 34px) * 0.12);
-  background: var(--tile-face);
-  color: var(--tile-letter);
-  font-size: calc(var(--size, 34px) * 0.56);
-  font-weight: 700;
-  line-height: 1;
-  box-shadow: 0 1px 3px rgba(0, 0, 0, 0.4);
-}
-.mini-tile sub { position: absolute; right: 2px; bottom: 2px; font-size: 0.42em; font-weight: 400; line-height: 1; color: var(--tile-points); }
+.mini-tile { --tile-size: var(--size, 34px); display: inline-grid; font-size: calc(var(--tile-size) * 0.6); }
 
 /* ---- Common to all looks ---- */
 
@@ -55,17 +39,21 @@
 .story-move[hidden] { display: none !important; }  /* its tiles are still on their way to the board */
 
 /* Three columns that start at the same place in each line: name, word, points */
-.table[data-talk="story"] .story-move { display: grid; grid-template-columns: 5.2em minmax(0, 1fr) max-content; gap: 0 10px; align-items: center; }
+.table[data-talk="story"] .story-move { display: grid; grid-template-columns: 5.2em minmax(0, 1fr) max-content; gap: 0 10px; align-items: start; }
+/* The name and the score stand beside the first line of words */
+.table[data-talk="story"] .story-move:has(.story-move__word) > :is(b, em) { line-height: 20px; }
 .story-move b { min-width: 0; margin: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .table[data-talk="story"] .story-move b { font-size: 0.86em; font-weight: 600; }
 .story-move em { font-style: normal; font-weight: 700; }
 .table[data-talk="story"] .story-move em { grid-area: 1 / 3; text-align: right; font-variant-numeric: tabular-nums; }
 /* The tiles share the width that there is, so that a long word stays in one line */
-.table[data-talk="story"] .story-move__word { grid-area: 1 / 2; display: flex; gap: 1px; container-type: inline-size; }
-.table[data-talk="story"] .story-move__word .mini-tile { --size: min(20px, calc(100cqw / var(--letters) - 1px)); box-shadow: none; }
-/* The other looks write the word instead of laying it */
+.table[data-talk="story"] .story-move__words { grid-area: 1 / 2; display: flex; flex-wrap: wrap; gap: 4px 9px; container-type: inline-size; }
+.table[data-talk="story"] .story-move__word { display: flex; gap: 1px; }
+.table[data-talk="story"] .story-move__word .mini-tile { --size: min(20px, calc(100cqw / var(--letters) - 1px)); --tile-shadow: inset 0 calc(var(--strip) * -1) 0 var(--tile-side); }
+/* The other looks write the words instead of laying them */
+.table:not([data-talk="story"]) .story-move__word + .story-move__word::before { content: ", "; display: inline-block; white-space: pre; }
 .table:not([data-talk="story"]) .story-move__word { text-decoration: underline dotted 1px rgba(255, 255, 255, 0.38); }
-.table:not([data-talk="story"]) .story-move__word .mini-tile { display: inline; border: 0; background: none; box-shadow: none; color: inherit; font: inherit; }
+.table:not([data-talk="story"]) .story-move__word .mini-tile { display: inline; padding: 0; outline: 0; background: none; box-shadow: none; color: inherit; font: inherit; }
 .story-move__more { min-width: 0; font-size: 0.86em; color: var(--text-muted); }
 .table[data-talk="story"] .story-move__more { grid-column: 2 / -1; font-size: 0.82em; }
 .table[data-talk="story"] .story-move b + .story-move__more { font-size: 0.93em; }
@@ -79,9 +67,9 @@
 .table[data-talk="paper"] .talk :is(.word-link, .story-move__word) { text-decoration-color: rgba(31, 42, 53, 0.42); }
 .word-link:hover, .word-link:focus-visible, .table:not([data-talk="story"]) .story-move__word:is(:hover, :focus-visible) { text-decoration: underline solid 1px currentColor; }
 .story-move__word { color: inherit; text-decoration: none; }
-.story-move__word:hover .mini-tile, .story-move__word:focus-visible .mini-tile { border-color: var(--text-gold); }
+.story-move__word:hover .mini-tile, .story-move__word:focus-visible .mini-tile { --ring: var(--text-gold); }
 
-.table[data-talk="story"] .story-move--last .mini-tile { border-color: #E8A030; box-shadow: 0 0 0 1px #E8A030; }
+.table[data-talk="story"] .story-move--last .mini-tile { --ring: #E08A1C; outline-width: 1.5px; outline-offset: -1px; }
 /* ---- Tiles ---- */
 
 .table[data-talk="tiles"] .msg { display: grid; grid-template-columns: 34px minmax(0, 1fr); column-gap: 10px; }
@@ -95,7 +83,7 @@
 .table[data-talk="tiles"] .story-move > .mini-tile { display: inline-grid; grid-row: 1 / span 2; align-self: start; }
 .table[data-talk="tiles"] .story-move b { grid-column: 2 / 4; font-size: 0.86em; line-height: 1.2; }
 .table[data-talk="tiles"] .story-move em { grid-area: 1 / 4 / span 2; align-self: center; }
-.table[data-talk="tiles"] .story-move__word { grid-area: 2 / 2; }
+.table[data-talk="tiles"] .story-move__words { grid-area: 2 / 2; }
 .table[data-talk="tiles"] .story-move__more { grid-area: 2 / 3; }
 .table[data-talk="tiles"] .story-move b + .story-move__more { grid-column: 2 / 4; }
 

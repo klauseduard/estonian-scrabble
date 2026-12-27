@@ -1,0 +1,61 @@
+/* ================================================================
+   The letter tile, one for the whole game
+   The place says only how large the tile is (--tile-size) and what lies
+   around it. All else is a part of that size, so a tile looks the same
+   on the first page, on the rack, on the board and in the list of moves.
+   ================================================================ */
+
+:root {
+  --tile-face: linear-gradient(160deg, #FCF1D7, #EED8AB);
+  --tile-letter: #21180F;
+  --tile-points: #5B4930;
+  --tile-side: #C9A970;     /* the lower side, as one sees it from above */
+  --tile-rim: #8A6A3C;
+}
+
+.tile {
+  --strip: calc(var(--tile-size) * 0.075);      /* the height of the lower side */
+  --tile-light: inset 0 max(1px, calc(var(--tile-size) * 0.025)) 0 rgba(255, 255, 255, 0.75);
+  --tile-shadow:
+    var(--tile-light),
+    inset 0 calc(var(--strip) * -1) 0 var(--tile-side),
+    0 0 0 0.5px var(--tile-rim),
+    0 calc(var(--tile-size) * 0.035) 0 var(--tile-rim),
+    calc(var(--tile-size) * 0.04) calc(var(--tile-size) * 0.12) calc(var(--tile-size) * 0.14) rgba(24, 12, 4, 0.5);
+  flex: none;
+  position: relative;
+  width: var(--tile-size);
+  height: var(--tile-size);
+  padding: 0 0 calc(var(--strip) + var(--tile-size) * 0.015);
+  border: 0;
+  border-radius: calc(var(--tile-size) * 0.11);
+  background: var(--tile-face);
+  color: var(--tile-letter);
+  font-family: inherit;
+  font-style: normal;
+  font-weight: 700;
+  line-height: 1;
+  box-shadow: var(--tile-shadow);
+  /* What the tile is about: laid now, allowed, refused, new, chosen */
+  outline: max(2px, calc(var(--tile-size) * 0.055)) solid var(--ring, transparent);
+  outline-offset: min(-2px, calc(var(--tile-size) * -0.055));
+}
+
+/* The letter stands in the middle of the face, and the points in its corner */
+.tile, .tile__half { display: grid; grid-template: 100% / 100%; place-items: center; }
+.tile__letter, .tile__points { grid-area: 1 / 1; }
+.tile__letter { font-size: calc(var(--tile-size) * 0.56); font-weight: 700; line-height: 1; }
+.tile__points {
+  place-self: end;
+  margin: 0 8% 4% 0;
+  color: var(--tile-points);
+  font-size: max(7px, calc(var(--tile-size) * 0.235));
+  font-weight: 600;
+  line-height: 1;
+}
+
+.tile--blank { --tile-face: linear-gradient(160deg, #EDE6D8, #D9CEB8); --tile-letter: #6B5B45; }
+
+/* Doomino: two letters on one tile, in a darker wood, so that it is known at a glance */
+.tile--pair { --tile-face: linear-gradient(var(--shade, 160deg), #F0CF97, #D9AF6E); --tile-side: #B98D4E; }
+.tile__half { position: relative; flex: 1; align-self: stretch; }

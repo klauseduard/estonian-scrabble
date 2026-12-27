@@ -6,8 +6,8 @@
  * attribute of the table, so changing it does not touch the items.
  */
 
-import { getLetterPoints } from "./constants.js?v=20261227s";
-import { wordLink } from "./slip.js?v=20261227s";
+import { getLetterPoints } from "./constants.js?v=20261227w";
+import { wordLink } from "./slip.js?v=20261227w";
 
 /** @type {Map<string, number>} The colour of each player, 1 to 4, by the order of appearance. */
 const colours = new Map();
@@ -26,7 +26,7 @@ function _element(tag, className, text) {
 }
 
 function _tile(letter) {
-  const tile = _element("span", "mini-tile", letter.toUpperCase());
+  const tile = _element("span", "tile mini-tile", letter.toUpperCase());
   tile.setAttribute("aria-hidden", "true");
   return tile;
 }
@@ -126,30 +126,29 @@ export function typeMessage(item, times) {
 }
 
 /**
- * Add a move to the story: the word in small tiles, what else came of it, the score.
- * @param {{name: string, word?: string, more?: string, others?: string[], score?: number}} move
- *   *others* are the words that stand in *more*
+ * Add a move to the story: its words in small tiles, what else there is to say, the score.
+ * @param {{name: string, words?: string[], more?: string, score?: number}} move - the longest word first
  */
-export function addStoryMove(list, { name, label = name, seat, word, more, others = [], score }) {
+export function addStoryMove(list, { name, label = name, seat, words = [], more, score }) {
   const item = _element("li", `story-move ${colourClass(name)}`);
   item.style.setProperty("--seat", String(seat + 1));  /* its column on the score sheet */
   const speaker = _element("b", "", label);
   speaker.title = name;
   item.append(_nameTile(name), speaker);
-  if (word) {
-    const tiles = wordLink("story-move__word", word);
-    tiles.setAttribute("aria-label", word.toUpperCase());
-    tiles.style.setProperty("--letters", String(word.length));  /* a long word gets smaller tiles (talk.css) */
-    tiles.append(...[...word].map(_tile));
-    item.append(tiles);
+  if (words.length > 0) {
+    const all = _element("span", "story-move__words");
+    all.style.setProperty("--letters", String(words[0].length));  /* a long word gets smaller tiles (talk.css) */
+    all.append(...words.map((word) => {
+      const tiles = wordLink("story-move__word", word);
+      tiles.setAttribute("aria-label", word.toUpperCase());
+      tiles.append(...[...word].map(_tile));
+      return tiles;
+    }));
+    item.append(all);
     list.querySelector(".story-move--last")?.classList.remove("story-move--last");
     item.classList.add("story-move--last");
   }
-  if (more) {
-    const rest = _element("span", "story-move__more");
-    rest.append(...linkWords(more, others));
-    item.append(rest);
-  }
+  if (more) item.append(_element("span", "story-move__more", more));
   if (score !== undefined) item.append(_element("em", "", String(score)));
   list.append(item);
 }

@@ -2,9 +2,10 @@
  * Tile rack rendering, drag-and-drop, and tap-to-select interaction.
  */
 
-import { getLetterPoints } from "./constants.js?v=20261227s";
-import { lettersOf, sortOf, stands } from "./pairs.js?v=20261227s";
-import { playRackTiles } from "./sound.js?v=20261227s";
+import { getLetterPoints } from "./constants.js?v=20261227w";
+import { lettersOf, sortOf, stands } from "./pairs.js?v=20261227w";
+import { playRackTiles } from "./sound.js?v=20261227w";
+import { tileFace } from "./tile.js?v=20261227w";
 
 /** How long a tile slides to its new place on the rack, in milliseconds. */
 const SLIDE = 200;
@@ -23,6 +24,9 @@ let currentRack = [];
 
 /** @type {number|null} Selected tile index for tap-to-place. */
 let selectedTileIdx = null;
+
+/** @type {string|null} The tile that is on its way back from the board, and will be chosen here. */
+let returning = null;
 
 /** @type {Set<number>} Tile indices selected for exchange. */
 let exchangeSelection = new Set();
@@ -131,10 +135,14 @@ function _reconcileRackOrder(serverRack, gaps) {
  */
 export function updateRack(rack, gaps, played) {
   const known = localRackOrder.map((place) => (typeof place === "string" || played ? place : place.gapOf));
-  const chosen = localRackOrder[selectedTileIdx];
+  const before = localRackOrder;
+  const chosen = before[selectedTileIdx];
   localRackOrder = _reconcileRackOrder(rack, gaps);
   /* A hint can lay the chosen tile; the next tap must not lay another one instead */
   if (localRackOrder[selectedTileIdx] !== chosen) selectedTileIdx = null;
+  const back = localRackOrder.findIndex((place, i) => place === returning && typeof before[i] !== "string");
+  if (back >= 0) selectedTileIdx = back;
+  returning = null;
   _drawRack();
   return [...localRackOrder.keys()].filter((i) => {
     const place = localRackOrder[i];
@@ -198,14 +206,14 @@ function _drawRack() {
     }
     const sort = sortOf(letter);
     const tile = document.createElement("div");
-    tile.className = "rack-tile";
+    tile.className = "tile rack-tile";
     tile.dataset.idx = String(idx);
     tile.setAttribute("role", "listitem");
     tile.setAttribute("draggable", "true");
     tile.setAttribute("tabindex", "0");
 
     if (letter === "_") {
-      tile.classList.add("rack-tile--blank");
+      tile.classList.add("tile--blank");
     }
 
     if (exchangeMode && exchangeSelection.has(idx)) {
@@ -216,15 +224,15 @@ function _drawRack() {
 
     const points = [...lettersOf(letter)].map(getLetterPoints);
     if (sort) {
-      tile.classList.add("rack-pair");
+      tile.classList.add("tile--pair", "rack-pair");
       tile.append(...[...lettersOf(letter)].map((part, i) => {
         const half = document.createElement("span");
-        half.className = "rack-pair__half";
-        half.append(..._face(part, points[i]));
+        half.className = "tile__half";
+        half.append(...tileFace(part, points[i]));
         return half;
       }));
     } else {
-      tile.append(..._face(letter, points[0]));
+      tile.append(...tileFace(letter === "_" ? " " : letter, points[0]));
     }
 
     tile.addEventListener("click", () => {
@@ -332,16 +340,6 @@ function _drawRack() {
   });
 }
 
-/** The letter and its points, as they stand on a tile or on half of a pair. */
-function _face(letter, points) {
-  return [["letter", letter === "_" ? " " : letter.toUpperCase()], ["points", String(points)]].map(([part, text]) => {
-    const span = document.createElement("span");
-    span.className = `rack-tile__${part}`;
-    span.textContent = text;
-    return span;
-  });
-}
-
 function _nameOf(tile, points) {
   if (tile === "_") return "Tühi klots, 0 punkti";
   const [first, second] = lettersOf(tile).toUpperCase();
@@ -406,6 +404,11 @@ function _wantsNoMotion() {
  */
 export function getSelectedTileIdx() {
   return selectedTileIdx;
+}
+
+/** The player takes this tile back from the board: it is the chosen one when it lies on the rack again. */
+export function chooseReturning(tile) {
+  returning = tile;
 }
 
 /** Clear tile selection. */

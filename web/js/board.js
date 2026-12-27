@@ -8,7 +8,8 @@ import {
   ESTONIAN_LETTERS,
   PREMIUM_LABELS,
   PREMIUM_DESCRIPTIONS,
-} from "./constants.js?v=20261227s";
+} from "./constants.js?v=20261227w";
+import { tileFace } from "./tile.js?v=20261227w";
 
 /**
  * @typedef {object} BoardState
@@ -33,6 +34,9 @@ let onCellRightClick = null;
 
 /** @type {((row: number, col: number, dragged: string) => void)|null} */
 let _onTileDrop = null;
+
+/** What a tile that is dragged over the board says about itself begins with this. */
+const DRAG_PREFIX = "board:";
 
 /** An empty square with its premium label, and the star in the middle of the board. */
 function _buildCell(row, col) {
@@ -62,22 +66,29 @@ function _buildCell(row, col) {
 /** A tile with its value. A blank shows none, as on a real tile: it scores nothing. */
 function _buildTile(letter, isBlank = false) {
   const tile = document.createElement("div");
-  tile.className = "board-tile";
-
-  const letterSpan = document.createElement("span");
-  letterSpan.className = "board-tile__letter";
-  letterSpan.textContent = letter.toUpperCase();
-  tile.appendChild(letterSpan);
-
-  if (isBlank) {
-    tile.classList.add("board-tile--blank");
-  } else {
-    const pointsSpan = document.createElement("span");
-    pointsSpan.className = "board-tile__points";
-    pointsSpan.textContent = String(getLetterPoints(letter));
-    tile.appendChild(pointsSpan);
-  }
+  tile.className = "tile board-tile";
+  tile.classList.toggle("tile--blank", isBlank);
+  tile.append(...tileFace(letter, isBlank ? undefined : getLetterPoints(letter)));
   return tile;
+}
+
+/** Let the mouse drag a tile of this turn. A finger holds a square down to take the tile back. */
+function _letDrag(tile, row, col) {
+  if (!matchMedia("(pointer: fine)").matches) return;
+  tile.draggable = true;
+  tile.addEventListener("dragstart", (e) => {
+    e.dataTransfer.setData("text/plain", `${DRAG_PREFIX}${row},${col}`);
+    e.dataTransfer.effectAllowed = "move";
+    tile.classList.add("board-tile--dragging");
+  });
+  tile.addEventListener("dragend", () => tile.classList.remove("board-tile--dragging"));
+}
+
+/** @returns {{row: number, col: number}|null} The square, when what was dropped is a tile of the board. */
+export function draggedSquare(data) {
+  if (!data.startsWith(DRAG_PREFIX)) return null;
+  const [row, col] = data.slice(DRAG_PREFIX.length).split(",").map(Number);
+  return { row, col };
 }
 
 /**
@@ -87,7 +98,7 @@ function _buildTile(letter, isBlank = false) {
  * @param {(row: number, col: number) => void} callbacks.onCellClick
  * @param {(row: number, col: number) => void} callbacks.onCellRightClick
  * @param {(row: number, col: number, dragged: string) => void} [callbacks.onTileDrop] -
- *   with what the dragged tile says about itself (rack.js, card.js)
+ *   with what the dragged tile says about itself (rack.js, card.js, draggedSquare)
  */
 export function initBoard(container, callbacks) {
   onCellClick = callbacks.onCellClick;
@@ -187,12 +198,13 @@ export function updateBoard(state) {
       const tile = _buildTile(letter, isBlank);
       if (isNew) {
         tile.classList.add("board-tile--current-turn", `board-tile--${state.placement}`);
+        _letDrag(tile, row, col);
       }
       if (isRecent) {
         tile.classList.add("board-tile--last-move");
       }
       if (ofPair) {
-        tile.classList.add("board-tile--of-pair", ofPair.down ? "board-tile--down" : "board-tile--across");
+        tile.classList.add("tile--pair", "board-tile--of-pair", ofPair.down ? "board-tile--down" : "board-tile--across");
         tile.classList.add(ofPair.isFirst ? "board-tile--first" : "board-tile--last");
         if (ofPair.isFirst) {
           /* It covers the line between this square and the next one */
@@ -268,7 +280,7 @@ export function showBlankPicker(callback) {
 
   for (const letter of ESTONIAN_LETTERS) {
     const btn = document.createElement("button");
-    btn.className = "blank-picker__letter";
+    btn.className = "tile blank-picker__letter";
     btn.textContent = letter;
     btn.setAttribute("aria-label", `Vali täht ${letter}`);
     btn.addEventListener("click", () => {

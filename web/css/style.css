@@ -7,13 +7,6 @@
   --board-bg: #D4C4A8;
   --cell-empty: #E8DCC8;
   --grid-line: #B8A88A;
-  --tile-face: #F5E6C8;
-  --tile-border: #C4A882;
-  --tile-shadow: #B8A070;
-  --tile-letter: #1A1A1A;
-  --tile-points: #666666;
-  --blank-face: #E0D8C8;
-  --blank-letter: #6B6255;
 
   /* Premium squares */
   --tw-color: #CC3333;
@@ -443,27 +436,8 @@ body {
   gap: 6px;
 }
 
-.blank-picker__letter {
-  display: flex;
-  align-items: center;
-  justify-content: center;
-  width: 48px;
-  height: 48px;
-  border: 2px solid var(--panel-border);
-  border-radius: 6px;
-  background: var(--tile-face);
-  color: var(--tile-letter);
-  font-size: 18px;
-  font-weight: 700;
-  cursor: pointer;
-  transition: background 0.1s ease, border-color 0.1s ease;
-}
-
-.blank-picker__letter:hover {
-  background: var(--selected-ring);
-  border-color: var(--selected-ring);
-  color: var(--text-dark);
-}
+.blank-picker__letter { --tile-size: 48px; font-size: 27px; cursor: pointer; }
+.blank-picker__letter:hover { --ring: #E08A1C; }
 
 .info-modal {
   position: fixed;

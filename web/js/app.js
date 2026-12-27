@@ -3,9 +3,10 @@
  * Handles view routing (lobby <-> game) and orchestrates all modules.
  */
 
-import ScrabbleWebSocket from "./websocket.js?v=20261227s";
-import { closeBlankPicker, initBoard, updateBoard, dropTile, showBlankPicker } from "./board.js?v=20261227s";
+import ScrabbleWebSocket from "./websocket.js?v=20261227w";
+import { closeBlankPicker, draggedSquare, initBoard, updateBoard, dropTile, showBlankPicker } from "./board.js?v=20261227w";
 import {
+  chooseReturningLetter,
   clearSupplySelection,
   draggedSupplyLetter,
   drawFormTables,
@@ -14,17 +15,18 @@ import {
   isFromSupply,
   showCards,
   updateCard,
-} from "./card.js?v=20261227s";
-import { newsOf } from "./news.js?v=20261227s";
-import { finishLaying, firstMoveOnTheWay, initLaying, layMove, squaresOnTheWay, startLaying } from "./laying.js?v=20261227s";
-import { BAG_TIME, playArrival, playBag, playSignal, playTile, playTyping, setSound } from "./sound.js?v=20261227s";
-import { sortOf, squaresOf, stands } from "./pairs.js?v=20261227s";
+} from "./card.js?v=20261227w";
+import { newsOf } from "./news.js?v=20261227w";
+import { finishLaying, firstMoveOnTheWay, initLaying, layMove, squaresOnTheWay, startLaying } from "./laying.js?v=20261227w";
+import { BAG_TIME, playArrival, playBag, playSignal, playTile, playTyping, setSound } from "./sound.js?v=20261227w";
+import { sortOf, squaresOf, stands } from "./pairs.js?v=20261227w";
 import {
   initRack,
   setRackOfPairs,
   updateRack,
   dropRackTiles,
   getSelectedTileIdx,
+  chooseReturning,
   clearSelection,
   setExchangeMode,
   isExchangeMode,
@@ -32,10 +34,11 @@ import {
   resetRackOrder,
   shuffleRack,
   localToServerIdx,
-} from "./rack.js?v=20261227s";
-import { hideSlip, isSlipOpen, learnForms, toggleSlip } from "./slip.js?v=20261227s";
-import { EVENTS, fieldText, listOf, moveText, shortMoveText, storyOf } from "./story.js?v=20261227s";
-import { addMessage, addStoryMove, atEnd, colourClass, linkWords, typeMessage, typingTimes } from "./talk.js?v=20261227s";
+} from "./rack.js?v=20261227w";
+import { hideSlip, isSlipOpen, learnForms, toggleSlip } from "./slip.js?v=20261227w";
+import { EVENTS, fieldText, listOf, moveText, shortMoveText, storyOf } from "./story.js?v=20261227w";
+import { addMessage, addStoryMove, atEnd, colourClass, linkWords, typeMessage, typingTimes } from "./talk.js?v=20261227w";
+import { tileFace } from "./tile.js?v=20261227w";
 
 /* ------------------------------------------------------------------ */
 /*  State                                                              */
@@ -464,8 +467,8 @@ openGameBtn.addEventListener("click", () => {
 /** A letter on a tile, or a tile without one. */
 function _letterTile(letter) {
   const tile = document.createElement("i");
-  tile.className = "piece";
-  if (letter) tile.append(Object.assign(document.createElement("b"), { textContent: letter }));
+  tile.className = "tile piece";
+  if (letter) tile.append(...tileFace(letter));
   return tile;
 }
 
@@ -1281,10 +1284,10 @@ function _lineContent(isMyTurn) {
 
   if (game.state.score_preview.length > 0) return { kind: "good", text: _previewText() };
   if (_hasTilesPlaced()) return { text: "" };
-  if (game.noHint) return { text: _canExchange() ? TEXT.noHint() : TEXT.noHintNoExchange() };
 
   /* Placing a tile accepts the last move, so the button goes with it */
   const buttons = lastMove?.challengeable ? [challengeBtn] : [];
+  if (game.noHint) return { text: _canExchange() ? TEXT.noHint() : TEXT.noHintNoExchange(), buttons };
   const turn = isMyTurn ? TEXT.yourTurn : TEXT.waiting(game.state.players[game.state.current_player_index].name);
   if (isMyTurn && recent.length === 1) {
     return { text: moveText(recent[0], game.state.kind), turn, buttons, moves: recent };
@@ -1435,11 +1438,36 @@ function _mayLay() {
   return game !== null && _canAct() && !isExchangeMode();
 }
 
-/** Take the tile of this turn back from this square, if there is one. */
+/**
+ * Take the tile of this turn back from this square, if there is one. It is then
+ * the chosen tile, so the next tap can lay it on another square.
+ */
 function _takeBack(row, col) {
-  const isThere = game.state.current_turn_tiles.some((tile) => tile.row === row && tile.col === col);
-  if (isThere) ws.removeTile(row, col);
-  return isThere;
+  const { board, current_turn_tiles, blanks } = game.state;
+  const isHere = (tile) => tile.row === row && tile.col === col;
+  if (!current_turn_tiles.some(isHere)) return false;
+  ws.removeTile(row, col);
+  clearSelection();
+  clearSupplySelection();
+  const pair = _pairOfTurn({ row, col });
+  if (_isSupplyTile({ row, col })) chooseReturningLetter(board[row][col]);
+  else if (pair) chooseReturning((pair.down ? "|" : "-") + pair.text);
+  else chooseReturning(blanks.some(isHere) ? "_" : board[row][col]);
+  return true;
+}
+
+/** The pair of this turn that covers this square. */
+function _pairOfTurn({ row, col }) {
+  return game.state.current_pairs.find((pair) =>
+    squaresOf(pair).some((square) => square.row === row && square.col === col));
+}
+
+/** Take a tile of this turn to another square. A pair can come to lie over one of its own two squares. */
+function _moveTile(from, to) {
+  const isSame = from.row === to.row && from.col === to.col;
+  const pair = _pairOfTurn(from);
+  const isFree = game.state.board[to.row][to.col] === null || (pair && pair === _pairOfTurn(to));
+  if (!isSame && isFree) ws.moveTile(from.row, from.col, to.row, to.col);
 }
 
 /* A player drags a tile to the board, or chooses it and then clicks on a
@@ -1473,11 +1501,14 @@ function _layRackTile(row, col, localIdx, half = 0) {
   else lay();
 }
 
-/** @param {string} dragged - what the tile says about itself, see rack.js and card.js */
+/** @param {string} dragged - what the tile says about itself, see rack.js, card.js and board.js */
 function _handleBoardTileDrop(row, col, dragged) {
   if (!_mayLay()) return;
   const supplyLetter = draggedSupplyLetter(dragged);
-  if (supplyLetter) {
+  const from = draggedSquare(dragged);
+  if (from) {
+    _moveTile(from, { row, col });
+  } else if (supplyLetter) {
     _laySupplyTile(row, col, supplyLetter);
   } else {
     const [localIdx, half] = dragged.split("/").map(Number);

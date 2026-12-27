@@ -13,7 +13,7 @@
   <meta property="og:locale" content="et_EE">
   <!-- The server gives the picture a full address (first_page in app.py). There is
        no og:url on purpose: it would take the code of the room out of an invitation -->
-  <meta property="og:image" content="img/share.jpg?v=20261226x">
+  <meta property="og:image" content="img/share.jpg?v=20261227w">
   <meta property="og:image:type" content="image/jpeg">
   <meta property="og:image:width" content="1200">
   <meta property="og:image:height" content="630">
@@ -23,22 +23,23 @@
   <link rel="icon" href="img/icon.svg?v=20261226x" type="image/svg+xml">
   <link rel="alternate icon" href="img/icon-48.png?v=20261226x" type="image/png" sizes="48x48">
   <link rel="apple-touch-icon" href="img/icon-180.png?v=20261226x">
-  <link rel="stylesheet" href="css/fonts.css?v=20261227s">
-  <link rel="stylesheet" href="css/style.css?v=20261227s">
-  <link rel="stylesheet" href="css/board.css?v=20261227s">
-  <link rel="stylesheet" href="css/table.css?v=20261227s">
-  <link rel="stylesheet" href="css/surface.css?v=20261227s">
-  <link rel="stylesheet" href="css/card.css?v=20261227s">
-  <link rel="stylesheet" href="css/domino.css?v=20261227s">
-  <link rel="stylesheet" href="css/talk.css?v=20261227s">
-  <link rel="stylesheet" href="css/slip.css?v=20261227s">
-  <link rel="stylesheet" href="css/candle.css?v=20261227s">
-  <link rel="stylesheet" href="css/view3d.css?v=20261227s">
-  <link rel="stylesheet" href="css/first.css?v=20261227s">
-  <link rel="stylesheet" href="css/responsive.css?v=20261227s">
-  <link rel="stylesheet" href="css/help.css?v=20261227s">
-  <link rel="stylesheet" href="css/looks.css?v=20261227s">
-  <link rel="stylesheet" href="css/column.css?v=20261227s">
+  <link rel="stylesheet" href="css/fonts.css?v=20261227w">
+  <link rel="stylesheet" href="css/style.css?v=20261227w">
+  <link rel="stylesheet" href="css/tile.css?v=20261227w">
+  <link rel="stylesheet" href="css/board.css?v=20261227w">
+  <link rel="stylesheet" href="css/table.css?v=20261227w">
+  <link rel="stylesheet" href="css/surface.css?v=20261227w">
+  <link rel="stylesheet" href="css/card.css?v=20261227w">
+  <link rel="stylesheet" href="css/domino.css?v=20261227w">
+  <link rel="stylesheet" href="css/talk.css?v=20261227w">
+  <link rel="stylesheet" href="css/slip.css?v=20261227w">
+  <link rel="stylesheet" href="css/candle.css?v=20261227w">
+  <link rel="stylesheet" href="css/view3d.css?v=20261227w">
+  <link rel="stylesheet" href="css/first.css?v=20261227w">
+  <link rel="stylesheet" href="css/responsive.css?v=20261227w">
+  <link rel="stylesheet" href="css/help.css?v=20261227w">
+  <link rel="stylesheet" href="css/looks.css?v=20261227w">
+  <link rel="stylesheet" href="css/column.css?v=20261227w">
 </head>
 <body>
 
@@ -51,7 +52,7 @@
 
     <div class="first__page">
       <header class="first__head">
-        <h1 class="first__title">Eesti Scrabble</h1>
+        <h1 class="first__title first__title--name"><img class="wordmark" src="img/wordmark.svg?v=20261227w" width="222" height="69" alt="Eesti Scrabble"></h1>
         <p class="first__sub">Mängi üksi või kuni neljakesi</p>
       </header>
 
@@ -65,13 +66,13 @@
       <div class="kinds">
         <div class="kinds__row" id="kind-row" role="radiogroup" aria-label="Mäng">
           <button type="button" class="kind" role="radio" aria-checked="true" data-kind="classic">
-            <i class="piece" aria-hidden="true"><b>Õ</b><small>4</small></i>Tavaline
+            <i class="tile piece" aria-hidden="true"><b class="tile__letter">Õ</b><small class="tile__points">4</small></i>Tavaline
           </button>
           <button type="button" class="kind" role="radio" aria-checked="false" data-kind="forms">
-            <i class="piece piece--card" aria-hidden="true"><b>-ga</b></i>Vormimäng
+            <i class="paper-field" aria-hidden="true"><b>-ga</b></i>Vormimäng
           </button>
           <button type="button" class="kind" role="radio" aria-checked="false" data-kind="domino">
-            <i class="piece piece--pair" aria-hidden="true"><span><b>K</b><small>1</small></span><span><b>A</b><small>1</small></span></i>Doomino
+            <i class="tile tile--pair piece piece--pair" aria-hidden="true"><span class="tile__half"><b class="tile__letter">K</b><small class="tile__points">1</small></span><span class="tile__half"><b class="tile__letter">A</b><small class="tile__points">1</small></span></i>Doomino
           </button>
         </div>
         <div id="kind-lines" aria-live="polite">
@@ -122,7 +123,7 @@
         <div class="join">
           <label for="room-code-input">Liitu koodiga</label>
           <div class="code">
-            <i class="piece" aria-hidden="true"></i><i class="piece" aria-hidden="true"></i><i class="piece" aria-hidden="true"></i><i class="piece" aria-hidden="true"></i>
+            <i class="tile piece" aria-hidden="true"></i><i class="tile piece" aria-hidden="true"></i><i class="tile piece" aria-hidden="true"></i><i class="tile piece" aria-hidden="true"></i>
             <input type="text" id="room-code-input" maxlength="4" autocomplete="off" autocapitalize="characters" spellcheck="false" aria-describedby="code-error">
           </div>
           <button id="join-btn" class="key">Liitu</button>
@@ -336,7 +337,7 @@
       <!-- A notebook with index tabs (help.css) -->
       <div class="info-modal__card" role="dialog" aria-modal="true" aria-label="Abi">
         <div class="help__head">
-          <h2 class="help__title" aria-label="Eesti Scrabble"><span aria-hidden="true"><span>E</span><span>E</span><span>S</span><span>T</span><span>I</span></span><span aria-hidden="true"><span>S</span><span>C</span><span>R</span><span>A</span><span>B</span><span>B</span><span>L</span><span>E</span></span></h2>
+          <h2 class="help__title"><img class="wordmark" src="img/wordmark.svg?v=20261227w" width="222" height="69" alt="Eesti Scrabble"></h2>
           <button type="button" id="info-close" class="help__close" aria-label="Sulge">✕</button>
         </div>
         <div class="help__tabs" role="tablist" aria-label="Abi">
@@ -350,7 +351,7 @@
           <section id="help-how" class="help__part help__how" role="tabpanel" aria-labelledby="help-tab-how">
             <ul>
               <li>Vali riiulilt täht ja siis laualt ruut, kuhu selle paned. Arvutis saad tähti ka lohistada.</li>
-              <li>Kuni käik on kinnitamata, saad tähe tagasi võtta: vajuta laual selle peale.</li>
+              <li>Kuni käik on kinnitamata, saad tähe tagasi võtta: vajuta laual selle peale. Täht läheb riiulile ja on seal juba valitud, nii et saad kohe laualt uue ruudu valida. Arvutis võid tähe ka otse ühelt ruudult teisele lohistada.</li>
               <li>Riiulil saad tähti lohistades ümber järjestada. Telefonis hoia enne lohistamist sõrme hetk tähel.</li>
               <li>Värvilised ruudud: <span class="help__square help__square--tw">3×S</span> ja <span class="help__square help__square--dw">2×S</span> annavad kogu sõna punktid kolme- või kahekordselt, <span class="help__square help__square--tl">3×T</span> ja <span class="help__square help__square--dl">2×T</span> ainult sellel ruudul oleva tähe punktid.</li>
               <li>Kui paned ühe käiguga lauale kõik seitse tähte, saad 50 lisapunkti.</li>
@@ -448,6 +449,6 @@
     </div>
   </div>
 
-  <script type="module" src="js/app.js?v=20261227s"></script>
+  <script type="module" src="js/app.js?v=20261227w"></script>
 </body>
 </html>
