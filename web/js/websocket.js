@@ -67,12 +67,9 @@ class ScrabbleWebSocket {
       };
 
       this.#ws.onmessage = (event) => {
-        try {
-          const data = JSON.parse(event.data);
-          this.#dispatch(data);
-        } catch (e) {
-          console.error("Failed to parse message:", e);
-        }
+        /* An error of a handler goes on to the console of the browser: caught
+           here, a broken page looks like a broken message */
+        this.#dispatch(JSON.parse(event.data));
       };
     });
   }
