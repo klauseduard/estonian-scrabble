@@ -179,7 +179,8 @@
 
   .table[data-talk="paper"] #chat-messages .story-move { display: grid; grid-column: var(--seat); grid-template-columns: minmax(0, 1fr) max-content; align-content: start; column-gap: 6px; }
   .table[data-talk="paper"] .story-move b { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); }
-  .table[data-talk="paper"] .story-move__word { grid-column: 1; justify-self: start; font-weight: 600; letter-spacing: 0.02em; overflow-wrap: anywhere; text-decoration: none; }
+  .table[data-talk="paper"] .story-move__words { grid-column: 1; }
+  .table[data-talk="paper"] .story-move__word { font-weight: 600; letter-spacing: 0.02em; overflow-wrap: anywhere; text-decoration: none; }
   .table[data-talk="paper"] .story-move em { grid-area: 1 / 2; color: #1f2a35; font-variant-numeric: tabular-nums; }
   .table[data-talk="paper"] .story-move__more { grid-column: 1 / -1; font-size: 0.82em; color: var(--soft); }
   .table[data-talk="paper"] .story-move--last .story-move__word { margin: 0 -4px; padding: 0 4px; background: linear-gradient(transparent 10%, rgba(240, 190, 60, 0.62) 10% 92%, transparent 92%); }

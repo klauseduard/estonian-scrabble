@@ -4,8 +4,8 @@
  * so tests/page/ tries it without a browser.
  */
 
-import { fieldName, fieldOf } from "./card.js?v=20261227u";
-import { eitherOf } from "./forms.js?v=20261227u";
+import { fieldName, fieldOf } from "./card.js?v=20261227v";
+import { eitherOf } from "./forms.js?v=20261227v";
 
 /** "A", "A ja B", "A, B ja C" */
 export function listOf(words) {
@@ -64,7 +64,7 @@ export const EVENTS = {
 
 /**
  * The parts of a move in the list of moves.
- * @returns {{name: string, more: string, word?: string, others?: string[], score?: number}}
+ * @returns {{name: string, more: string, words?: string[], score?: number}}
  */
 export function storyOf(move, kind) {
   const hint = move.hint ? "(küsis vihjet)" : "";
@@ -73,22 +73,17 @@ export function storyOf(move, kind) {
     const more = [shortMoveText(move, kind), late, hint].filter(Boolean).join(" ");
     return { name: move.challenged ?? move.player_name, more };
   }
-  /* The longest word is the one that the player meant; the others came of it */
-  const words = move.words.map((entry) => entry.word);
-  const main = words.reduce((best, word) => (word.length > best.length ? word : best));
-  words.splice(words.indexOf(main), 1);
-  const came = [
-    ...(words.length ? [`+ ${words.join(", ").toUpperCase()}`] : []),
-    ...(move.bonus ? [`+${move.bonus}`] : []),
-  ];
+  /* The longest word is the one that the player meant, so it stands first */
+  const words = move.words.map((entry) => entry.word).sort((a, b) => b.length - a.length);
+  const bonus = move.bonus ? `+${move.bonus}` : "";
   const marked = move.claim ? fieldText(move.claim) : "";
   const more = [
-    ...came,
-    marked && came.length ? `· ${marked}` : marked,
+    bonus,
+    marked && bonus ? `· ${marked}` : marked,
     ...(move.forced ? ["⚠"] : []),
     hint,
   ].filter(Boolean).join(" ");
-  return { name: move.player_name, word: main, more, others: words, score: move.total_score };
+  return { name: move.player_name, words, more, score: move.total_score };
 }
 
 function _wordsOf(move) {

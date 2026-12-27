@@ -39,15 +39,19 @@
 .story-move[hidden] { display: none !important; }  /* its tiles are still on their way to the board */
 
 /* Three columns that start at the same place in each line: name, word, points */
-.table[data-talk="story"] .story-move { display: grid; grid-template-columns: 5.2em minmax(0, 1fr) max-content; gap: 0 10px; align-items: center; }
+.table[data-talk="story"] .story-move { display: grid; grid-template-columns: 5.2em minmax(0, 1fr) max-content; gap: 0 10px; align-items: start; }
+/* The name and the score stand beside the first line of words */
+.table[data-talk="story"] .story-move:has(.story-move__word) > :is(b, em) { line-height: 20px; }
 .story-move b { min-width: 0; margin: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .table[data-talk="story"] .story-move b { font-size: 0.86em; font-weight: 600; }
 .story-move em { font-style: normal; font-weight: 700; }
 .table[data-talk="story"] .story-move em { grid-area: 1 / 3; text-align: right; font-variant-numeric: tabular-nums; }
 /* The tiles share the width that there is, so that a long word stays in one line */
-.table[data-talk="story"] .story-move__word { grid-area: 1 / 2; display: flex; gap: 1px; container-type: inline-size; }
+.table[data-talk="story"] .story-move__words { grid-area: 1 / 2; display: flex; flex-wrap: wrap; gap: 4px 9px; container-type: inline-size; }
+.table[data-talk="story"] .story-move__word { display: flex; gap: 1px; }
 .table[data-talk="story"] .story-move__word .mini-tile { --size: min(20px, calc(100cqw / var(--letters) - 1px)); --tile-shadow: inset 0 calc(var(--strip) * -1) 0 var(--tile-side); }
-/* The other looks write the word instead of laying it */
+/* The other looks write the words instead of laying them */
+.table:not([data-talk="story"]) .story-move__word + .story-move__word::before { content: ", "; display: inline-block; white-space: pre; }
 .table:not([data-talk="story"]) .story-move__word { text-decoration: underline dotted 1px rgba(255, 255, 255, 0.38); }
 .table:not([data-talk="story"]) .story-move__word .mini-tile { display: inline; padding: 0; outline: 0; background: none; box-shadow: none; color: inherit; font: inherit; }
 .story-move__more { min-width: 0; font-size: 0.86em; color: var(--text-muted); }
@@ -79,7 +83,7 @@
 .table[data-talk="tiles"] .story-move > .mini-tile { display: inline-grid; grid-row: 1 / span 2; align-self: start; }
 .table[data-talk="tiles"] .story-move b { grid-column: 2 / 4; font-size: 0.86em; line-height: 1.2; }
 .table[data-talk="tiles"] .story-move em { grid-area: 1 / 4 / span 2; align-self: center; }
-.table[data-talk="tiles"] .story-move__word { grid-area: 2 / 2; }
+.table[data-talk="tiles"] .story-move__words { grid-area: 2 / 2; }
 .table[data-talk="tiles"] .story-move__more { grid-area: 2 / 3; }
 .table[data-talk="tiles"] .story-move b + .story-move__more { grid-column: 2 / 4; }
 
