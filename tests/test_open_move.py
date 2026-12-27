@@ -103,7 +103,7 @@ class TestApprovalAndChallenge(_OpenMoveScenario):
         self._send(room, ws["Bob"], "force_ack")
         self.assertEqual(self._results(ws["Alice"]), ["withdrawn"])
         self._send(room, ws["Carol"], "force_ack")
-        self.assertTrue(self._frames(ws["Alice"], "force_approved"))
+        self.assertIsNone(self._last_state(ws["Alice"])["approval"])
         self._send(room, ws["Bob"], "pass_turn")
         self._send(room, ws["Alice"], "challenge_accept")  # too late
         self.assertEqual(self._errors(ws["Alice"]), [app_module._ERR_CHALLENGE_OVER])
@@ -199,7 +199,8 @@ class TestTheGameWaitsForTheAnswer(_OpenMoveScenario):
         async def meanwhile(_seconds):
             await app_module._dispatch(ws["Carol"], room, {"action": "challenge"})
 
-        with patch("server.app.asyncio.sleep", meanwhile):
+        never = patch("server.app._answer_timeout", MagicMock(return_value=None))
+        with patch("server.app.asyncio.sleep", meanwhile), never:
             self._run(_REAL_COMPUTER_TURN(room))
         self.assertEqual([move["action"] for move in room.move_history], ["word"])
         self._send(room, ws["Alice"], "challenge_accept")
@@ -265,6 +266,100 @@ class TestTheGameWaitsForTheAnswer(_OpenMoveScenario):
         self.assertEqual(self._last_state(ws["Bob"])["challenge"], {**told, "yours": False})
 
 
+class TestTheWaitHasAnEnd(_OpenMoveScenario):
+    def test_the_move_stands_when_its_player_does_not_answer(self):
+        room, ws = self._start("Alice", "AI", "Carol")
+        self._play(room, ws["Alice"])
+        self.computer.reset_mock()
+        with patch("server.app._ANSWER_SECONDS", 0):
+            self._send(room, ws["Carol"], "challenge")
+            self._run(asyncio.sleep(0.01))
+        self.assertEqual(self._results(ws["Alice"]), ["lapsed"])
+        self.assertIsNone(self._last_state(ws["Alice"])["challenge"])
+        self.computer.assert_called_once()
+
+    def test_the_time_to_answer_belongs_to_one_challenge(self):
+        room, ws = self._start("Alice", "Bob", "Carol")
+        self._play(room, ws["Alice"])
+        with patch("server.app._ANSWER_SECONDS", 0.02):
+            self._send(room, ws["Carol"], "challenge")
+        self._send(room, ws["Alice"], "challenge_refuse")
+        self._send(room, ws["Bob"], "challenge")
+        self._run(asyncio.sleep(0.04))
+        self.assertEqual(self._results(ws["Alice"]), ["refused"])
+
+    def test_nobody_challenges_the_same_word_again(self):
+        room, ws = self._start("Alice", "Bob", "Carol")
+        self._play(room, ws["Alice"])
+        for name in ("Carol", "Bob"):  # each of them once
+            self.assertTrue(self._last_state(ws[name])["last_move"]["challengeable"])
+            self._send(room, ws[name], "challenge")
+            self._send(room, ws["Alice"], "challenge_refuse")
+            self.assertFalse(self._last_state(ws[name])["last_move"]["challengeable"])
+            self._send(room, ws[name], "challenge")
+            self.assertEqual(self._errors(ws[name]), [app_module._ERR_NOT_CHALLENGEABLE])
+            self.assertFalse(self._last_state(ws["Bob"])["must_wait"])
+
+    def test_an_unknown_word_can_be_challenged_again_because_it_waits_anyway(self):
+        room, ws = self._start("Alice", "Bob")
+        self._play(room, ws["Alice"], known=False)
+        for _ in range(2):
+            self._send(room, ws["Bob"], "challenge")
+            self._send(room, ws["Alice"], "challenge_refuse")
+        self.assertEqual(self._errors(ws["Bob"]), [])
+
+
+class TestSomebodyLeaves(_OpenMoveScenario):
+    def test_no_approval_is_expected_of_a_player_who_has_left_the_game(self):
+        for when in ("before", "after"):
+            with self.subTest(when=when):
+                room, ws = self._start("Alice", "Bob", "Carol")
+                if when == "before":
+                    self._send(room, ws["Carol"], "leave_room")
+                self._play(room, ws["Alice"], known=False)
+                if when == "after":
+                    self._send(room, ws["Carol"], "leave_room")
+                self.assertTrue(self._last_state(ws["Bob"])["approval"]["yours"])
+                self._send(room, ws["Bob"], "force_ack")
+                self.assertIsNone(self._last_state(ws["Alice"])["approval"])
+                self.assertFalse(self._last_state(ws["Bob"])["must_wait"])
+
+    def test_the_last_one_to_approve_leaves(self):
+        room, ws = self._start("Alice", "Bob", "Carol")
+        self._play(room, ws["Alice"], known=False)
+        self._send(room, ws["Bob"], "force_ack")
+        self._send(room, ws["Carol"], "leave_room")
+        self.assertIsNone(self._last_state(ws["Alice"])["approval"])
+
+    def test_a_lost_connection_is_waited_for(self):
+        room, ws = self._start("Alice", "Bob")
+        self._play(room, ws["Alice"], known=False)
+        self._leave(room, ws["Bob"])
+        self.assertTrue(room.game_waits)
+
+    def test_a_player_who_returns_is_asked_again(self):
+        room, ws = self._start("Alice", "Bob", "Carol")
+        self._send(room, ws["Carol"], "leave_room")
+        ws["Carol"], _ = self._join(room, "Carol")
+        self._play(room, ws["Alice"], known=False)
+        self.assertTrue(self._last_state(ws["Carol"])["approval"]["yours"])
+
+    def test_no_word_waits_when_nobody_is_left_to_approve_it(self):
+        room, ws = self._start("Alice", "Bob")
+        self._send(room, ws["Bob"], "leave_room")
+        self._play(room, ws["Alice"], known=False)
+        self.assertEqual(self._errors(ws["Alice"]), [app_module._ERR_NOBODY_TO_APPROVE])
+        self.assertIsNone(room.open_move)
+
+    def test_an_unknown_word_goes_when_its_author_is_away(self):
+        room, ws = self._start("Alice", "Bob", "Carol")
+        self._play(room, ws["Alice"], known=False)
+        self._leave(room, ws["Alice"])
+        self._send(room, ws["Bob"], "challenge")
+        self.assertEqual(self._results(ws["Carol"]), ["accepted"])
+        self.assertEqual(room.game.players[0].score, 0)
+
+
 class TestTimeDuringAChallenge(_OpenMoveScenario):
     def test_the_time_of_the_turn_stands_still_and_goes_on(self):
         room, ws = self._start("Alice", "Bob", "Carol")
@@ -296,6 +391,28 @@ class TestTimeDuringAChallenge(_OpenMoveScenario):
         self._send(room, ws["Bob"], "challenge")
         self._send(room, ws["Alice"], "challenge_accept")
         self.assertEqual(room.turn_time_remaining(), 60)
+
+    def test_a_turn_ends_only_once_when_the_time_is_up_meanwhile(self):
+        """The time of a challenger who plays on could run out during the messages about that."""
+        for action, data in (("pass_turn", {}), ("exchange_tiles", {"tile_indices": [0, 1]})):
+            with self.subTest(action=action):
+                room, ws = self._start("Alice", "Bob")
+                room.turn_time_limit = 60
+                self._play(room, ws["Alice"])
+                for socket in ws.values():  # a connection that takes its time
+
+                    async def slow(_frame):
+                        await asyncio.sleep(0.002)
+
+                    socket.send_json.side_effect = slow
+                room._turn_deadline -= 59.8
+                self._send(room, ws["Bob"], "challenge")
+                racks = [player.rack[:] for player in room.game.players]
+                self._send(room, ws["Bob"], action, **data)
+                self.assertEqual(len(room.move_history), 2)
+                self.assertEqual(room.game.current_player_idx, 0)
+                self.assertFalse(room.game.game_over)
+                self.assertEqual(room.game.players[0].rack[: len(racks[0])], racks[0])
 
     def test_the_chess_clock_stands_still(self):
         room, ws = self._start("Alice", "Bob")

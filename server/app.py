@@ -27,7 +27,7 @@ from wordlist import make_wordlist
 
 from .admin import create_router
 from .open_move import OpenMove
-from .room import Room, RoomManager
+from .room import Room, RoomManager, send
 from .serialization import serialize_game_over, serialize_offer
 from .word_log import PATH_ENV, WordLog
 
@@ -102,6 +102,8 @@ _GAME_TIME_LIMITS = frozenset({300, 900, 1500})
 # the first page offers the way back to a game that was closed in the morning.
 _EMPTY_GAME_SECONDS = 6 * 60 * 60
 _EMPTY_WAITING_SECONDS = 10 * 60
+# How long the game waits for a player whose move is challenged
+_ANSWER_SECONDS = 60
 
 # What a player reads when the server refuses something. The texts are short,
 # because most of them are seen for a few seconds in a small box.
@@ -120,7 +122,7 @@ _ERR_ROOM_FULL = "See tuba on juba täis, aga võid ise luua uue mängu."
 _ERR_AWAITING_FORCE_ACKS = (
     "Oota, kuni kõik mängijad on programmi arvates lubamatu sõna heaks kiitnud"
 )
-_ERR_AWAITING_ANSWER = "Oota, kuni vaidlustatud käigu tegija on vastanud"
+_ERR_AWAITING_ANSWER = "Oota, kuni käigu teinud mängija on vastanud"
 _ERR_NO_GAME = "Mäng praegu ei käi"
 _ERR_NOT_YOUR_TURN = "Praegu ei ole sinu käik"
 _ERR_ALREADY_STARTED = "Mäng juba käib"
@@ -140,13 +142,15 @@ _ERR_BAG_LACKS_SORT = "Neid klotse ei saa vahetada: kotis on sama liiki klotse l
 _ERR_NO_BLANK_THERE = "Sellel ruudul ei ole tühja klotsi"
 _ERR_NOT_CHALLENGEABLE = "Viimast käiku ei saa vaidlustada"
 _ERR_NOT_IN_ROOM = "Sa ei mängi selles mängus kaasa"
-_ERR_AUTHOR_AWAY = "Seda käiku ei saa praegu vaidlustada: selle tegija ühendus on katkenud"
+_ERR_AUTHOR_AWAY = (
+    "Seda käiku ei saa praegu vaidlustada, sest käigu teinud mängija ühendus on katkenud"
+)
 _ERR_OWN_MOVE = "Oma käiku ei saa vaidlustada"
 _ERR_CHALLENGE_PENDING = "See käik on juba vaidlustatud"
 _ERR_CHALLENGE_OVER = "See vaidlus on juba lõppenud"
 _ERR_NOT_CHALLENGED = "Vastata saab ainult see, kelle käik vaidlustati"
 _ERR_NO_ROOM = "Loo kõigepealt mäng või liitu mõne mänguga"
-_ERR_AGAINST_AI_ONLY = "Arvuti vastu ei saa sõnastikuväliseid sõnu mängida"
+_ERR_NOBODY_TO_APPROVE = "Mängus ei ole teisi inimesi, kes saaksid selle sõna heaks kiita"
 # The player did nothing wrong: the page sent something that the server cannot read
 _ERR_BAD_REQUEST = "Programmis tekkis viga. Laadi leht uuesti."
 
@@ -305,7 +309,7 @@ async def _send_error(ws: WebSocket, message: str, code: Optional[str] = None, *
     frame = {"type": "error", "message": message, **details}
     if code is not None:
         frame["code"] = code
-    await ws.send_json(frame)
+    await send(ws, frame)
 
 
 async def _send_bad_request(ws: WebSocket, detail: str):
@@ -313,7 +317,7 @@ async def _send_bad_request(ws: WebSocket, detail: str):
 
     The player gets a text that helps; *detail* is for whoever looks for the fault.
     """
-    await ws.send_json({"type": "error", "message": _ERR_BAD_REQUEST, "detail": detail})
+    await send(ws, {"type": "error", "message": _ERR_BAD_REQUEST, "detail": detail})
 
 
 def _get_int(data: Dict[str, Any], key: str) -> Optional[int]:
@@ -415,9 +419,10 @@ async def _pass(room: Room, text: str = "{} jättis käigu vahele.", **mark: Any
     game = room.game
     player_name = game.current_player.name
     move = {"action": "pass", "player_name": player_name, "seat": game.current_player_idx, **mark}
-    await _settle_last_move(room)
+    given_up = _settle_last_move(room)
     game.next_player()
     room.record_move(move)
+    await _tell_given_up(room, given_up)
     await _announce(room, text.format(player_name), about_move=True)
     await _go_on(room)
 
@@ -624,7 +629,8 @@ async def _handle_create_room(ws: WebSocket, data: Dict[str, Any]) -> Optional[R
     ):
         room.turn_time_limit = turn_limit
     player_index = room.add_player(player_name, ws)
-    await ws.send_json(
+    await send(
+        ws,
         {
             "type": "room_created",
             "room_code": room.code,
@@ -633,14 +639,15 @@ async def _handle_create_room(ws: WebSocket, data: Dict[str, Any]) -> Optional[R
             "kind": room.kind,
             "public": room.public,
             "seat_token": room.players[player_index]["token"],
-        }
+        },
     )
     return room
 
 
 async def _send_room_joined(ws: WebSocket, room: Room, player_index: int):
     """Tell a player what the waiting room that they entered looks like."""
-    await ws.send_json(
+    await send(
+        ws,
         {
             "type": "room_joined",
             "room_code": room.code,
@@ -651,7 +658,7 @@ async def _send_room_joined(ws: WebSocket, room: Room, player_index: int):
             "kind": room.kind,
             "public": room.public,
             "seat_token": room.players[player_index]["token"],
-        }
+        },
     )
 
 
@@ -700,14 +707,15 @@ async def _handle_join_room(ws: WebSocket, data: Dict[str, Any]) -> Room | None:
         if not room.started:
             await _send_room_joined(ws, room, player_index)
             return room
-        await ws.send_json(
+        await send(
+            ws,
             {
                 "type": "reconnected",
                 "room_code": room.code,
                 "player_index": player_index,
                 "players": [p["name"] for p in room.players],
                 "seat_token": room.players[player_index]["token"],
-            }
+            },
         )
         await room.broadcast(
             {
@@ -721,7 +729,7 @@ async def _handle_join_room(ws: WebSocket, data: Dict[str, Any]) -> Room | None:
                 _arm_turn_timer(room)  # time stood still while the room was empty
             await room.send_game_state(player_index)
             if room.game.game_over:
-                await ws.send_json(serialize_game_over(room.game, room.time_penalties()))
+                await send(ws, serialize_game_over(room.game, room.time_penalties()))
         return room
 
     if room.started:
@@ -736,7 +744,10 @@ async def _handle_join_room(ws: WebSocket, data: Dict[str, Any]) -> Room | None:
         await _send_error(ws, _ERR_ROOM_FULL, code="room_full")
         return None
 
-    if room.is_name_taken(player_name):
+    returning = room.take_absent(data.get("seat_token"))
+    if returning is not None:
+        player_name = returning["name"]
+    elif room.is_name_taken(player_name):
         await _send_error(
             ws, "See nimi on toas juba kasutusel — vali teine nimi", code="name_taken"
         )
@@ -748,10 +759,8 @@ async def _handle_join_room(ws: WebSocket, data: Dict[str, Any]) -> Room | None:
     await _announce_player(room, player_index)
     if room.rematch_open:
         # A player who returns completes the group; a new friend does not
-        returned = player_name in room.absent
-        if returned:
-            room.absent.remove(player_name)
-        await _go_on_with_rematch(room, enough=returned and room.connected_count >= 2)
+        complete = returning is not None and room.connected_count >= 2
+        await _go_on_with_rematch(room, enough=complete)
     return room
 
 
@@ -797,7 +806,7 @@ async def _start_game(room: Room):
     # Nobody waits for them any more, so the invitation on their screen goes
     left_out, room.viewers, room.absent, room.rematch_open = room.viewers, [], [], False
     for viewer in left_out:
-        await viewer["ws"].send_json({"type": "rematch", "players": [], "waiting_for": []})
+        await send(viewer["ws"], {"type": "rematch", "players": [], "waiting_for": []})
     first_player_name = room.game.players[0].name
     await room.broadcast(
         {
@@ -822,9 +831,9 @@ async def _send_rematch_status(room: Room):
     }
     for i, player in enumerate(room.players):
         if player["ws"] is not None:
-            await player["ws"].send_json({**status, "player_index": i, "is_host": i == 0})
+            await send(player["ws"], {**status, "player_index": i, "is_host": i == 0})
     for viewer in room.viewers:
-        await viewer["ws"].send_json({**status, "player_index": None, "is_host": False})
+        await send(viewer["ws"], {**status, "player_index": None, "is_host": False})
 
 
 async def _go_on_with_rematch(room: Room, enough: bool):
@@ -917,18 +926,34 @@ async def _game_on_turn(ws: WebSocket, room: Room) -> Optional[GameState]:
     return game
 
 
-async def _settle_last_move(room: Room):
+def _settle_last_move(room: Room) -> Optional[Dict[str, str]]:
     """The next player has acted, so the last move stands for good.
 
     Only the player who challenged it can act before the answer, and gives
-    the challenge up by that (see Room.must_wait).
+    the challenge up by that (see Room.must_wait). The result is for
+    _tell_given_up. That comes after the action: while a message is on its
+    way, other messages and the end of the time find a finished turn.
     """
     given_up = _names_of_challenge(room)
     room.settle_last_move()
+    return given_up
+
+
+async def _tell_given_up(room: Room, given_up: Optional[Dict[str, str]]):
+    """Tell that the challenger played on, if there was a challenge."""
     if given_up is not None:
-        _arm_turn_timer(room)
         text = f"{given_up['challenger']} loobus vaidlustamisest ja käik jäi kehtima."
         await _tell_end_of_challenge(room, given_up, "withdrawn", text)
+
+
+async def _show_tiles_of_turn(room: Room):
+    """The player has laid tiles, so the last move stands, and everybody sees the board."""
+    given_up = _settle_last_move(room)
+    room.game.validate_current_placement()
+    if given_up is not None:
+        _arm_turn_timer(room)  # the time stood still during the challenge
+        await _tell_given_up(room, given_up)
+    await room.broadcast_game_state()
 
 
 async def _handle_place_tile(ws: WebSocket, room: Room, data: Dict[str, Any]):
@@ -963,10 +988,7 @@ async def _handle_place_tile(ws: WebSocket, room: Room, data: Dict[str, Any]):
         is_taken = game.board[row][col] is not None
         await _send_error(ws, _ERR_SQUARE_TAKEN if is_taken else _ERR_PAIR_ROOM)
         return
-    await _settle_last_move(room)
-
-    game.validate_current_placement()
-    await room.broadcast_game_state()
+    await _show_tiles_of_turn(room)
 
 
 async def _handle_place_supply_tile(ws: WebSocket, room: Room, data: Dict[str, Any]):
@@ -984,10 +1006,7 @@ async def _handle_place_supply_tile(ws: WebSocket, room: Room, data: Dict[str, A
     if not game.place_supply_tile(*pos, letter):
         await _send_error(ws, _ERR_SQUARE_TAKEN if game.board[pos[0]][pos[1]] else _ERR_SUPPLY)
         return
-    await _settle_last_move(room)
-
-    game.validate_current_placement()
-    await room.broadcast_game_state()
+    await _show_tiles_of_turn(room)
 
 
 async def _handle_remove_tile(ws: WebSocket, room: Room, data: Dict[str, Any]):
@@ -1016,12 +1035,13 @@ async def _refuse_move(ws: WebSocket, room: Room, refusal: Refusal):
     unknown = room.game.word_validator.unknown_words
     if refusal is Refusal.UNKNOWN_WORDS:
         _log_words(room, "refused", unknown)
-    await ws.send_json(
+    await send(
+        ws,
         {
             "type": "move_refused",
             "reason": refusal.value,
             "words": [word.upper() for word in unknown],
-        }
+        },
     )
 
 
@@ -1078,11 +1098,11 @@ async def _handle_hint(ws: WebSocket, room: Room):
             return  # somebody challenged the last move meanwhile; the hint can be asked for again
 
     if room.turn_hint:
-        await _settle_last_move(room)
         _lay_tiles(game, room.turn_hint[0])
-    await room.broadcast_game_state()
-    if not room.turn_hint:
-        await ws.send_json({"type": "no_hint"})
+        await _show_tiles_of_turn(room)
+    else:
+        await room.broadcast_game_state()
+        await send(ws, {"type": "no_hint"})
 
 
 async def _do_commit(ws: WebSocket, room: Room, force: bool = False, claim: Any = None):
@@ -1118,7 +1138,7 @@ async def _do_commit(ws: WebSocket, room: Room, force: bool = False, claim: Any 
     move = OpenMove(author, before=game.snapshot())
     if force:
         move.unknown_words = list(game.word_validator.unknown_words)
-        move.awaits = room.people - {author}
+        move.awaits = room.approvers(author)
 
     if not game.commit_turn(force=force, settle=False, claim=claim):
         await _send_bad_request(ws, "The move cannot be committed")
@@ -1151,8 +1171,8 @@ async def _handle_force_commit(ws: WebSocket, room: Room):
     approval set would be empty and any garbage word would commit
     unopposed, so force-commit is rejected outright (see issue #37).
     """
-    if not room.people - {room.get_player_index(ws)}:
-        await _send_error(ws, _ERR_AGAINST_AI_ONLY)
+    if not room.approvers(room.get_player_index(ws)):
+        await _send_error(ws, _ERR_NOBODY_TO_APPROVE)
         return
     await _do_commit(ws, room, force=True)
 
@@ -1201,9 +1221,10 @@ async def _handle_exchange_tiles(ws: WebSocket, room: Room, data: Dict[str, Any]
         "seat": game.current_player_idx,
         "tile_count": count,
     }
-    await _settle_last_move(room)
+    given_up = _settle_last_move(room)
     game.exchange_tiles(tile_indices)
     room.record_move(move)
+    await _tell_given_up(room, given_up)
 
     await _announce(
         room,
@@ -1271,24 +1292,25 @@ async def _handle_force_ack(ws: WebSocket, room: Room):
     move = room.open_move
     if move is None or player_index not in move.awaits:
         return
-    move.awaits.remove(player_index)
     given_up = _names_of_challenge(room) if move.challenger == player_index else None
     if given_up is not None:
         move.challenger = None
-    # Decided before the first message goes out: another answer can arrive meanwhile
-    settled = not move.unsettled
-    if settled:
+    move.awaits.remove(player_index)
+    if not move.awaits:
         _log_words(room, "approved", move.unknown_words)
-        room.settle_last_move()
+    _settle_approved_word(room)
 
     await _announce(room, f"{room.players[player_index]['name']} kiitis sõna heaks.")
     if given_up is not None:
         await _tell_end_of_challenge(room, given_up, "withdrawn")
-    if settled:
-        await room.broadcast({"type": "force_approved"})
-        await _go_on(room)
-    else:
-        await room.broadcast_game_state()
+    await _go_on(room)
+
+
+def _settle_approved_word(room: Room):
+    """The word stands once nobody has to answer about it; it can end the game."""
+    move = room.open_move
+    if move is not None and move.unknown_words and not move.unsettled:
+        room.settle_last_move()
 
 
 async def _handle_challenge(ws: WebSocket, room: Room):
@@ -1315,8 +1337,8 @@ async def _handle_challenge(ws: WebSocket, room: Room):
     if move.challenger is not None:
         await _send_error(ws, _ERR_CHALLENGE_PENDING)
         return
-    if move.unknown_words and challenger not in move.awaits:
-        await _send_error(ws, _ERR_NOT_CHALLENGEABLE)  # this player has approved the word
+    if not move.may_be_challenged_by(challenger):
+        await _send_error(ws, _ERR_NOT_CHALLENGEABLE)
         return
 
     if move.author in room.ai_players:
@@ -1326,11 +1348,17 @@ async def _handle_challenge(ws: WebSocket, room: Room):
         await _take_move_back(room, challenger)
         return
 
-    if room.players[move.author]["ws"] is None:
-        await _send_error(ws, _ERR_AUTHOR_AWAY)  # the game would wait for an answer in vain
+    if room.players[move.author]["ws"] is None:  # nobody would answer
+        if move.unknown_words:
+            await _take_move_back(room, challenger)
+        else:
+            await _send_error(ws, _ERR_AUTHOR_AWAY)
         return
 
     move.challenger = challenger
+    move.challenged_by.add(challenger)
+    move.challenged_at = asyncio.get_running_loop().time()
+    asyncio.ensure_future(_answer_timeout(room, move, move.challenged_at))
     _arm_turn_timer(room)  # the time stands still until the answer
     names = _names_of_challenge(room)
     await room.broadcast({"type": "challenge", **names})
@@ -1402,8 +1430,17 @@ async def _let_move_stand(room: Room, result: str, text: str):
     """
     names = _names_of_challenge(room)
     room.open_move.challenger = None
+    _settle_approved_word(room)
     await _tell_end_of_challenge(room, names, result, text.format(names["challenged"]))
     await _go_on(room)
+
+
+async def _answer_timeout(room: Room, move: OpenMove, challenged_at: float):
+    """Let the move stand when its player does not answer: the whole game waits for that."""
+    await asyncio.sleep(_ANSWER_SECONDS)
+    is_open = room.open_move is move and move.challenger is not None
+    if is_open and move.challenged_at == challenged_at:
+        await _let_move_stand(room, "lapsed", "{} ei vastanud minuti jooksul.")
 
 
 # ---- WebSocket endpoint ----
@@ -1498,12 +1535,12 @@ async def _leave_rematch(room: Room, ws: WebSocket, on_purpose: bool):
     """Somebody is gone between two games in this room."""
     index = room.get_player_index(ws)
     if index is not None:
-        name = room.players[index]["name"]
+        person = room.players[index]
         room.remove_player(ws)
         if not on_purpose:
             # Most likely the phone sleeps or shows another app. The client
             # returns by itself, so the others go on waiting for this player.
-            room.absent.append(name)
+            room.absent.append(person)
     room.remove_viewer(ws)
     # Two people who want to play need no further tap. One person alone with
     # the computers may prefer to invite somebody else.
@@ -1538,6 +1575,8 @@ async def _cleanup_connection(room: Room | None, ws: WebSocket, on_purpose: bool
                     "dropped",
                     "{} katkestas ühenduse — vaidlustus tühistati, sõna jäi lauale.",
                 )
+            if on_purpose:
+                await _stop_waiting_for(room, idx)
     elif room.get_player_index(ws) == 0:
         # The host keeps the seat: they often leave the page to send the code
         # to a friend, and nobody else can start the game.
@@ -1552,6 +1591,16 @@ async def _cleanup_connection(room: Room | None, ws: WebSocket, on_purpose: bool
         )
     if room.connected_count == 0 and not room.viewers:
         _put_empty_room_on_hold(room)
+
+
+async def _stop_waiting_for(room: Room, player_index: int):
+    """This player left the game with the button, so no word needs the approval any more."""
+    room.players[player_index]["left"] = True
+    move = room.open_move
+    if move is not None and player_index in move.awaits:
+        move.awaits.remove(player_index)
+        _settle_approved_word(room)
+        await _go_on(room)
 
 
 def _put_empty_room_on_hold(room: Room):

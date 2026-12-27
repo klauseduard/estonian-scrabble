@@ -442,7 +442,7 @@ class TestForceCommitVsAI(unittest.TestCase):
         self._run(_handle_force_commit(ws, room))
         msg = ws.send_json.call_args[0][0]
         self.assertEqual(msg["type"], "error")
-        self.assertIn("Arvuti vastu", msg["message"])
+        self.assertEqual(app_module._ERR_NOBODY_TO_APPROVE, msg["message"])
         self.assertEqual(room.move_history, [])
 
     def test_force_commit_allowed_with_human_opponent(self):
@@ -888,17 +888,6 @@ class TestChallengeFlow(unittest.TestCase):
         self._run(self.refuse(self.ws_alice, self.room))
         self._assert_error(self.ws_alice)
 
-    def test_a_refused_move_can_be_challenged_again(self):
-        """Follows from keeping the snapshot — pinned because #37 may change it."""
-        self._run(self.challenge(self.ws_bob, self.room))
-        self._run(self.refuse(self.ws_alice, self.room))
-        self.ws_bob.send_json.reset_mock()
-
-        self._run(self.challenge(self.ws_bob, self.room))
-
-        self.assertEqual(self.room.open_move.challenger, 1)
-        self.assertFalse(self._frames(self.ws_bob, "error"))
-
     # -- unknown sockets ----------------------------------------------------
 
     def test_stranger_cannot_accept_or_refuse(self):
@@ -1162,15 +1151,15 @@ class TestApprovalNeverLocks(_RoomScenario):
 
     @patch("server.app._execute_ai_turn", new_callable=MagicMock)
     @patch("server.app.asyncio.ensure_future")
-    def test_computer_waits_for_the_approval(self, ensure_future, _execute):
+    def test_computer_waits_for_the_approval(self, _ensure_future, execute):
         from server.app import _handle_force_ack
 
         room, ws = self._start("Alice", "AI", "Bob")
         self._force(room, ws["Alice"])
-        ensure_future.assert_not_called()
+        execute.assert_not_called()
 
         self._run(_handle_force_ack(ws["Bob"], room))
-        ensure_future.assert_called_once()
+        execute.assert_called_once()
 
     def test_approval_still_waits_after_a_refused_challenge(self):
         from server.app import _handle_challenge, _handle_challenge_refuse
@@ -1189,7 +1178,8 @@ class TestApprovalNeverLocks(_RoomScenario):
 
         room, ws = self._start("Alice", "AI", "Bob", "Cid")
         self._force(room, ws["Alice"])
-        self._run(_handle_challenge(ws["Bob"], room))
+        with patch("server.app._answer_timeout", MagicMock()):
+            self._run(_handle_challenge(ws["Bob"], room))
         self._run(_handle_force_ack(ws["Cid"], room))
         return room, ws
 
@@ -1201,25 +1191,25 @@ class TestApprovalNeverLocks(_RoomScenario):
 
     @patch("server.app._execute_ai_turn", new_callable=MagicMock)
     @patch("server.app.asyncio.ensure_future")
-    def test_approval_after_a_refusal_resumes_the_game(self, ensure_future, _execute):
+    def test_approval_after_a_refusal_resumes_the_game(self, _ensure_future, execute):
         from server.app import _handle_challenge_refuse
 
         room, ws = self._approve_during_a_challenge()
         self._run(_handle_challenge_refuse(ws["Alice"], room))
-        ensure_future.assert_not_called()
+        execute.assert_not_called()
         self._last_approval(room, ws["Bob"])
-        ensure_future.assert_called_once()
+        execute.assert_called_once()
         self.assertIsNone(self._last_state(ws["Bob"])["approval"])
 
     @patch("server.app._execute_ai_turn", new_callable=MagicMock)
     @patch("server.app.asyncio.ensure_future")
     def test_approval_after_the_challenged_player_left_resumes_the_game(
-        self, ensure_future, _execute
+        self, _ensure_future, execute
     ):
         room, ws = self._approve_during_a_challenge()
         self._leave(room, ws["Alice"])
         self._last_approval(room, ws["Bob"])
-        ensure_future.assert_called_once()
+        execute.assert_called_once()
 
     def test_returning_approver_sees_the_question_again(self):
         room, ws = self._start("Alice", "Bob")
@@ -1895,7 +1885,9 @@ class TestRematch(_RoomScenario):
         with patch(
             "server.app.GameState", side_effect=lambda num_players, **_: _create_game(num_players)
         ):
-            self._run(_handle_join_room(ws, {"room_code": room.code, "player_name": name}))
+            token = next(p["token"] for p in room.absent if p["name"] == name)
+            data = {"room_code": room.code, "player_name": name, "seat_token": token}
+            self._run(_handle_join_room(ws, data))
         return ws
 
     def test_player_whose_connection_dropped_is_waited_for(self):
@@ -2394,6 +2386,28 @@ class TestDeadSocket(_RoomScenario):
                 self._run(room.broadcast({"type": "chat"}))
                 self._run(room.broadcast_game_state())
                 self.assertEqual(ws["Bob"].send_json.call_count, 2)
+
+    def test_the_next_game_starts_although_a_viewer_is_gone(self):
+        room, ws = self._start("Alice", "Bob", "AI")
+        room.game.game_over = True
+        dispatch = app_module._dispatch
+        self._run(dispatch(ws["Alice"], room, {"action": "play_again"}))
+        ws["Bob"].send_json.side_effect = RuntimeError("websocket is closed")
+        with patch(
+            "server.app.GameState", side_effect=lambda num_players, **_: _create_game(num_players)
+        ):
+            self._run(dispatch(ws["Alice"], room, {"action": "start_game"}))
+        self.assertTrue(self._frames(ws["Alice"], "game_started"))
+        self.assertTrue(self._frames(ws["Alice"], "game_state"))
+
+    def test_a_connection_that_dies_during_the_return_leaves_the_seat_free(self):
+        room, ws = self._start("Alice", "Bob")
+        self._leave(room, ws["Bob"])
+        back = _make_ws()
+        back.send_json.side_effect = RuntimeError("websocket is closed")
+        data = {"action": "join_room", "room_code": room.code, "player_name": "Bob"}
+        entered = self._run(app_module._dispatch(back, None, data))
+        self.assertIs(entered, room)  # so the endpoint can clean the seat up
 
 
 class TestErrorMessages(unittest.TestCase):

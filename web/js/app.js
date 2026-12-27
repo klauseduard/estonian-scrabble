@@ -630,8 +630,6 @@ function handleServerMessage(msg) {
     case "rematch":
       _onRematchStatus(msg);
       break;
-    case "force_approved":
-      break;  /* the state that follows no longer asks */
     case "error":
       _onError(msg);
       break;
@@ -1428,8 +1426,7 @@ function _lineContent(isMyTurn) {
   if (noHint) return { text: _canExchange() ? TEXT.noHint() : TEXT.noHintNoExchange() };
 
   /* Placing a tile accepts the last move, so the button goes with it */
-  const canChallenge = lastMove?.challengeable && lastMove.seat !== myPlayerIndex;
-  const buttons = canChallenge ? [challengeBtn] : [];
+  const buttons = lastMove?.challengeable ? [challengeBtn] : [];
   if (isMyTurn && recent.length === 0) return { text: TEXT.yourTurn, buttons };
   if (isMyTurn && recent.length === 1) return { text: _moveText(recent[0]), buttons, moves: recent };
 

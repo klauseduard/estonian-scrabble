@@ -20,7 +20,7 @@ from .serialization import serialize_game_over, serialize_game_state
 logger = logging.getLogger(__name__)
 
 
-async def _send(ws: WebSocket, message: Dict[str, Any]):
+async def send(ws: WebSocket, message: Dict[str, Any]):
     """Send to one player, and let a dead connection be.
 
     A connection can die before the server hears about it. The receive loop
@@ -63,7 +63,7 @@ class Room:
         # the result, and the absent pressed it and then lost the connection.
         self.rematch_open: bool = False
         self.viewers: List[Dict[str, Any]] = []
-        self.absent: List[str] = []
+        self.absent: List[Dict[str, Any]] = []
         self.public: bool = False  # visible in lobby for strangers to join
         # "classic", "forms" (game/form_card.py) or "domino" (game/domino.py)
         self.kind: str = "classic"
@@ -111,6 +111,13 @@ class Room:
     def people(self) -> Set[int]:
         """The seats of the persons, whether connected or not."""
         return set(range(len(self.players))) - self.ai_players
+
+    def approvers(self, author: int) -> Set[int]:
+        """Whose approval a word needs: all people but its author and who left the game.
+
+        A lost connection is waited for, because most of them come back.
+        """
+        return {i for i in self.people if i != author and not self.players[i].get("left")}
 
     @property
     def one_human(self) -> bool:
@@ -186,7 +193,7 @@ class Room:
     @property
     def missing_for_rematch(self) -> List[str]:
         """Whom the people in the seats still wait for."""
-        return [v["name"] for v in self.viewers] + self.absent
+        return [person["name"] for person in self.viewers + self.absent]
 
     def is_viewer(self, ws: WebSocket) -> bool:
         """Whether this connection still looks at the result of the last game."""
@@ -200,7 +207,7 @@ class Room:
         """Reconnect a disconnected player by name. Return index or None."""
         index = self._free_seat(name)
         if index is not None:
-            self.players[index]["ws"] = ws
+            self.players[index].update(ws=ws, left=False)
         return index
 
     def _free_seat(self, name: str) -> Optional[int]:
@@ -228,29 +235,32 @@ class Room:
         dead without the server knowing it yet.
         """
         player = self.players[index]
-        old, player["ws"] = player["ws"], ws
+        old = player["ws"]
+        player.update(ws=ws, left=False)
         if old is not None:
-            await _send(old, {"type": "seat_moved"})
+            await send(old, {"type": "seat_moved"})
 
     def is_name_taken(self, name: str) -> bool:
         """Whether somebody here has this name, in upper or lower case.
 
-        That includes the viewers, who can still take a seat. Players are told
-        apart by their seats, but people tell each other apart by the names,
-        and who lost the connection returns with the name.
+        That includes who saw the last game and can still take a seat. Players
+        are told apart by their seats, but people tell each other apart by the
+        names, and some return to a game with nothing but the name.
         """
-        others = self.players + self.viewers
+        others = self.players + self.viewers + self.absent
         return name.casefold() in {other["name"].casefold() for other in others}
 
     def free_computer_name(self, base: str) -> str:
         """*base*, or with the first number that makes it a name of its own."""
-        absent = {name.casefold() for name in self.absent}
         candidates = itertools.chain([base], (f"{base} {n}" for n in itertools.count(2)))
-        return next(
-            name
-            for name in candidates
-            if not self.is_name_taken(name) and name.casefold() not in absent
-        )
+        return next(name for name in candidates if not self.is_name_taken(name))
+
+    def take_absent(self, token: Any) -> Optional[Dict[str, Any]]:
+        """Who returns with this token between two games. The room then no longer waits for them."""
+        person = next((p for p in self.absent if token and p["token"] == token), None)
+        if person is not None:
+            self.absent.remove(person)
+        return person
 
     @property
     def names_away(self) -> List[str]:
@@ -408,7 +418,7 @@ class Room:
         for player in self.players:
             ws = player["ws"]
             if ws is not None and ws is not exclude:
-                await _send(ws, message)
+                await send(ws, message)
 
     async def broadcast_game_state(self):
         """Send each player a personalised game-state snapshot (own rack only)."""
@@ -427,7 +437,9 @@ class Room:
         last_move = self.last_move
         if last_move is not None and last_move.get("challengeable"):
             # Until the next player acts; the record of the move itself stays as it is
-            last_move = {**last_move, "challengeable": self.open_move is not None}
+            move = self.open_move
+            may = move is not None and move.may_be_challenged_by(i)
+            last_move = {**last_move, "challengeable": may}
         state = serialize_game_state(self.game, i, last_move=last_move)
         state["your_player_index"] = i
         state["move_history"] = self.move_history
@@ -440,7 +452,7 @@ class Room:
         state["must_wait"] = self.must_wait(i)
         state["hints"] = self.hints
         state["recent_moves"] = self._moves_since_own(i)
-        await _send(self.players[i]["ws"], state)
+        await send(self.players[i]["ws"], state)
 
     def _moves_since_own(self, seat: int) -> List[Dict[str, Any]]:
         """The moves that others made after this player's last one, oldest first."""

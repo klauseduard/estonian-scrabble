@@ -7,6 +7,7 @@ import server.app as app_module
 from game.state import GameState
 from tests.test_form_game import AnyWord
 from tests.test_open_move import _OpenMoveScenario
+from tests.test_server import _make_ws
 
 EASY = "Arvuti (lihtne)"
 
@@ -44,14 +45,25 @@ class TestNamesDiffer(_OpenMoveScenario):
                 self.assertIsNone(joined)
                 self.assertEqual(self._frames(newcomer, "error")[-1]["code"], "name_taken")
 
-    def test_a_player_who_lost_the_connection_returns_with_the_own_name(self):
+    def test_only_the_player_who_lost_the_connection_takes_that_place(self):
         room, ws = self._after_a_game("Alice", "Bob", "Carol")
         self._send(room, ws["Bob"], "play_again")
+        token = self._frames(ws["Bob"], "room_joined")[-1]["seat_token"]
         self._leave(room, ws["Bob"])
-        self.assertEqual(room.absent, ["Bob"])
-        _back, joined = self._join(room, "Bob")
-        self.assertIs(joined, room)
-        self.assertEqual(room.absent, [])
+        for name in ("Bob", "bob"):
+            newcomer, joined = self._join(room, name)
+            self.assertIsNone(joined)
+            self.assertEqual(self._frames(newcomer, "error")[-1]["code"], "name_taken")
+        self.assertEqual(room.missing_for_rematch, ["Carol", "Bob"])
+
+        back = _make_ws()
+        self._send_first(back, "join_room", room, "Bob", seat_token=token)
+        self.assertEqual(self._names(room), ["Alice", "Bob"])
+        self.assertEqual(room.missing_for_rematch, ["Carol"])
+
+    def _send_first(self, ws, action, room, name, **data):
+        data = {"action": action, "room_code": room.code, "player_name": name, **data}
+        self._run(app_module._dispatch(ws, None, data))
 
 
 class TestSeatsDecide(_OpenMoveScenario):

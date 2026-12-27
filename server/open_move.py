@@ -20,8 +20,23 @@ class OpenMove:
     # Who has not yet approved a word that is not in the dictionary
     awaits: Set[int] = field(default_factory=set)
     challenger: Optional[int] = None  # whose challenge the author has not yet answered
+    challenged_at: float = 0  # event-loop time, which tells one challenge from the next
+    challenged_by: Set[int] = field(default_factory=set)  # everybody who has challenged it
 
     @property
     def unsettled(self) -> bool:
         """Whether somebody has to answer before the game goes on."""
         return bool(self.awaits) or self.challenger is not None
+
+    def may_be_challenged_by(self, player: int) -> bool:
+        """Whether this player can challenge the move now.
+
+        Each player once, or one could hold the game up without end. A word
+        that waits for approval holds it up anyway, so whoever has not
+        approved it can challenge it again.
+        """
+        if player == self.author or self.challenger is not None:
+            return False
+        if self.unknown_words:
+            return player in self.awaits
+        return player not in self.challenged_by
