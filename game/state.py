@@ -310,6 +310,34 @@ class GameState:
         self.current_turn_tiles.remove((row, col))
         return True
 
+    def move_tile(self, row: int, col: int, to_row: int, to_col: int) -> bool:
+        """Take a tile of this turn from one square to another.
+
+        A blank keeps its letter. A pair moves so that the letter at (row, col)
+        comes to the new square. A tile that finds no room stays where it is.
+        """
+        if (row, col) not in self.current_turn_tiles:
+            return False
+        letter = self.board[row][col]
+        of_supply = (row, col) == self.supply_square
+        blank_letter = self.blank_designations.get((row, col))
+        starts = [pair.squares[0] for pair in self.current_pairs if (row, col) in pair.squares]
+        old_row, old_col = starts[0] if starts else (row, col)
+
+        def lay(at_row: int, at_col: int) -> bool:
+            if min(at_row, at_col) < 0 or max(at_row, at_col) >= self.board_size:
+                return False
+            if of_supply:
+                return self.place_supply_tile(at_row, at_col, letter)
+            last = len(self.current_player.rack) - 1  # remove_tile put it there
+            return self.place_tile(at_row, at_col, last, designated_letter=blank_letter)
+
+        self.remove_tile(row, col)
+        if lay(old_row + to_row - row, old_col + to_col - col):
+            return True
+        lay(old_row, old_col)
+        return False
+
     def validate_current_placement(self) -> dict:
         """Validate the current turn's word placements."""
         return self.word_validator.validate_placement(

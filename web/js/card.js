@@ -274,6 +274,11 @@ export function getSelectedSupplyLetter() {
   return selected;
 }
 
+/** The player takes this letter back from the board, and it is the chosen one again. */
+export function chooseReturningLetter(letter) {
+  _select(letter);
+}
+
 export function clearSupplySelection() {
   _select(null);
 }

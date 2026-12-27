@@ -104,6 +104,30 @@ class TestPair(unittest.TestCase):
             self.assertEqual((game.board[7][7], game.board[8][7]), (None, None))
             self.assertEqual((game.current_turn_tiles, game.current_pairs), (set(), []))
 
+    def test_a_pair_moves_by_the_letter_that_the_player_holds(self):
+        for held, to in (((7, 7), (7, 8)), ((7, 8), (7, 9)), ((7, 7), (3, 4))):
+            with self.subTest(held=held, to=to):
+                game = domino_game(["-ma", "a"])
+                game.place_tile(7, 7, 0)
+                self.assertTrue(game.move_tile(*held, *to))
+                first = (7 + to[0] - held[0], 7 + to[1] - held[1])
+                self.assertEqual([pair.squares[0] for pair in game.current_pairs], [first])
+                self.assertEqual(game.current_turn_tiles, set(game.current_pairs[0].squares))
+                self.assertEqual(sum(cell is not None for row in game.board for cell in row), 2)
+                self.assertEqual(game.current_player.rack, ["a"])
+
+    def test_a_pair_without_room_stays_where_it_is(self):
+        game = domino_game(["-ma", "a"])
+        game.place_tile(7, 0, 0)
+        game.board[3][3] = "x"
+        for held, to in (((7, 0), (7, 14)), ((7, 1), (7, 0)), ((7, 0), (3, 2)), ((7, 1), (3, 3))):
+            with self.subTest(held=held, to=to):
+                self.assertFalse(game.move_tile(*held, *to))
+                self.assertEqual((game.board[7][0], game.board[7][1]), ("m", "a"))
+                self.assertEqual(game.current_turn_tiles, {(7, 0), (7, 1)})
+                self.assertEqual([pair.squares[0] for pair in game.current_pairs], [(7, 0)])
+                self.assertEqual(game.current_player.rack, ["a"])
+
     def test_a_standing_pair_does_not_fit_into_a_word_that_lies(self):
         game = domino_game(["|ma", "j", "a"])
         lay(game, ("|ma", 7, 7), ("j", 7, 8), ("a", 7, 9))

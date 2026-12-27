@@ -25,6 +25,9 @@ let currentRack = [];
 /** @type {number|null} Selected tile index for tap-to-place. */
 let selectedTileIdx = null;
 
+/** @type {string|null} The tile that is on its way back from the board, and will be chosen here. */
+let returning = null;
+
 /** @type {Set<number>} Tile indices selected for exchange. */
 let exchangeSelection = new Set();
 
@@ -132,10 +135,14 @@ function _reconcileRackOrder(serverRack, gaps) {
  */
 export function updateRack(rack, gaps, played) {
   const known = localRackOrder.map((place) => (typeof place === "string" || played ? place : place.gapOf));
-  const chosen = localRackOrder[selectedTileIdx];
+  const before = localRackOrder;
+  const chosen = before[selectedTileIdx];
   localRackOrder = _reconcileRackOrder(rack, gaps);
   /* A hint can lay the chosen tile; the next tap must not lay another one instead */
   if (localRackOrder[selectedTileIdx] !== chosen) selectedTileIdx = null;
+  const back = localRackOrder.findIndex((place, i) => place === returning && typeof before[i] !== "string");
+  if (back >= 0) selectedTileIdx = back;
+  returning = null;
   _drawRack();
   return [...localRackOrder.keys()].filter((i) => {
     const place = localRackOrder[i];
@@ -397,6 +404,11 @@ function _wantsNoMotion() {
  */
 export function getSelectedTileIdx() {
   return selectedTileIdx;
+}
+
+/** The player takes this tile back from the board: it is the chosen one when it lies on the rack again. */
+export function chooseReturning(tile) {
+  returning = tile;
 }
 
 /** Clear tile selection. */

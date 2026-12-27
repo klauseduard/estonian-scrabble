@@ -190,6 +190,11 @@ class ScrabbleWebSocket {
     this.send({ action: "remove_tile", row, col });
   }
 
+  /** Take a tile of this turn to another square. */
+  moveTile(row, col, toRow, toCol) {
+    this.send({ action: "move_tile", row, col, to_row: toRow, to_col: toCol });
+  }
+
   /** Take back all tiles placed this turn. */
   recallTiles() {
     this.send({ action: "recall_tiles" });

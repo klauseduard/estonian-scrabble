@@ -35,6 +35,9 @@ let onCellRightClick = null;
 /** @type {((row: number, col: number, dragged: string) => void)|null} */
 let _onTileDrop = null;
 
+/** What a tile that is dragged over the board says about itself begins with this. */
+const DRAG_PREFIX = "board:";
+
 /** An empty square with its premium label, and the star in the middle of the board. */
 function _buildCell(row, col) {
   const cell = document.createElement("div");
@@ -69,6 +72,25 @@ function _buildTile(letter, isBlank = false) {
   return tile;
 }
 
+/** Let the mouse drag a tile of this turn. A finger holds a square down to take the tile back. */
+function _letDrag(tile, row, col) {
+  if (!matchMedia("(pointer: fine)").matches) return;
+  tile.draggable = true;
+  tile.addEventListener("dragstart", (e) => {
+    e.dataTransfer.setData("text/plain", `${DRAG_PREFIX}${row},${col}`);
+    e.dataTransfer.effectAllowed = "move";
+    tile.classList.add("board-tile--dragging");
+  });
+  tile.addEventListener("dragend", () => tile.classList.remove("board-tile--dragging"));
+}
+
+/** @returns {{row: number, col: number}|null} The square, when what was dropped is a tile of the board. */
+export function draggedSquare(data) {
+  if (!data.startsWith(DRAG_PREFIX)) return null;
+  const [row, col] = data.slice(DRAG_PREFIX.length).split(",").map(Number);
+  return { row, col };
+}
+
 /**
  * Initialize the board grid inside the given container.
  * @param {HTMLElement} container
@@ -76,7 +98,7 @@ function _buildTile(letter, isBlank = false) {
  * @param {(row: number, col: number) => void} callbacks.onCellClick
  * @param {(row: number, col: number) => void} callbacks.onCellRightClick
  * @param {(row: number, col: number, dragged: string) => void} [callbacks.onTileDrop] -
- *   with what the dragged tile says about itself (rack.js, card.js)
+ *   with what the dragged tile says about itself (rack.js, card.js, draggedSquare)
  */
 export function initBoard(container, callbacks) {
   onCellClick = callbacks.onCellClick;
@@ -176,6 +198,7 @@ export function updateBoard(state) {
       const tile = _buildTile(letter, isBlank);
       if (isNew) {
         tile.classList.add("board-tile--current-turn", `board-tile--${state.placement}`);
+        _letDrag(tile, row, col);
       }
       if (isRecent) {
         tile.classList.add("board-tile--last-move");

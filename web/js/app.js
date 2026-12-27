@@ -4,8 +4,9 @@
  */
 
 import ScrabbleWebSocket from "./websocket.js?v=20261227v";
-import { closeBlankPicker, initBoard, updateBoard, dropTile, showBlankPicker } from "./board.js?v=20261227v";
+import { closeBlankPicker, draggedSquare, initBoard, updateBoard, dropTile, showBlankPicker } from "./board.js?v=20261227v";
 import {
+  chooseReturningLetter,
   clearSupplySelection,
   draggedSupplyLetter,
   drawFormTables,
@@ -25,6 +26,7 @@ import {
   updateRack,
   dropRackTiles,
   getSelectedTileIdx,
+  chooseReturning,
   clearSelection,
   setExchangeMode,
   isExchangeMode,
@@ -1436,11 +1438,36 @@ function _mayLay() {
   return game !== null && _canAct() && !isExchangeMode();
 }
 
-/** Take the tile of this turn back from this square, if there is one. */
+/**
+ * Take the tile of this turn back from this square, if there is one. It is then
+ * the chosen tile, so the next tap can lay it on another square.
+ */
 function _takeBack(row, col) {
-  const isThere = game.state.current_turn_tiles.some((tile) => tile.row === row && tile.col === col);
-  if (isThere) ws.removeTile(row, col);
-  return isThere;
+  const { board, current_turn_tiles, blanks } = game.state;
+  const isHere = (tile) => tile.row === row && tile.col === col;
+  if (!current_turn_tiles.some(isHere)) return false;
+  ws.removeTile(row, col);
+  clearSelection();
+  clearSupplySelection();
+  const pair = _pairOfTurn({ row, col });
+  if (_isSupplyTile({ row, col })) chooseReturningLetter(board[row][col]);
+  else if (pair) chooseReturning((pair.down ? "|" : "-") + pair.text);
+  else chooseReturning(blanks.some(isHere) ? "_" : board[row][col]);
+  return true;
+}
+
+/** The pair of this turn that covers this square. */
+function _pairOfTurn({ row, col }) {
+  return game.state.current_pairs.find((pair) =>
+    squaresOf(pair).some((square) => square.row === row && square.col === col));
+}
+
+/** Take a tile of this turn to another square. A pair can come to lie over one of its own two squares. */
+function _moveTile(from, to) {
+  const isSame = from.row === to.row && from.col === to.col;
+  const pair = _pairOfTurn(from);
+  const isFree = game.state.board[to.row][to.col] === null || (pair && pair === _pairOfTurn(to));
+  if (!isSame && isFree) ws.moveTile(from.row, from.col, to.row, to.col);
 }
 
 /* A player drags a tile to the board, or chooses it and then clicks on a
@@ -1474,11 +1501,14 @@ function _layRackTile(row, col, localIdx, half = 0) {
   else lay();
 }
 
-/** @param {string} dragged - what the tile says about itself, see rack.js and card.js */
+/** @param {string} dragged - what the tile says about itself, see rack.js, card.js and board.js */
 function _handleBoardTileDrop(row, col, dragged) {
   if (!_mayLay()) return;
   const supplyLetter = draggedSupplyLetter(dragged);
-  if (supplyLetter) {
+  const from = draggedSquare(dragged);
+  if (from) {
+    _moveTile(from, { row, col });
+  } else if (supplyLetter) {
     _laySupplyTile(row, col, supplyLetter);
   } else {
     const [localIdx, half] = dragged.split("/").map(Number);

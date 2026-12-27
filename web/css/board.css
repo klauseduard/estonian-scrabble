@@ -112,6 +112,8 @@
 .board-tile--current-turn { --ring: var(--current-turn-border); }
 .board-tile--valid { --ring: #2F8A3A; }
 .board-tile--refused { --ring: var(--invalid-border); }
+.board-tile[draggable="true"] { cursor: grab; }
+.board-tile--dragging { opacity: 0.5; }
 .board-tile--last-move { --ring: #E08A1C; animation: lastMoveGlow 2s ease-out; }
 @keyframes lastMoveGlow {
   from { filter: brightness(1.12) drop-shadow(0 0 6px #E8A030); }
