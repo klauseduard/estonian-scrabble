@@ -28,14 +28,13 @@ A fresh clone plays with the Hunspell dictionary and without Vormimäng. The pub
 - A planned restart carries the games over to the next server (`server/saved_games.py`). It drops them if `Room` or `GameState` has a new, renamed or missing attribute. Before such a deployment, wait until `/stats` shows `players_connected` 0. If a value keeps its name and gets another meaning, raise `FORMAT` there.
 - `tests/classic_game.json` holds recorded games of classic Scrabble. If its test fails after a change for another kind of game, the change is wrong and not the file.
 - `docs/shortcomings.md` lists what the game does badly on purpose, with the reason. Add a decision of this kind there.
-- Many functions lack type hints. Add them to new code, and leave the old code as it is.
 
 ## Design rules
 
 Each rule comes from a real defect in this repository.
 
-- **Changing state lives in few deep modules; everything else is a function with clear input and output.** Ask first which of the two a piece of code is.
-  - *Something lives long and changes*, such as the board, the open move or a timer. Its parts affect each other, so it needs one owner with a small interface. `Room.open_move` replaced six fields that every handler had to clear in the right order.
+- **Changing state lives in few deep modules; everything else is a function with clear input and output.** A deep module does much behind a small interface, so its callers need to know little. Ask first which of the two a piece of code is.
+  - *Something lives long and changes*, such as the board, the open move or a timer. Its parts affect each other, so it needs one owner. `Room.open_move` replaced six fields that every handler had to clear in the right order.
   - *Data flows through once*, such as the build of the word list, the search for a move or the text about a move. A file or a value goes in and another comes out, and a test needs no server and no browser. Keep the reading of state and the sending of messages out of it.
 - **A failed dependency must not turn into a plausible wrong answer.** `WordList` once logged that the dictionary was missing and went on. Every word was then "not a word", and no player could tell why. A required dependency raises an error. A fallback may stay silent only if its results are still correct.
 - **One named handler for each message or event.** `_dispatch` in `server/app.py` shows the shape. A new case is a new handler and not a new branch inside an old one.
@@ -45,7 +44,7 @@ Comments explain why. The code already shows what it does.
 
 ## Text and commits
 
-Documentation, commit messages and issues follow `docs/STYLE.md`. Vale checks the mechanical part before each commit. Two rules need a person: write for a fluent reader who is not a native speaker, without phrasal verbs, idioms and long noun stacks; and prefer the version that reads faster, even when it is longer.
+Documentation, commit messages and issues follow `docs/STYLE.md`. Before each commit, Vale checks the mechanical part in the Markdown files of the commit, but not the commit message. Two rules need a person: write for a fluent reader who is not a native speaker, without phrasal verbs, idioms and long noun stacks; and prefer the version that reads faster, even when it is longer.
 
 - Conventional Commits, `<type>(<scope>): <description>`, with one of feat, fix, docs, style, refactor, test, chore, perf.
 - The subject has at most 72 characters, imperative mood and no period. Wrap the body at 72.
