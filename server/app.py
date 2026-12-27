@@ -26,7 +26,8 @@ from game.word_validator import Refusal
 from wordlist import make_wordlist
 
 from .admin import create_router
-from .room import Room, RoomManager
+from .open_move import OpenMove
+from .room import Room, RoomManager, send
 from .serialization import serialize_game_over, serialize_offer
 from .word_log import PATH_ENV, WordLog
 
@@ -101,6 +102,8 @@ _GAME_TIME_LIMITS = frozenset({300, 900, 1500})
 # the first page offers the way back to a game that was closed in the morning.
 _EMPTY_GAME_SECONDS = 6 * 60 * 60
 _EMPTY_WAITING_SECONDS = 10 * 60
+# How long the game waits for a player whose move is challenged
+_ANSWER_SECONDS = 60
 
 # What a player reads when the server refuses something. The texts are short,
 # because most of them are seen for a few seconds in a small box.
@@ -119,6 +122,7 @@ _ERR_ROOM_FULL = "See tuba on juba täis, aga võid ise luua uue mängu."
 _ERR_AWAITING_FORCE_ACKS = (
     "Oota, kuni kõik mängijad on programmi arvates lubamatu sõna heaks kiitnud"
 )
+_ERR_AWAITING_ANSWER = "Oota, kuni käigu teinud mängija on vastanud"
 _ERR_NO_GAME = "Mäng praegu ei käi"
 _ERR_NOT_YOUR_TURN = "Praegu ei ole sinu käik"
 _ERR_ALREADY_STARTED = "Mäng juba käib"
@@ -138,13 +142,15 @@ _ERR_BAG_LACKS_SORT = "Neid klotse ei saa vahetada: kotis on sama liiki klotse l
 _ERR_NO_BLANK_THERE = "Sellel ruudul ei ole tühja klotsi"
 _ERR_NOT_CHALLENGEABLE = "Viimast käiku ei saa vaidlustada"
 _ERR_NOT_IN_ROOM = "Sa ei mängi selles mängus kaasa"
+_ERR_AUTHOR_AWAY = (
+    "Seda käiku ei saa praegu vaidlustada, sest käigu teinud mängija ühendus on katkenud"
+)
 _ERR_OWN_MOVE = "Oma käiku ei saa vaidlustada"
 _ERR_CHALLENGE_PENDING = "See käik on juba vaidlustatud"
 _ERR_CHALLENGE_OVER = "See vaidlus on juba lõppenud"
 _ERR_NOT_CHALLENGED = "Vastata saab ainult see, kelle käik vaidlustati"
-_ERR_CANNOT_UNDO = "Seda käiku ei saa enam tagasi võtta"
 _ERR_NO_ROOM = "Loo kõigepealt mäng või liitu mõne mänguga"
-_ERR_AGAINST_AI_ONLY = "Arvuti vastu ei saa sõnastikuväliseid sõnu mängida"
+_ERR_NOBODY_TO_APPROVE = "Mängus ei ole teisi inimesi, kes saaksid selle sõna heaks kiita"
 # The player did nothing wrong: the page sent something that the server cannot read
 _ERR_BAD_REQUEST = "Programmis tekkis viga. Laadi leht uuesti."
 
@@ -303,7 +309,7 @@ async def _send_error(ws: WebSocket, message: str, code: Optional[str] = None, *
     frame = {"type": "error", "message": message, **details}
     if code is not None:
         frame["code"] = code
-    await ws.send_json(frame)
+    await send(ws, frame)
 
 
 async def _send_bad_request(ws: WebSocket, detail: str):
@@ -311,7 +317,7 @@ async def _send_bad_request(ws: WebSocket, detail: str):
 
     The player gets a text that helps; *detail* is for whoever looks for the fault.
     """
-    await ws.send_json({"type": "error", "message": _ERR_BAD_REQUEST, "detail": detail})
+    await send(ws, {"type": "error", "message": _ERR_BAD_REQUEST, "detail": detail})
 
 
 def _get_int(data: Dict[str, Any], key: str) -> Optional[int]:
@@ -350,17 +356,21 @@ def _arm_turn_timer(room: Room):
     overtime; the auto-pass only fires as an anti-stall backstop once
     a player is more than _MAX_OVERTIME into overtime).
 
-    Timers only run for human players, and not while a forced word
-    awaits approvals. AI turns are never timed — the AI moves in
+    Timers only run for human players, and not while the last move waits for
+    an answer. AI turns are never timed — the AI moves in
     seconds and cannot stall. Time also stands still while nobody is
     connected; otherwise the auto-pass would play the game to its end.
     """
+    if room.game_waits:
+        room.hold_turn_timer()
+        room.stop_clock()
+        return
     room.cancel_turn_timer()
     game = room.game
     if game is None or game.game_over or room.connected_count == 0:
         room.stop_clock()
         return
-    if game.current_player_idx in room.ai_players or room.force_pending:
+    if game.current_player_idx in room.ai_players:
         room.stop_clock()
         return
 
@@ -371,9 +381,10 @@ def _arm_turn_timer(room: Room):
         room._turn_timer_task = asyncio.ensure_future(_turn_timeout(room, player_idx, backstop))
     elif room.turn_time_limit:
         loop = asyncio.get_event_loop()
-        room._turn_deadline = loop.time() + room.turn_time_limit
+        seconds = room.take_turn_time()
+        room._turn_deadline = loop.time() + seconds
         room._turn_timer_task = asyncio.ensure_future(
-            _turn_timeout(room, game.current_player_idx, room.turn_time_limit)
+            _turn_timeout(room, game.current_player_idx, seconds)
         )
 
 
@@ -390,34 +401,40 @@ async def _turn_timeout(room: Room, player_idx: int, limit: float):
     if game is None or game.game_over or game.current_player_idx != player_idx:
         return
 
-    player_name = game.players[player_idx].name
-    room.clear_challenge()
-    game.next_player()
-    room.record_move(
-        {
-            "action": "pass",
-            "player_name": player_name,
-            "timeout": True,
-        }
-    )
-    await _announce(room, f"Aeg sai otsa — {player_name} jättis käigu vahele.", about_move=True)
-    if game.game_over:
+    await _pass(room, "Aeg sai otsa — {} jättis käigu vahele.", timeout=True)
+
+
+async def _go_on(room: Room):
+    """What follows every change of the turn: the result, or the next player's time and state."""
+    if room.game.game_over:
         await room.broadcast_game_over()
-    else:
-        _arm_turn_timer(room)
-        await room.broadcast_game_state()
-        await _maybe_run_ai_turn(room)
+        return
+    _arm_turn_timer(room)
+    await room.broadcast_game_state()
+    await _maybe_run_ai_turn(room)
+
+
+async def _pass(room: Room, text: str = "{} jättis käigu vahele.", **mark: Any):
+    """The current player lays no word. *text* tells so in the chat, *mark* in the history."""
+    game = room.game
+    player_name = game.current_player.name
+    move = {"action": "pass", "player_name": player_name, "seat": game.current_player_idx, **mark}
+    given_up = _settle_last_move(room)
+    game.next_player()
+    room.record_move(move)
+    await _tell_given_up(room, given_up)
+    await _announce(room, text.format(player_name), about_move=True)
+    await _go_on(room)
 
 
 async def _maybe_run_ai_turn(room: Room):
     """If the current player is an AI, schedule their turn execution.
 
-    Not while a forced word awaits approval: the AI's move would close the
-    question for good while the server still waits for the answer. Whatever
-    settles the approval calls this again.
+    Not while the last move waits for an answer: the AI's move would close the
+    question for good. Whatever answers it calls this again.
     """
     game = room.game
-    if game is None or game.game_over or room.force_pending:
+    if game is None or game.game_over or room.game_waits:
         return
     player_idx = game.current_player_idx
     if player_idx not in room.ai_players:
@@ -447,6 +464,7 @@ def _describe_move(game: GameState, force: bool, claim: Optional[Offer]) -> Dict
     return {
         "action": "word",
         "player_name": game.current_player.name,
+        "seat": game.current_player_idx,
         "words": [
             {"word": word, "score": score, "forms": _forms_of(word)} for word, score in scored
         ],
@@ -525,10 +543,11 @@ async def _execute_ai_turn(room: Room):
     turn = len(room.move_history)
 
     def overtaken() -> bool:
-        """Whether this turn is over: time ran out, or a move before it was taken back."""
+        """Whether this turn is over or has to wait: a move before it was challenged."""
         return (
             room.game is not game
             or game.game_over
+            or room.game_waits
             or game.current_player_idx != player_idx
             or len(room.move_history) != turn
         )
@@ -546,27 +565,11 @@ async def _execute_ai_turn(room: Room):
     player_name = game.players[player_idx].name
 
     if move is None:
-        # No valid move — pass
-        room.clear_challenge()
-        game.next_player()
-        room.record_move(
-            {
-                "action": "pass",
-                "player_name": player_name,
-            }
-        )
-        await _announce(room, f"{player_name} jättis käigu vahele.", about_move=True)
-        if game.game_over:
-            await room.broadcast_game_over()
-        else:
-            _arm_turn_timer(room)
-            await room.broadcast_game_state()
-            await _maybe_run_ai_turn(room)
+        await _pass(room)
     else:
-        room.clear_challenge()
+        room.settle_last_move()
         # Before the tiles are laid, or a move taken back would leave them on the board
-        if room.one_human:
-            room.save_snapshot(player_name)
+        before = game.snapshot()
         _lay_tiles(game, move)
         claim = next(iter(game.form_offers()), None)
         described = _describe_move(game, force=False, claim=claim)
@@ -576,25 +579,17 @@ async def _execute_ai_turn(room: Room):
         success = game.commit_turn(claim=claim.field if claim else None)
         if not success:
             # Shouldn't happen with AI-generated moves, but handle gracefully
-            room.clear_challenge()
-            game.next_player()
-            room.record_move({"action": "pass", "player_name": player_name})
-            _arm_turn_timer(room)
-            await room.broadcast_game_state()
-            await _maybe_run_ai_turn(room)
+            await _pass(room)
             return
 
+        if room.one_human:
+            room.open_move = OpenMove(player_idx, before)
         room.record_move({**described, "challengeable": room.one_human})
 
         # Post move to chat
         await _announce(room, f"{player_name}: {_score_text(described)}", about_move=True)
 
-        if game.game_over:
-            await room.broadcast_game_over()
-        else:
-            _arm_turn_timer(room)
-            await room.broadcast_game_state()
-            await _maybe_run_ai_turn(room)
+        await _go_on(room)
 
 
 async def _handle_create_room(ws: WebSocket, data: Dict[str, Any]) -> Optional[Room]:
@@ -634,7 +629,8 @@ async def _handle_create_room(ws: WebSocket, data: Dict[str, Any]) -> Optional[R
     ):
         room.turn_time_limit = turn_limit
     player_index = room.add_player(player_name, ws)
-    await ws.send_json(
+    await send(
+        ws,
         {
             "type": "room_created",
             "room_code": room.code,
@@ -643,14 +639,15 @@ async def _handle_create_room(ws: WebSocket, data: Dict[str, Any]) -> Optional[R
             "kind": room.kind,
             "public": room.public,
             "seat_token": room.players[player_index]["token"],
-        }
+        },
     )
     return room
 
 
 async def _send_room_joined(ws: WebSocket, room: Room, player_index: int):
     """Tell a player what the waiting room that they entered looks like."""
-    await ws.send_json(
+    await send(
+        ws,
         {
             "type": "room_joined",
             "room_code": room.code,
@@ -661,7 +658,7 @@ async def _send_room_joined(ws: WebSocket, room: Room, player_index: int):
             "kind": room.kind,
             "public": room.public,
             "seat_token": room.players[player_index]["token"],
-        }
+        },
     )
 
 
@@ -710,14 +707,15 @@ async def _handle_join_room(ws: WebSocket, data: Dict[str, Any]) -> Room | None:
         if not room.started:
             await _send_room_joined(ws, room, player_index)
             return room
-        await ws.send_json(
+        await send(
+            ws,
             {
                 "type": "reconnected",
                 "room_code": room.code,
                 "player_index": player_index,
                 "players": [p["name"] for p in room.players],
                 "seat_token": room.players[player_index]["token"],
-            }
+            },
         )
         await room.broadcast(
             {
@@ -731,7 +729,7 @@ async def _handle_join_room(ws: WebSocket, data: Dict[str, Any]) -> Room | None:
                 _arm_turn_timer(room)  # time stood still while the room was empty
             await room.send_game_state(player_index)
             if room.game.game_over:
-                await ws.send_json(serialize_game_over(room.game, room.time_penalties()))
+                await send(ws, serialize_game_over(room.game, room.time_penalties()))
         return room
 
     if room.started:
@@ -746,9 +744,10 @@ async def _handle_join_room(ws: WebSocket, data: Dict[str, Any]) -> Room | None:
         await _send_error(ws, _ERR_ROOM_FULL, code="room_full")
         return None
 
-    # Names key the challenge and reconnection logic — duplicates would
-    # let players act for each other (issue #36)
-    if any(p["name"] == player_name for p in room.players):
+    returning = room.take_absent(data.get("seat_token"))
+    if returning is not None:
+        player_name = returning["name"]
+    elif room.is_name_taken(player_name):
         await _send_error(
             ws, "See nimi on toas juba kasutusel — vali teine nimi", code="name_taken"
         )
@@ -760,10 +759,8 @@ async def _handle_join_room(ws: WebSocket, data: Dict[str, Any]) -> Room | None:
     await _announce_player(room, player_index)
     if room.rematch_open:
         # A player who returns completes the group; a new friend does not
-        returned = player_name in room.absent
-        if returned:
-            room.absent.remove(player_name)
-        await _go_on_with_rematch(room, enough=returned and room.connected_count >= 2)
+        complete = returning is not None and room.connected_count >= 2
+        await _go_on_with_rematch(room, enough=complete)
     return room
 
 
@@ -809,7 +806,7 @@ async def _start_game(room: Room):
     # Nobody waits for them any more, so the invitation on their screen goes
     left_out, room.viewers, room.absent, room.rematch_open = room.viewers, [], [], False
     for viewer in left_out:
-        await viewer["ws"].send_json({"type": "rematch", "players": [], "waiting_for": []})
+        await send(viewer["ws"], {"type": "rematch", "players": [], "waiting_for": []})
     first_player_name = room.game.players[0].name
     await room.broadcast(
         {
@@ -817,9 +814,7 @@ async def _start_game(room: Room):
             "first_player": first_player_name,
         }
     )
-    _arm_turn_timer(room)
-    await room.broadcast_game_state()
-    await _maybe_run_ai_turn(room)
+    await _go_on(room)
 
 
 async def _send_rematch_status(room: Room):
@@ -836,9 +831,9 @@ async def _send_rematch_status(room: Room):
     }
     for i, player in enumerate(room.players):
         if player["ws"] is not None:
-            await player["ws"].send_json({**status, "player_index": i, "is_host": i == 0})
+            await send(player["ws"], {**status, "player_index": i, "is_host": i == 0})
     for viewer in room.viewers:
-        await viewer["ws"].send_json({**status, "player_index": None, "is_host": False})
+        await send(viewer["ws"], {**status, "player_index": None, "is_host": False})
 
 
 async def _go_on_with_rematch(room: Room, enough: bool):
@@ -911,26 +906,60 @@ async def _handle_add_ai(ws: WebSocket, room: Room, data: Dict[str, Any]):
 
     # Generate AI name, mode visible to the players
     base_name = "Arvuti (lihtne)" if difficulty == "easy" else "Arvuti (tugev)"
-    existing = sum(
-        1
-        for i, p in enumerate(room.players)
-        if i in room.ai_players and p["name"].startswith(base_name)
-    )
-    ai_name = base_name if existing == 0 else f"{base_name} {existing + 1}"
+    index = room.add_ai_player(room.free_computer_name(base_name), difficulty)
+    await _announce_player(room, index)
 
-    await _announce_player(room, room.add_ai_player(ai_name, difficulty))
+
+async def _game_on_turn(ws: WebSocket, room: Room) -> Optional[GameState]:
+    """The game, if this player may act in it now. Otherwise the player hears why not."""
+    game = room.game
+    if game is None or game.game_over:
+        await _send_error(ws, _ERR_NO_GAME)
+        return None
+    if room.get_player_index(ws) != game.current_player_idx:
+        await _send_error(ws, _ERR_NOT_YOUR_TURN)
+        return None
+    if room.must_wait(game.current_player_idx):
+        approval = room.open_move.awaits
+        await _send_error(ws, _ERR_AWAITING_FORCE_ACKS if approval else _ERR_AWAITING_ANSWER)
+        return None
+    return game
+
+
+def _settle_last_move(room: Room) -> Optional[Dict[str, str]]:
+    """The next player has acted, so the last move stands for good.
+
+    Only the player who challenged it can act before the answer, and gives
+    the challenge up by that (see Room.must_wait). The result is for
+    _tell_given_up. That comes after the action: while a message is on its
+    way, other messages and the end of the time find a finished turn.
+    """
+    given_up = _names_of_challenge(room)
+    room.settle_last_move()
+    return given_up
+
+
+async def _tell_given_up(room: Room, given_up: Optional[Dict[str, str]]):
+    """Tell that the challenger played on, if there was a challenge."""
+    if given_up is not None:
+        text = f"{given_up['challenger']} loobus vaidlustamisest ja käik jäi kehtima."
+        await _tell_end_of_challenge(room, given_up, "withdrawn", text)
+
+
+async def _show_tiles_of_turn(room: Room):
+    """The player has laid tiles, so the last move stands, and everybody sees the board."""
+    given_up = _settle_last_move(room)
+    room.game.validate_current_placement()
+    if given_up is not None:
+        _arm_turn_timer(room)  # the time stood still during the challenge
+        await _tell_given_up(room, given_up)
+    await room.broadcast_game_state()
 
 
 async def _handle_place_tile(ws: WebSocket, room: Room, data: Dict[str, Any]):
     """Place a tile on the board."""
-    game = room.game
-    if game is None or game.game_over:
-        await _send_error(ws, _ERR_NO_GAME)
-        return
-
-    player_index = room.get_player_index(ws)
-    if player_index != game.current_player_idx:
-        await _send_error(ws, _ERR_NOT_YOUR_TURN)
+    game = await _game_on_turn(ws, room)
+    if game is None:
         return
 
     pos = _get_board_position(game, data)
@@ -954,29 +983,18 @@ async def _handle_place_tile(ws: WebSocket, room: Room, data: Dict[str, Any]):
             await _send_bad_request(ws, "Invalid designated_letter")
             return
 
-    if room.force_pending:
-        await _send_error(ws, _ERR_AWAITING_FORCE_ACKS)
-        return
-
     success = game.place_tile(row, col, tile_idx, designated_letter=designated_letter)
     if not success:
         is_taken = game.board[row][col] is not None
         await _send_error(ws, _ERR_SQUARE_TAKEN if is_taken else _ERR_PAIR_ROOM)
         return
-    room.clear_challenge()  # Next player is acting, challenge window closed
-
-    game.validate_current_placement()
-    await room.broadcast_game_state()
+    await _show_tiles_of_turn(room)
 
 
 async def _handle_place_supply_tile(ws: WebSocket, room: Room, data: Dict[str, Any]):
     """Place one of the foreign letters that lie beside the board of a form game."""
-    game = room.game
-    if game is None or game.game_over:
-        await _send_error(ws, _ERR_NO_GAME)
-        return
-    if room.get_player_index(ws) != game.current_player_idx:
-        await _send_error(ws, _ERR_NOT_YOUR_TURN)
+    game = await _game_on_turn(ws, room)
+    if game is None:
         return
 
     pos = _get_board_position(game, data)
@@ -984,29 +1002,17 @@ async def _handle_place_supply_tile(ws: WebSocket, room: Room, data: Dict[str, A
     if pos is None or not isinstance(letter, str) or letter not in FOREIGN_LETTERS:
         await _send_bad_request(ws, "Missing or invalid row, col, or letter")
         return
-    if room.force_pending:
-        await _send_error(ws, _ERR_AWAITING_FORCE_ACKS)
-        return
 
     if not game.place_supply_tile(*pos, letter):
         await _send_error(ws, _ERR_SQUARE_TAKEN if game.board[pos[0]][pos[1]] else _ERR_SUPPLY)
         return
-    room.clear_challenge()  # as with every first tile of a turn
-
-    game.validate_current_placement()
-    await room.broadcast_game_state()
+    await _show_tiles_of_turn(room)
 
 
 async def _handle_remove_tile(ws: WebSocket, room: Room, data: Dict[str, Any]):
     """Remove a previously placed tile from the board."""
-    game = room.game
-    if game is None or game.game_over:
-        await _send_error(ws, _ERR_NO_GAME)
-        return
-
-    player_index = room.get_player_index(ws)
-    if player_index != game.current_player_idx:
-        await _send_error(ws, _ERR_NOT_YOUR_TURN)
+    game = await _game_on_turn(ws, room)
+    if game is None:
         return
 
     pos = _get_board_position(game, data)
@@ -1029,12 +1035,13 @@ async def _refuse_move(ws: WebSocket, room: Room, refusal: Refusal):
     unknown = room.game.word_validator.unknown_words
     if refusal is Refusal.UNKNOWN_WORDS:
         _log_words(room, "refused", unknown)
-    await ws.send_json(
+    await send(
+        ws,
         {
             "type": "move_refused",
             "reason": refusal.value,
             "words": [word.upper() for word in unknown],
-        }
+        },
     )
 
 
@@ -1048,12 +1055,8 @@ def _log_words(room: Room, outcome: str, words: List[str]):
 
 async def _handle_recall_tiles(ws: WebSocket, room: Room):
     """Return all tiles placed this turn to the player's rack."""
-    game = room.game
-    if game is None or game.game_over:
-        await _send_error(ws, _ERR_NO_GAME)
-        return
-    if room.get_player_index(ws) != game.current_player_idx:
-        await _send_error(ws, _ERR_NOT_YOUR_TURN)
+    game = await _game_on_turn(ws, room)
+    if game is None:
         return
     _take_back_tiles(game)
     await room.broadcast_game_state()
@@ -1073,15 +1076,8 @@ async def _handle_hint(ws: WebSocket, room: Room):
     out but does not play the game. One turn has one hint, because a new word
     at every press would let the player look through all the moves.
     """
-    game = room.game
-    if game is None or game.game_over:
-        await _send_error(ws, _ERR_NO_GAME)
-        return
-    if room.get_player_index(ws) != game.current_player_idx:
-        await _send_error(ws, _ERR_NOT_YOUR_TURN)
-        return
-    if room.force_pending:
-        await _send_error(ws, _ERR_AWAITING_FORCE_ACKS)
+    game = await _game_on_turn(ws, room)
+    if game is None:
         return
     if not room.hints:
         await _send_error(ws, _ERR_NO_HINTS)
@@ -1098,13 +1094,15 @@ async def _handle_hint(ws: WebSocket, room: Room):
             if move is not None:
                 break
         room.turn_hint = [move] if move is not None else []
+        if room.must_wait(game.current_player_idx):
+            return  # somebody challenged the last move meanwhile; the hint can be asked for again
 
     if room.turn_hint:
-        room.clear_challenge()  # as with every first tile of a turn
         _lay_tiles(game, room.turn_hint[0])
-    await room.broadcast_game_state()
-    if not room.turn_hint:
-        await ws.send_json({"type": "no_hint"})
+        await _show_tiles_of_turn(room)
+    else:
+        await room.broadcast_game_state()
+        await send(ws, {"type": "no_hint"})
 
 
 async def _do_commit(ws: WebSocket, room: Room, force: bool = False, claim: Any = None):
@@ -1113,22 +1111,19 @@ async def _do_commit(ws: WebSocket, room: Room, force: bool = False, claim: Any 
     *claim* is the field that the player claims in a form game. A forced move
     has none: it holds a word that nobody knows, and so nobody knows its form.
     """
-    game = room.game
-    if game is None or game.game_over:
-        await _send_error(ws, _ERR_NO_GAME)
+    game = await _game_on_turn(ws, room)
+    if game is None:
         return
 
-    player_index = room.get_player_index(ws)
-    if player_index != game.current_player_idx:
-        await _send_error(ws, _ERR_NOT_YOUR_TURN)
+    if not game.current_turn_tiles:
+        await _send_error(ws, _ERR_NO_TILES_PLACED)
         return
-
-    if game.current_turn_tiles:
-        game.validate_current_placement()
-        refusal = game.word_validator.refusal
-        if refusal is not None and not (force and refusal is Refusal.UNKNOWN_WORDS):
-            await _refuse_move(ws, room, refusal)
-            return
+    game.validate_current_placement()
+    refusal = game.word_validator.refusal
+    if refusal is not None and not (force and refusal is Refusal.UNKNOWN_WORDS):
+        await _refuse_move(ws, room, refusal)
+        return
+    force = refusal is not None  # a word of the dictionary needs no approval
 
     offer = None
     if claim is not None:
@@ -1137,45 +1132,36 @@ async def _do_commit(ws: WebSocket, room: Room, force: bool = False, claim: Any 
             await _send_bad_request(ws, "The move does not offer this field")
             return
 
-    room.forced_unknown_words = list(game.word_validator.unknown_words)
-    player_name = game.players[player_index].name
+    author = game.current_player_idx
+    player_name = game.current_player.name
     described = _describe_move(game, force, offer)
+    move = OpenMove(author, before=game.snapshot())
+    if force:
+        move.unknown_words = list(game.word_validator.unknown_words)
+        move.awaits = room.approvers(author)
 
-    # Save snapshot for potential challenge undo
-    room.save_snapshot(player_name)
-
-    success = game.commit_turn(force=force, defer_draw=True, claim=claim)
-    if not success:
-        room.clear_challenge()
-        await _send_error(ws, _ERR_NO_TILES_PLACED)
+    if not game.commit_turn(force=force, settle=False, claim=claim):
+        await _send_bad_request(ws, "The move cannot be committed")
         return
+    room.open_move = move
+    if game.last_move_ends_game and not move.awaits:
+        room.settle_last_move()  # nobody acts after it, and the dictionary knows the word
 
     room.record_move({**described, "challengeable": True})
 
     # Post move to chat with score breakdown
     await _announce(room, f"{player_name}: {_score_text(described)}", about_move=True)
     if force:
-        forced_words = ", ".join(room.forced_unknown_words).upper()
+        forced_words = ", ".join(move.unknown_words).upper()
         notice = f"Sõna {forced_words} ei ole sõnastikus — vajab teiste mängijate heakskiitu."
         await _announce(room, notice)
-        room.set_force_ack_required(player_name)
 
-    if game.game_over:
-        await room.broadcast_game_over()
-    else:
-        _arm_turn_timer(room)
-        await room.broadcast_game_state()
-        await _maybe_run_ai_turn(room)
+    await _go_on(room)
 
 
 async def _handle_commit_turn(ws: WebSocket, room: Room, data: Optional[Dict[str, Any]] = None):
     """Commit the current turn if all words are valid."""
     await _do_commit(ws, room, claim=(data or {}).get("claim"))
-
-
-def _has_human_opponent(room: Room, player_index: Optional[int]) -> bool:
-    """Whether any player other than *player_index* is human."""
-    return any(i != player_index and i not in room.ai_players for i in range(len(room.players)))
 
 
 async def _handle_force_commit(ws: WebSocket, room: Room):
@@ -1185,47 +1171,19 @@ async def _handle_force_commit(ws: WebSocket, room: Room):
     approval set would be empty and any garbage word would commit
     unopposed, so force-commit is rejected outright (see issue #37).
     """
-    if not _has_human_opponent(room, room.get_player_index(ws)):
-        await _send_error(ws, _ERR_AGAINST_AI_ONLY)
+    if not room.approvers(room.get_player_index(ws)):
+        await _send_error(ws, _ERR_NOBODY_TO_APPROVE)
         return
     await _do_commit(ws, room, force=True)
 
 
 async def _handle_pass_turn(ws: WebSocket, room: Room):
     """Pass (forfeit) the current turn."""
-    game = room.game
-    if game is None or game.game_over:
-        await _send_error(ws, _ERR_NO_GAME)
+    game = await _game_on_turn(ws, room)
+    if game is None:
         return
 
-    player_index = room.get_player_index(ws)
-    if player_index != game.current_player_idx:
-        await _send_error(ws, _ERR_NOT_YOUR_TURN)
-        return
-
-    if room.force_pending:
-        await _send_error(ws, _ERR_AWAITING_FORCE_ACKS)
-        return
-
-    player_name = game.players[player_index].name
-    room.clear_challenge()
-    game.next_player()
-
-    room.record_move(
-        {
-            "action": "pass",
-            "player_name": player_name,
-        }
-    )
-
-    await _announce(room, f"{player_name} jättis käigu vahele.", about_move=True)
-
-    if game.game_over:
-        await room.broadcast_game_over()
-    else:
-        _arm_turn_timer(room)
-        await room.broadcast_game_state()
-        await _maybe_run_ai_turn(room)
+    await _pass(room)
 
 
 def _exchanged(game: GameState, count: int) -> str:
@@ -1237,14 +1195,8 @@ def _exchanged(game: GameState, count: int) -> str:
 
 async def _handle_exchange_tiles(ws: WebSocket, room: Room, data: Dict[str, Any]):
     """Exchange selected tiles with the bag."""
-    game = room.game
-    if game is None or game.game_over:
-        await _send_error(ws, _ERR_NO_GAME)
-        return
-
-    player_index = room.get_player_index(ws)
-    if player_index != game.current_player_idx:
-        await _send_error(ws, _ERR_NOT_YOUR_TURN)
+    game = await _game_on_turn(ws, room)
+    if game is None:
         return
 
     tile_indices = data.get("tile_indices")
@@ -1256,27 +1208,23 @@ async def _handle_exchange_tiles(ws: WebSocket, room: Room, data: Dict[str, Any]
         await _send_bad_request(ws, "Missing or invalid tile_indices")
         return
 
-    if room.force_pending:
-        await _send_error(ws, _ERR_AWAITING_FORCE_ACKS)
-        return
-
     if not game.can_exchange(tile_indices):
         is_domino = game.kind == "domino"
         await _send_error(ws, _ERR_BAG_LACKS_SORT if is_domino else _ERR_BAG_TOO_EMPTY)
         return
 
-    player_name = game.players[player_index].name
+    player_name = game.current_player.name
     count = len(tile_indices)
-    room.clear_challenge()
+    move = {
+        "action": "exchange",
+        "player_name": player_name,
+        "seat": game.current_player_idx,
+        "tile_count": count,
+    }
+    given_up = _settle_last_move(room)
     game.exchange_tiles(tile_indices)
-
-    room.record_move(
-        {
-            "action": "exchange",
-            "player_name": player_name,
-            "tile_count": count,
-        }
-    )
+    room.record_move(move)
+    await _tell_given_up(room, given_up)
 
     await _announce(
         room,
@@ -1284,9 +1232,7 @@ async def _handle_exchange_tiles(ws: WebSocket, room: Room, data: Dict[str, Any]
         about_move=True,
     )
 
-    _arm_turn_timer(room)
-    await room.broadcast_game_state()
-    await _maybe_run_ai_turn(room)
+    await _go_on(room)
 
 
 async def _handle_designate_blank(ws: WebSocket, room: Room, data: Dict[str, Any]):
@@ -1295,14 +1241,8 @@ async def _handle_designate_blank(ws: WebSocket, room: Room, data: Dict[str, Any
     This is handled during ``place_tile`` via the ``designated_letter`` field,
     but this action allows retroactive designation if needed by a client.
     """
-    game = room.game
-    if game is None or game.game_over:
-        await _send_error(ws, _ERR_NO_GAME)
-        return
-
-    player_index = room.get_player_index(ws)
-    if player_index != game.current_player_idx:
-        await _send_error(ws, _ERR_NOT_YOUR_TURN)
+    game = await _game_on_turn(ws, room)
+    if game is None:
         return
 
     pos = _get_board_position(game, data)
@@ -1329,11 +1269,6 @@ async def _handle_chat(ws: WebSocket, room: Room, data: Dict[str, Any]):
     if player_index is None:
         return
 
-    if room.game is not None:
-        player_name = room.game.players[player_index].name
-    else:
-        player_name = room.players[player_index]["name"]
-
     text = data.get("text")
     if not isinstance(text, str):
         return
@@ -1344,56 +1279,38 @@ async def _handle_chat(ws: WebSocket, room: Room, data: Dict[str, Any]):
     await room.broadcast(
         {
             "type": "chat",
-            "player_name": player_name,
+            "player_name": room.players[player_index]["name"],
+            "seat": player_index,
             "text": text,
         }
     )
 
 
 async def _handle_force_ack(ws: WebSocket, room: Room):
-    """Acknowledge a forced word — player approves it."""
+    """The player approves the word that is not in the dictionary."""
     player_index = room.get_player_index(ws)
-    if player_index is None:
+    move = room.open_move
+    if move is None or player_index not in move.awaits:
         return
-    # Only players whose approval is actually required, once each
-    if player_index not in room._force_required_acks or player_index in room._force_acks:
-        return
-    player_name = room.players[player_index]["name"]
+    given_up = _names_of_challenge(room) if move.challenger == player_index else None
+    if given_up is not None:
+        move.challenger = None
+    move.awaits.remove(player_index)
+    if not move.awaits:
+        _log_words(room, "approved", move.unknown_words)
+    _settle_approved_word(room)
 
-    all_acked = room.add_force_ack(player_index)
-
-    await _announce(room, f"{player_name} kiitis sõna heaks.")
-
-    # While a challenge against this word is pending, keep the snapshot —
-    # clearing it here would make a later challenge-accept silently fail
-    # (issue #36). The challenge resolution or the next player's action
-    # finishes the cleanup.
-    if all_acked and room._challenge_pending is None:
-        await _resume_after_approval(room)
-    else:
-        await room.broadcast_game_state()
+    await _announce(room, f"{room.players[player_index]['name']} kiitis sõna heaks.")
+    if given_up is not None:
+        await _tell_end_of_challenge(room, given_up, "withdrawn")
+    await _go_on(room)
 
 
-async def _resume_after_approval(room: Room):
-    """Everybody approved the forced word and no challenge is open: play on."""
-    _log_words(room, "approved", room.forced_unknown_words)
-    room.clear_challenge(force_check=False)
-    await room.broadcast({"type": "force_approved"})
-    _arm_turn_timer(room)
-    await room.broadcast_game_state()
-    await _maybe_run_ai_turn(room)
-
-
-async def _settle_dropped_challenge(room: Room):
-    """The word stands after a challenge. Go on, or ask for the approvals that still lack.
-
-    An approval that arrived while the challenge was open could not resume the
-    game (see _handle_force_ack), so without this nobody would.
-    """
-    if room._force_required_acks and not room.force_pending:
-        await _resume_after_approval(room)
-    else:
-        await room.broadcast_game_state()
+def _settle_approved_word(room: Room):
+    """The word stands once nobody has to answer about it; it can end the game."""
+    move = room.open_move
+    if move is not None and move.unknown_words and not move.unsettled:
+        room.settle_last_move()
 
 
 async def _handle_challenge(ws: WebSocket, room: Room):
@@ -1406,133 +1323,124 @@ async def _handle_challenge(ws: WebSocket, room: Room):
     if game is None or game.game_over:
         await _send_error(ws, _ERR_NO_GAME)
         return
-
-    if room._challengeable_player is None or room._pre_commit_snapshot is None:
+    challenger = room.get_player_index(ws)
+    if challenger is None:
+        await _send_error(ws, _ERR_NOT_IN_ROOM)
+        return
+    move = room.open_move
+    if move is None:
+        await _send_error(ws, _ERR_NOT_CHALLENGEABLE)
+        return
+    if challenger == move.author:
+        await _send_error(ws, _ERR_OWN_MOVE)
+        return
+    if move.challenger is not None:
+        await _send_error(ws, _ERR_CHALLENGE_PENDING)
+        return
+    if not move.may_be_challenged_by(challenger):
         await _send_error(ws, _ERR_NOT_CHALLENGEABLE)
         return
 
-    challenger_index = room.get_player_index(ws)
-    if challenger_index is None:
-        await _send_error(ws, _ERR_NOT_IN_ROOM)
-        return
-    challenger_name = room.players[challenger_index]["name"]
-
-    # Can't challenge your own move
-    if challenger_name == room._challengeable_player:
-        await _send_error(ws, _ERR_OWN_MOVE)
-        return
-
-    # Already a pending challenge
-    if room._challenge_pending is not None:
-        await _send_error(ws, _ERR_CHALLENGE_PENDING)
-        return
-
-    if room._challengeable_player in room.computer_names:
+    if move.author in room.ai_players:
         words = [entry["word"].lower() for entry in room.move_history[-1]["words"]]
         room.challenged_words.update(words)
         _log_words(room, "challenged", words)
-        await _take_move_back(room, challenger_name, room._challengeable_player)
+        await _take_move_back(room, challenger)
         return
 
-    room._challenge_pending = {
-        "challenger": challenger_name,
-        "challenged": room._challengeable_player,
+    if room.players[move.author]["ws"] is None:  # nobody would answer
+        if move.unknown_words:
+            await _take_move_back(room, challenger)
+        else:
+            await _send_error(ws, _ERR_AUTHOR_AWAY)
+        return
+
+    move.challenger = challenger
+    move.challenged_by.add(challenger)
+    move.challenged_at = asyncio.get_running_loop().time()
+    asyncio.ensure_future(_answer_timeout(room, move, move.challenged_at))
+    _arm_turn_timer(room)  # the time stands still until the answer
+    names = _names_of_challenge(room)
+    await room.broadcast({"type": "challenge", **names})
+    await _announce(room, "{challenger} vaidlustab mängija {challenged} käigu.".format(**names))
+    await room.broadcast_game_state()
+
+
+def _names_of_challenge(room: Room) -> Optional[Dict[str, str]]:
+    """Who challenges whom, or None when no challenge is open."""
+    move = room.open_move
+    if move is None or move.challenger is None:
+        return None
+    return {
+        "challenger": room.players[move.challenger]["name"],
+        "challenged": room.players[move.author]["name"],
     }
 
-    await room.broadcast(
-        {
-            "type": "challenge",
-            "challenger": challenger_name,
-            "challenged": room._challengeable_player,
-        }
-    )
-    await _announce(
-        room, f"{challenger_name} vaidlustab mängija {room._challengeable_player} käigu."
-    )
+
+async def _tell_end_of_challenge(room: Room, names: Dict[str, str], result: str, text: str = ""):
+    """Tell everybody how a challenge ended, in the chat with *text*."""
+    await room.broadcast({"type": "challenge_resolved", "result": result, **names})
+    if text:
+        await _announce(room, text)
+
+
+async def _challenge_of_own_move(ws: WebSocket, room: Room) -> Optional[OpenMove]:
+    """The move of this player that somebody challenges. Otherwise the player hears why not."""
+    move = room.open_move
+    if move is None or move.challenger is None:
+        await _send_error(ws, _ERR_CHALLENGE_OVER)
+        return None
+    player_index = room.get_player_index(ws)
+    if player_index != move.author:
+        stranger = player_index is None
+        await _send_error(ws, _ERR_NOT_IN_ROOM if stranger else _ERR_NOT_CHALLENGED)
+        return None
+    return move
 
 
 async def _handle_challenge_accept(ws: WebSocket, room: Room):
-    """The challenged player accepts — undo their last move."""
-    if room._challenge_pending is None:
-        await _send_error(ws, _ERR_CHALLENGE_OVER)
-        return
-
-    player_index = room.get_player_index(ws)
-    if player_index is None:
-        await _send_error(ws, _ERR_NOT_IN_ROOM)
-        return
-    player_name = room.players[player_index]["name"]
-
-    if player_name != room._challenge_pending["challenged"]:
-        await _send_error(ws, _ERR_NOT_CHALLENGED)
-        return
-
-    challenger = room._challenge_pending["challenger"]
-    challenged = room._challenge_pending["challenged"]
-
-    if room._pre_commit_snapshot is None:
-        await _send_error(ws, _ERR_CANNOT_UNDO)
-        return
-    await _take_move_back(room, challenger, challenged)
+    """The challenged player takes the move back."""
+    move = await _challenge_of_own_move(ws, room)
+    if move is not None:
+        await _take_move_back(room, move.challenger)
 
 
-async def _take_move_back(room: Room, challenger: str, challenged: str):
+async def _take_move_back(room: Room, challenger: int):
     """Undo the last move and let the one who made it play again."""
-    room.restore_snapshot()
-    room.record_move(
-        {
-            "action": "challenge_accepted",
-            "challenger": challenger,
-            "challenged": challenged,
-        }
-    )
-
-    await room.broadcast(
-        {
-            "type": "challenge_resolved",
-            "result": "accepted",
-            "challenger": challenger,
-            "challenged": challenged,
-        }
-    )
-    await _announce(room, f"{challenged} võttis käigu tagasi.", about_move=True)
-    _arm_turn_timer(room)
-    await room.broadcast_game_state()
-    await _maybe_run_ai_turn(room)
+    room.open_move.challenger = challenger
+    names = _names_of_challenge(room)
+    room.take_last_move_back()
+    room.record_move({"action": "challenge_accepted", **names})
+    await _tell_end_of_challenge(room, names, "accepted")
+    await _announce(room, f"{names['challenged']} võttis käigu tagasi.", about_move=True)
+    await _go_on(room)
 
 
 async def _handle_challenge_refuse(ws: WebSocket, room: Room):
-    """The challenged player refuses — game continues as-is."""
-    if room._challenge_pending is None:
-        await _send_error(ws, _ERR_CHALLENGE_OVER)
-        return
+    """The challenged player lets the move stand; others can still challenge it."""
+    move = await _challenge_of_own_move(ws, room)
+    if move is not None:
+        await _let_move_stand(room, "refused", "{} keeldus käiku tagasi võtmast.")
 
-    player_index = room.get_player_index(ws)
-    if player_index is None:
-        await _send_error(ws, _ERR_NOT_IN_ROOM)
-        return
-    player_name = room.players[player_index]["name"]
 
-    if player_name != room._challenge_pending["challenged"]:
-        await _send_error(ws, _ERR_NOT_CHALLENGED)
-        return
+async def _let_move_stand(room: Room, result: str, text: str):
+    """The challenge is over, and the game goes on if no approval is lacking.
 
-    challenger = room._challenge_pending["challenger"]
-    challenged = room._challenge_pending["challenged"]
+    *text* tells it in the chat with the name of the challenged player.
+    """
+    names = _names_of_challenge(room)
+    room.open_move.challenger = None
+    _settle_approved_word(room)
+    await _tell_end_of_challenge(room, names, result, text.format(names["challenged"]))
+    await _go_on(room)
 
-    # Clear the pending challenge but keep the snapshot — others can still challenge
-    room._challenge_pending = None
 
-    await room.broadcast(
-        {
-            "type": "challenge_resolved",
-            "result": "refused",
-            "challenger": challenger,
-            "challenged": challenged,
-        }
-    )
-    await _announce(room, f"{challenged} keeldus käiku tagasi võtmast.")
-    await _settle_dropped_challenge(room)
+async def _answer_timeout(room: Room, move: OpenMove, challenged_at: float):
+    """Let the move stand when its player does not answer: the whole game waits for that."""
+    await asyncio.sleep(_ANSWER_SECONDS)
+    is_open = room.open_move is move and move.challenger is not None
+    if is_open and move.challenged_at == challenged_at:
+        await _let_move_stand(room, "lapsed", "{} ei vastanud minuti jooksul.")
 
 
 # ---- WebSocket endpoint ----
@@ -1627,12 +1535,12 @@ async def _leave_rematch(room: Room, ws: WebSocket, on_purpose: bool):
     """Somebody is gone between two games in this room."""
     index = room.get_player_index(ws)
     if index is not None:
-        name = room.players[index]["name"]
+        person = room.players[index]
         room.remove_player(ws)
         if not on_purpose:
             # Most likely the phone sleeps or shows another app. The client
             # returns by itself, so the others go on waiting for this player.
-            room.absent.append(name)
+            room.absent.append(person)
     room.remove_viewer(ws)
     # Two people who want to play need no further tap. One person alone with
     # the computers may prefer to invite somebody else.
@@ -1659,24 +1567,16 @@ async def _cleanup_connection(room: Room | None, ws: WebSocket, on_purpose: bool
                     "player_name": player_name,
                 }
             )
-            # A pending challenge against this player would wedge — only
-            # they can accept/refuse (issue #36). Drop it; the word stands.
-            pending = room._challenge_pending
-            if pending and pending.get("challenged") == player_name:
-                room._challenge_pending = None
-                await room.broadcast(
-                    {
-                        "type": "challenge_resolved",
-                        "result": "dropped",
-                        "challenger": pending.get("challenger"),
-                        "challenged": player_name,
-                    }
-                )
-                await _announce(
+            # Nobody else can answer a challenge against this player (issue #36)
+            move = room.open_move
+            if move is not None and move.challenger is not None and move.author == idx:
+                await _let_move_stand(
                     room,
-                    f"{player_name} katkestas ühenduse — " "vaidlustus tühistati, sõna jäi lauale.",
+                    "dropped",
+                    "{} katkestas ühenduse — vaidlustus tühistati, sõna jäi lauale.",
                 )
-                await _settle_dropped_challenge(room)
+            if on_purpose:
+                await _stop_waiting_for(room, idx)
     elif room.get_player_index(ws) == 0:
         # The host keeps the seat: they often leave the page to send the code
         # to a friend, and nobody else can start the game.
@@ -1691,6 +1591,16 @@ async def _cleanup_connection(room: Room | None, ws: WebSocket, on_purpose: bool
         )
     if room.connected_count == 0 and not room.viewers:
         _put_empty_room_on_hold(room)
+
+
+async def _stop_waiting_for(room: Room, player_index: int):
+    """This player left the game with the button, so no word needs the approval any more."""
+    room.players[player_index]["left"] = True
+    move = room.open_move
+    if move is not None and player_index in move.awaits:
+        move.awaits.remove(player_index)
+        _settle_approved_word(room)
+        await _go_on(room)
 
 
 def _put_empty_room_on_hold(room: Room):

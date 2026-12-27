@@ -131,9 +131,9 @@ class TestMove(unittest.TestCase):
     def test_a_deferred_draw_fills_each_sort_up_too(self):
         game = domino_game(RACK_OF_MAJAS)
         lay(game, *MAJAS)
-        game.commit_turn(defer_draw=True)
+        game.commit_turn(settle=False)
         self.assertEqual(len(game.players[0].rack), 6)
-        game.draw_deferred_tiles()
+        game.settle_move()
         self.assertEqual(sorts(game.players[0].rack), Counter(RACK))
 
     def test_a_sort_that_ran_out_is_not_replaced_by_another(self):

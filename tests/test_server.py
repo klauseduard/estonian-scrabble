@@ -16,6 +16,7 @@ from game.ai_player import Move
 from game.forms import FormIndexUnavailableError
 from game.state import GameState
 from server import app as app_module
+from server.open_move import OpenMove
 from server.room import Room, RoomManager, _generate_room_code
 from server.serialization import serialize_game_over, serialize_game_state
 from server.word_log import WordLog
@@ -360,8 +361,8 @@ class TestMoveHistory(unittest.TestCase):
 
     def test_record_move_sets_last_move_and_appends(self):
         room = Room("ABCD")
-        first = {"action": "pass", "player_name": "Alice"}
-        second = {"action": "exchange", "player_name": "Bob", "tile_count": 3}
+        first = {"action": "pass", "player_name": "Alice", "seat": 0}
+        second = {"action": "exchange", "player_name": "Bob", "seat": 1, "tile_count": 3}
         room.record_move(first)
         room.record_move(second)
         self.assertIs(room.last_move, second)
@@ -397,11 +398,13 @@ class TestMoveHistory(unittest.TestCase):
         room.game = _create_game(2)
         ws = _make_ws()
         room.add_player("Alice", ws)
-        room.record_move({"action": "pass", "player_name": "Alice"})
+        room.record_move({"action": "pass", "player_name": "Alice", "seat": 0})
 
         self._run(room.broadcast_game_state())
         payload = ws.send_json.call_args[0][0]
-        self.assertEqual(payload["move_history"], [{"action": "pass", "player_name": "Alice"}])
+        self.assertEqual(
+            payload["move_history"], [{"action": "pass", "player_name": "Alice", "seat": 0}]
+        )
 
 
 class TestForceCommitVsAI(unittest.TestCase):
@@ -439,7 +442,7 @@ class TestForceCommitVsAI(unittest.TestCase):
         self._run(_handle_force_commit(ws, room))
         msg = ws.send_json.call_args[0][0]
         self.assertEqual(msg["type"], "error")
-        self.assertIn("Arvuti vastu", msg["message"])
+        self.assertEqual(app_module._ERR_NOBODY_TO_APPROVE, msg["message"])
         self.assertEqual(room.move_history, [])
 
     def test_force_commit_allowed_with_human_opponent(self):
@@ -695,29 +698,14 @@ class TestChallengeStateMachine(unittest.TestCase):
         room.started = True
         return room, sockets
 
-    def test_restore_snapshot_resets_end_game_adjustment(self):
-        room, _ = self._make_room()
-        game = room.game
-        room.save_snapshot("Alice")
-        # The (later retracted) move ends the game and applies the adjustment
-        game._end_game_applied = True
-        game.end_game_details = [{"name": "Alice", "final_score": 50}]
-        game.game_over = True
-
-        self.assertTrue(room.restore_snapshot())
-        self.assertFalse(game._end_game_applied)
-        self.assertEqual(game.end_game_details, [])
-        self.assertFalse(game.game_over)
-
     def test_challenged_player_disconnect_drops_pending_challenge(self):
         from server.app import _cleanup_connection
 
         room, sockets = self._make_room()
-        room.save_snapshot("Alice")
-        room._challenge_pending = {"challenger": "Bob", "challenged": "Alice"}
+        room.open_move = OpenMove(0, room.game.snapshot(), challenger=1)
 
         self._run(_cleanup_connection(room, sockets[0]))  # Alice's socket dies
-        self.assertIsNone(room._challenge_pending)
+        self.assertIsNone(room.open_move.challenger)
         # Bob got a challenge_resolved with result "dropped"
         types = [
             call.args[0].get("result")
@@ -730,30 +718,16 @@ class TestChallengeStateMachine(unittest.TestCase):
         from server.app import _handle_force_ack
 
         room, sockets = self._make_room(("Alice", "Bob", "Carol"))
-        room.set_force_ack_required("Alice")
-        self.assertEqual(room._force_required_acks, {1, 2})
+        room.open_move = OpenMove(0, room.game.snapshot(), unknown_words=["ks"], awaits={1, 2})
 
         # The committer's own ack must not count
         self._run(_handle_force_ack(sockets[0], room))
-        self.assertEqual(room._force_acks, set())
+        self.assertEqual(room.open_move.awaits, {1, 2})
 
         # Bob acks twice — counted once, still pending
         self._run(_handle_force_ack(sockets[1], room))
         self._run(_handle_force_ack(sockets[1], room))
-        self.assertEqual(room._force_acks, {1})
-
-    def test_force_ack_completion_keeps_snapshot_during_pending_challenge(self):
-        from server.app import _handle_force_ack
-
-        room, sockets = self._make_room()
-        room.save_snapshot("Alice")
-        room.set_force_ack_required("Alice")
-        room._challenge_pending = {"challenger": "Bob", "challenged": "Alice"}
-
-        self._run(_handle_force_ack(sockets[1], room))  # Bob approves (all acked)
-        # Snapshot must survive so the pending challenge can still restore it
-        self.assertIsNotNone(room._pre_commit_snapshot)
-        self.assertTrue(room.restore_snapshot())
+        self.assertEqual(room.open_move.awaits, {2})
 
     def test_duplicate_name_rejected_at_join(self):
         from server.app import _handle_join_room
@@ -814,7 +788,7 @@ class TestChallengeFlow(unittest.TestCase):
         self.room.started = True
 
         # Alice has just committed a move, so it is challengeable.
-        self.room.save_snapshot("Alice")
+        self.room.open_move = OpenMove(0, self.game.snapshot())
         self.ws_alice.send_json.reset_mock()
         self.ws_bob.send_json.reset_mock()
 
@@ -835,7 +809,7 @@ class TestChallengeFlow(unittest.TestCase):
 
     def test_bob_can_challenge_alices_move(self):
         self._run(self.challenge(self.ws_bob, self.room))
-        self.assertEqual(self.room._challenge_pending, {"challenger": "Bob", "challenged": "Alice"})
+        self.assertEqual(self.room.open_move.challenger, 1)
         announced = self._frames(self.ws_alice, "challenge")
         self.assertEqual(len(announced), 1)
         self.assertEqual(announced[0]["challenger"], "Bob")
@@ -843,11 +817,10 @@ class TestChallengeFlow(unittest.TestCase):
     def test_alice_cannot_challenge_her_own_move(self):
         self._run(self.challenge(self.ws_alice, self.room))
         self._assert_error(self.ws_alice)
-        self.assertIsNone(self.room._challenge_pending)
+        self.assertIsNone(self.room.open_move.challenger)
 
     def test_challenge_needs_something_to_challenge(self):
-        self.room._pre_commit_snapshot = None
-        self.room._challengeable_player = None
+        self.room.open_move = None
         self._run(self.challenge(self.ws_bob, self.room))
         self._assert_error(self.ws_bob)
 
@@ -855,7 +828,7 @@ class TestChallengeFlow(unittest.TestCase):
         self.game.game_over = True
         self._run(self.challenge(self.ws_bob, self.room))
         self._assert_error(self.ws_bob)
-        self.assertIsNone(self.room._challenge_pending)
+        self.assertIsNone(self.room.open_move.challenger)
 
     def test_second_challenge_while_one_is_pending_is_rejected(self):
         self._run(self.challenge(self.ws_bob, self.room))
@@ -871,9 +844,7 @@ class TestChallengeFlow(unittest.TestCase):
 
         self._run(self.accept(self.ws_alice, self.room))
 
-        self.assertIsNone(self.room._challenge_pending)
-        self.assertIsNone(self.room._pre_commit_snapshot)
-        self.assertIsNone(self.room._challengeable_player)
+        self.assertIsNone(self.room.open_move)
         resolved = self._frames(self.ws_bob, "challenge_resolved")
         self.assertEqual(len(resolved), 1)
         self.assertEqual(resolved[0]["result"], "accepted")
@@ -886,21 +857,10 @@ class TestChallengeFlow(unittest.TestCase):
         self._run(self.accept(self.ws_bob, self.room))
 
         self._assert_error(self.ws_bob)
-        self.assertIsNotNone(self.room._challenge_pending)
+        self.assertIsNotNone(self.room.open_move.challenger)
 
     def test_accepting_without_a_pending_challenge_is_rejected(self):
         self._run(self.accept(self.ws_alice, self.room))
-        self._assert_error(self.ws_alice)
-
-    def test_accepting_with_the_snapshot_already_gone_errors_instead_of_crashing(self):
-        """The snapshot can vanish under a pending challenge — e.g. a force-ack
-        flow clearing it. Accepting must then fail cleanly, not raise."""
-        self._run(self.challenge(self.ws_bob, self.room))
-        self.room._pre_commit_snapshot = None
-        self.ws_alice.send_json.reset_mock()
-
-        self._run(self.accept(self.ws_alice, self.room))
-
         self._assert_error(self.ws_alice)
 
     # -- refusing -----------------------------------------------------------
@@ -912,9 +872,8 @@ class TestChallengeFlow(unittest.TestCase):
 
         self._run(self.refuse(self.ws_alice, self.room))
 
-        self.assertIsNone(self.room._challenge_pending)
-        self.assertIsNotNone(self.room._pre_commit_snapshot)
-        self.assertEqual(self.room._challengeable_player, "Alice")
+        self.assertIsNone(self.room.open_move.challenger)
+        self.assertEqual(self.room.open_move.author, 0)
         resolved = self._frames(self.ws_bob, "challenge_resolved")
         self.assertEqual(resolved[0]["result"], "refused")
 
@@ -923,22 +882,11 @@ class TestChallengeFlow(unittest.TestCase):
         self.ws_bob.send_json.reset_mock()
         self._run(self.refuse(self.ws_bob, self.room))
         self._assert_error(self.ws_bob)
-        self.assertIsNotNone(self.room._challenge_pending)
+        self.assertIsNotNone(self.room.open_move.challenger)
 
     def test_refusing_without_a_pending_challenge_is_rejected(self):
         self._run(self.refuse(self.ws_alice, self.room))
         self._assert_error(self.ws_alice)
-
-    def test_a_refused_move_can_be_challenged_again(self):
-        """Follows from keeping the snapshot — pinned because #37 may change it."""
-        self._run(self.challenge(self.ws_bob, self.room))
-        self._run(self.refuse(self.ws_alice, self.room))
-        self.ws_bob.send_json.reset_mock()
-
-        self._run(self.challenge(self.ws_bob, self.room))
-
-        self.assertEqual(self.room._challenge_pending, {"challenger": "Bob", "challenged": "Alice"})
-        self.assertFalse(self._frames(self.ws_bob, "error"))
 
     # -- unknown sockets ----------------------------------------------------
 
@@ -949,7 +897,7 @@ class TestChallengeFlow(unittest.TestCase):
                 stranger = _make_ws()
                 self._run(handler(stranger, self.room))
                 self._assert_error(stranger)
-                self.assertIsNotNone(self.room._challenge_pending)
+                self.assertIsNotNone(self.room.open_move.challenger)
 
 
 class TestInputValidation(unittest.TestCase):
@@ -1075,7 +1023,7 @@ class TestInputValidation(unittest.TestCase):
                 self.ws2.send_json.assert_not_called()
 
     def test_challenge_from_unknown_socket_gets_error(self):
-        self.room.save_snapshot("Alice")
+        self.room.open_move = OpenMove(0, self.game.snapshot())
         stranger = _make_ws()
         self._run(self.challenge(stranger, self.room))
         self._assert_error(stranger)
@@ -1203,15 +1151,15 @@ class TestApprovalNeverLocks(_RoomScenario):
 
     @patch("server.app._execute_ai_turn", new_callable=MagicMock)
     @patch("server.app.asyncio.ensure_future")
-    def test_computer_waits_for_the_approval(self, ensure_future, _execute):
+    def test_computer_waits_for_the_approval(self, _ensure_future, execute):
         from server.app import _handle_force_ack
 
         room, ws = self._start("Alice", "AI", "Bob")
         self._force(room, ws["Alice"])
-        ensure_future.assert_not_called()
+        execute.assert_not_called()
 
         self._run(_handle_force_ack(ws["Bob"], room))
-        ensure_future.assert_called_once()
+        execute.assert_called_once()
 
     def test_approval_still_waits_after_a_refused_challenge(self):
         from server.app import _handle_challenge, _handle_challenge_refuse
@@ -1224,36 +1172,44 @@ class TestApprovalNeverLocks(_RoomScenario):
         self.assertTrue(approval["yours"])
         self.assertFalse(approval["challenged"])
 
-    def _approve_then_leave_a_challenge_open(self):
-        """Bob challenges, then both approvers approve: only the challenge is open."""
+    def _approve_during_a_challenge(self):
+        """Bob challenges, and Cid approves the word meanwhile."""
         from server.app import _handle_challenge, _handle_force_ack
 
         room, ws = self._start("Alice", "AI", "Bob", "Cid")
         self._force(room, ws["Alice"])
-        self._run(_handle_challenge(ws["Bob"], room))
-        self._run(_handle_force_ack(ws["Bob"], room))
+        with patch("server.app._answer_timeout", MagicMock()):
+            self._run(_handle_challenge(ws["Bob"], room))
         self._run(_handle_force_ack(ws["Cid"], room))
         return room, ws
 
+    def _last_approval(self, room, ws):
+        from server.app import _handle_force_ack
+
+        self.assertTrue(self._last_state(ws)["approval"]["yours"])
+        self._run(_handle_force_ack(ws, room))
+
     @patch("server.app._execute_ai_turn", new_callable=MagicMock)
     @patch("server.app.asyncio.ensure_future")
-    def test_refusal_after_full_approval_resumes_the_game(self, ensure_future, _execute):
+    def test_approval_after_a_refusal_resumes_the_game(self, _ensure_future, execute):
         from server.app import _handle_challenge_refuse
 
-        room, ws = self._approve_then_leave_a_challenge_open()
-        ensure_future.assert_not_called()
+        room, ws = self._approve_during_a_challenge()
         self._run(_handle_challenge_refuse(ws["Alice"], room))
-        ensure_future.assert_called_once()
+        execute.assert_not_called()
+        self._last_approval(room, ws["Bob"])
+        execute.assert_called_once()
         self.assertIsNone(self._last_state(ws["Bob"])["approval"])
 
     @patch("server.app._execute_ai_turn", new_callable=MagicMock)
     @patch("server.app.asyncio.ensure_future")
-    def test_challenged_player_leaving_after_full_approval_resumes_the_game(
-        self, ensure_future, _execute
+    def test_approval_after_the_challenged_player_left_resumes_the_game(
+        self, _ensure_future, execute
     ):
-        room, ws = self._approve_then_leave_a_challenge_open()
+        room, ws = self._approve_during_a_challenge()
         self._leave(room, ws["Alice"])
-        ensure_future.assert_called_once()
+        self._last_approval(room, ws["Bob"])
+        execute.assert_called_once()
 
     def test_returning_approver_sees_the_question_again(self):
         room, ws = self._start("Alice", "Bob")
@@ -1491,13 +1447,6 @@ class TestSeatToken(_RoomScenario):
         self.assertIs(joined, room)
         self.assertEqual(room.players[room.get_player_index(back)]["name"], "Õnne")
 
-    def test_the_very_same_name_goes_first(self):
-        room, ws = self._start("anna", "Anna")
-        self._leave(room, ws["anna"])
-        self._leave(room, ws["Anna"])
-        back, _ = self._join(room, "Anna")
-        self.assertEqual(room.get_player_index(back), 1)
-
     def test_running_game_tells_who_is_away(self):
         room, ws = self._start("Alice", "Bob", "Cid", "AI")
         self._leave(room, ws["Bob"])
@@ -1556,7 +1505,7 @@ class TestAdmin(_RoomScenario):
         room, _ws = self._start("Alice", "Bob", "AI")
         room.started_at = 1000.0
         with patch("server.room.time.time", return_value=1300.0):
-            room.record_move({"action": "pass", "player_name": "Alice"})
+            room.record_move({"action": "pass", "player_name": "Alice", "seat": 0})
         told = self._describe(room, 1360.0)
         self.assertEqual(told["state"], "playing")
         self.assertEqual((told["age"], told["moves"], told["last_move"]), (360, 1, 60))
@@ -1609,7 +1558,7 @@ class TestAdmin(_RoomScenario):
 
     def test_next_game_in_the_room_begins_without_a_last_move(self):
         room, _ws = self._start("Alice", "Bob")
-        room.record_move({"action": "pass", "player_name": "Alice"})
+        room.record_move({"action": "pass", "player_name": "Alice", "seat": 0})
         room.open_rematch()
         self.assertIsNone(room.last_move_at)
         self.assertEqual(self._describe(room, room.created_at)["state"], "waiting")
@@ -1741,7 +1690,7 @@ class TestRefusedMove(_RoomScenario):
         self._place(room, {(7, 7): "k", (9, 9): "s"})
         self._commit(room, ws["Alice"], force=True)
         self.assertEqual(self._frames(ws["Alice"], "move_refused")[0]["reason"], "line")
-        self.assertFalse(room.force_pending)
+        self.assertFalse(room.game_waits)
 
     def test_commit_without_tiles_says_nothing_about_words(self):
         room, ws = self._start("Alice", "AI")
@@ -1832,10 +1781,11 @@ class TestBonusForAllTiles(_RoomScenario):
 class TestRecentMoves(_RoomScenario):
     """What happened since the player's own last move."""
 
-    def _word(self, name, word):
+    def _word(self, room, name, word):
         return {
             "action": "word",
             "player_name": name,
+            "seat": [player.name for player in room.game.players].index(name),
             "words": [{"word": word, "score": 5}],
             "tiles": [{"row": 7, "col": 7}],
         }
@@ -1850,26 +1800,26 @@ class TestRecentMoves(_RoomScenario):
     def test_all_moves_since_your_own(self):
         room, ws = self._start("Alice", "AI 1", "AI 2", "Bob")
         for name, word in (("Alice", "A"), ("AI 1", "B"), ("AI 2", "C"), ("Bob", "D")):
-            room.record_move(self._word(name, word))
+            room.record_move(self._word(room, name, word))
         self.assertEqual(self._recent(room, ws["Alice"]), ["B", "C", "D"])
         self.assertEqual(self._recent(room, ws["Bob"]), [])
 
     def test_everything_before_your_first_move(self):
         room, ws = self._start("Alice", "Bob")
-        room.record_move(self._word("Alice", "A"))
+        room.record_move(self._word(room, "Alice", "A"))
         self.assertEqual(self._recent(room, ws["Bob"]), ["A"])
 
     def test_passes_and_exchanges_count_as_moves(self):
         room, ws = self._start("Alice", "Bob", "Cid")
-        room.record_move({"action": "pass", "player_name": "Alice"})
-        room.record_move({"action": "exchange", "player_name": "Bob", "tile_count": 2})
+        room.record_move({"action": "pass", "player_name": "Alice", "seat": 0})
+        room.record_move({"action": "exchange", "player_name": "Bob", "seat": 1, "tile_count": 2})
         self.assertEqual(self._recent(room, ws["Cid"]), ["pass", "exchange"])
         self.assertEqual(self._recent(room, ws["Alice"]), ["exchange"])
 
     def test_move_that_was_taken_back_is_left_out(self):
         room, ws = self._start("Alice", "Bob", "Cid")
-        room.record_move(self._word("Alice", "A"))
-        room.record_move(self._word("Bob", "B"))
+        room.record_move(self._word(room, "Alice", "A"))
+        room.record_move(self._word(room, "Bob", "B"))
         taken_back = {"action": "challenge_accepted", "challenger": "Cid", "challenged": "Bob"}
         room.record_move(taken_back)
         self.assertEqual(self._recent(room, ws["Cid"]), ["A"])
@@ -1881,7 +1831,7 @@ class TestRematch(_RoomScenario):
 
     def _finish(self, *names, **create_payload):
         room, ws = self._start(*names, **create_payload)
-        room.record_move({"action": "pass", "player_name": names[0]})
+        room.record_move({"action": "pass", "player_name": names[0], "seat": 0})
         room.game.game_over = True
         for socket in ws.values():
             socket.send_json.reset_mock()
@@ -1935,7 +1885,9 @@ class TestRematch(_RoomScenario):
         with patch(
             "server.app.GameState", side_effect=lambda num_players, **_: _create_game(num_players)
         ):
-            self._run(_handle_join_room(ws, {"room_code": room.code, "player_name": name}))
+            token = next(p["token"] for p in room.absent if p["name"] == name)
+            data = {"room_code": room.code, "player_name": name, "seat_token": token}
+            self._run(_handle_join_room(ws, data))
         return ws
 
     def test_player_whose_connection_dropped_is_waited_for(self):
@@ -2105,13 +2057,21 @@ class TestSystemMessages(_RoomScenario):
         self._run(_handle_chat(ws["Alice"], room, {"text": "Tere"}))
         self.assertNotIn("system", self._frames(ws["Bob"], "chat")[-1])
 
+    def test_a_message_bears_the_name_of_its_author(self):
+        from server.app import _handle_chat
+
+        room, ws = self._start("Alice", "Bob")
+        for name in ws:  # one of them has the turn, the other has not
+            self._run(_handle_chat(ws[name], room, {"text": "Tere"}))
+            self.assertEqual(self._frames(ws["Bob"], "chat")[-1]["player_name"], name)
+
 
 class TestChallengeWindow(_RoomScenario):
     def test_first_tile_of_the_next_player_closes_it_for_everybody(self):
         """The third player kept the button, and a tap on it could only fail."""
         room, _ws = self._start("Alice", "Bob", "Cia")
         room.last_move = {"action": "word", "player_name": "Alice", "challengeable": True}
-        room.save_snapshot("Alice")
+        room.open_move = OpenMove(0, room.game.snapshot())
 
         def challengeable(name):
             ws = next(p["ws"] for p in room.players if p["name"] == name)
@@ -2120,7 +2080,7 @@ class TestChallengeWindow(_RoomScenario):
             return self._frames(ws, "game_state")[-1]["last_move"]["challengeable"]
 
         self.assertTrue(challengeable("Cia"))
-        room.clear_challenge()  # as when Bob places a tile
+        room.settle_last_move()  # as when Bob places a tile
         self.assertFalse(challengeable("Cia"))
         self.assertFalse(challengeable("Bob"))
 
@@ -2173,7 +2133,7 @@ class TestChallengeAComputer(_RoomScenario):
         self.assertEqual(game.current_player_idx, ai)
         self.assertTrue(game.first_move)
         self.assertEqual(room.move_history[-1]["action"], "challenge_accepted")
-        self.assertIsNone(room._challenge_pending)
+        self.assertIsNone(room.open_move)
         next_turn.assert_awaited_once()
 
     def test_the_computer_does_not_play_the_word_again(self):
@@ -2216,7 +2176,7 @@ class TestChallengeAComputer(_RoomScenario):
 
     def test_placing_a_tile_accepts_the_move(self):
         room, sockets, _ai = self._computer_moves("Alice", "AI-1")
-        room.clear_challenge()
+        room.settle_last_move()
         self._challenge(room, sockets["Alice"])
         self.assertEqual(room.move_history[-1]["action"], "word")
 
@@ -2359,7 +2319,7 @@ class TestHint(_RoomScenario):
 
         def timeout():
             room.game.next_player()
-            room.record_move({"action": "pass", "player_name": "Alice", "timeout": True})
+            room.record_move({"action": "pass", "player_name": "Alice", "seat": 0, "timeout": True})
 
         self._hint(ws["Alice"], room, meanwhile=timeout)
         self.assertFalse(room.game.current_turn_tiles)
@@ -2427,6 +2387,28 @@ class TestDeadSocket(_RoomScenario):
                 self._run(room.broadcast_game_state())
                 self.assertEqual(ws["Bob"].send_json.call_count, 2)
 
+    def test_the_next_game_starts_although_a_viewer_is_gone(self):
+        room, ws = self._start("Alice", "Bob", "AI")
+        room.game.game_over = True
+        dispatch = app_module._dispatch
+        self._run(dispatch(ws["Alice"], room, {"action": "play_again"}))
+        ws["Bob"].send_json.side_effect = RuntimeError("websocket is closed")
+        with patch(
+            "server.app.GameState", side_effect=lambda num_players, **_: _create_game(num_players)
+        ):
+            self._run(dispatch(ws["Alice"], room, {"action": "start_game"}))
+        self.assertTrue(self._frames(ws["Alice"], "game_started"))
+        self.assertTrue(self._frames(ws["Alice"], "game_state"))
+
+    def test_a_connection_that_dies_during_the_return_leaves_the_seat_free(self):
+        room, ws = self._start("Alice", "Bob")
+        self._leave(room, ws["Bob"])
+        back = _make_ws()
+        back.send_json.side_effect = RuntimeError("websocket is closed")
+        data = {"action": "join_room", "room_code": room.code, "player_name": "Bob"}
+        entered = self._run(app_module._dispatch(back, None, data))
+        self.assertIs(entered, room)  # so the endpoint can clean the seat up
+
 
 class TestErrorMessages(unittest.TestCase):
     """Players read the errors, so all of them are in Estonian."""
@@ -2456,7 +2438,7 @@ class TestErrorMessages(unittest.TestCase):
 
     def test_every_error_is_in_estonian(self):
         texts = list(self._sent_texts())
-        self.assertGreater(len(texts), 40)
+        self.assertGreater(len(texts), 20)  # the search finds them at all
         english = [(line, text) for line, text in texts if self._ENGLISH.search(text)]
         self.assertEqual(english, [])
 

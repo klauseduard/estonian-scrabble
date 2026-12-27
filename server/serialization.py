@@ -105,7 +105,7 @@ def serialize_game_over(
     *time_penalties* is an optional per-player-index list of chess-clock
     overtime penalties (positive numbers of points to subtract, issue #39).
     """
-    details = getattr(game, "end_game_details", None)
+    details = game.end_game_details
     if details:
         scores = [
             {

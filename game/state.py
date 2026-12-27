@@ -1,7 +1,8 @@
+import copy
 import random
 from collections import Counter
 from dataclasses import dataclass
-from typing import TYPE_CHECKING, Dict, List, Optional, Set, Tuple
+from typing import TYPE_CHECKING, Any, Dict, List, Optional, Set, Tuple
 
 from wordlist import make_wordlist
 
@@ -42,6 +43,10 @@ class Player:
             self.rack.remove(tile)
 
 
+# What a game only reads: too large to copy, and the same before and after a move
+_NOT_IN_SNAPSHOT = frozenset({"wordlist", "word_validator", "form_index"})
+
+
 class GameState:
     def __init__(
         self,
@@ -69,7 +74,12 @@ class GameState:
         self.blank_designations: Dict[Tuple[int, int], str] = {}
         self.consecutive_passes = 0
         self.game_over = False
+        self._end_game_applied = False
+        self.end_game_details: List[Dict] = []  # for the breakdown of the result
         self.first_move = True
+        # Whose new tiles are still in the bag, and how many (see commit_turn)
+        self._deferred_draw_player_idx: Optional[int] = None
+        self._deferred_draw_count = 0
         self.wordlist = wordlist if wordlist is not None else make_wordlist()
         self.word_validator = WordValidator(self.wordlist)
         self.kind = "domino" if domino else "classic" if form_index is None else "forms"
@@ -83,6 +93,20 @@ class GameState:
         self.laid_pairs: List[Pair] = []
         self.tile_bag = new_bag() if domino else self._create_tile_bag()
         self._initialize_game()
+
+    def snapshot(self) -> Dict[str, Any]:
+        """The state of the game now, for ``restore``.
+
+        It holds every attribute that is not excluded by name, so that a new
+        one cannot be forgotten: a move that is taken back leaves no trace.
+        """
+        state = {k: v for k, v in vars(self).items() if k not in _NOT_IN_SNAPSHOT}
+        return copy.deepcopy(state)
+
+    def restore(self, snapshot: Dict[str, Any]):
+        """Return to the state of the snapshot, which stays usable."""
+        vars(self).update(copy.deepcopy(snapshot))
+        self.validate_current_placement()  # the validator remembers the last tiles
 
     @property
     def current_player(self) -> Player:
@@ -342,7 +366,7 @@ class GameState:
         return [(word.upper(), self._calculate_word_score((word, pos))) for word, pos in words]
 
     def commit_turn(
-        self, force: bool = False, defer_draw: bool = False, claim: Optional[str] = None
+        self, force: bool = False, settle: bool = True, claim: Optional[str] = None
     ) -> bool:
         """Commit the current turn.
 
@@ -350,9 +374,10 @@ class GameState:
             force: If True, bypass word validity checks (players agreed
                    to override the dictionary). Structural placement rules
                    (connectivity, center square) are still enforced.
-            defer_draw: If True, don't draw new tiles yet. The server calls
-                   ``draw_deferred_tiles`` later once the move is settled
-                   (challenge window closed). Prevents peeking at bag tiles.
+            settle: If False, the move can still be taken back, and what would
+                   be lost by that waits for ``settle_move``: the player draws
+                   no tiles, because nobody can unsee them, and the game does
+                   not end.
             claim: The field that the player claims, one of ``form_offers``.
                    With any other field nothing is committed.
         """
@@ -377,16 +402,8 @@ class GameState:
         # Update player's score
         self.current_player.score += turn_score
 
-        tiles_to_draw = self._rack_tiles_placed
-
-        if defer_draw:
-            # Store how many tiles to draw later
-            self._deferred_draw_player_idx = self.current_player_idx
-            self._deferred_draw_count = tiles_to_draw
-        else:
-            self._deferred_draw_player_idx = None
-            self._deferred_draw_count = 0
-            self._draw_tiles(self.current_player, tiles_to_draw)
+        self._deferred_draw_player_idx = self.current_player_idx
+        self._deferred_draw_count = self._rack_tiles_placed
 
         # Clear current turn tiles (blank designations persist on the board)
         self.current_turn_tiles.clear()
@@ -397,28 +414,33 @@ class GameState:
         self.consecutive_passes = 0
         self.first_move = False
 
-        # Check for game over and apply end-game adjustment
-        if self.is_game_over():
+        # Switch to next player
+        self.current_player_idx = (self.current_player_idx + 1) % len(self.players)
+        if settle:
+            self.settle_move()
+        return True
+
+    def settle_move(self):
+        """The last move stands: its player draws the new tiles, and it can end the game."""
+        if self._deferred_draw_player_idx is None:
+            return
+        ends_game = self.last_move_ends_game
+        self._draw_tiles(self.players[self._deferred_draw_player_idx], self._deferred_draw_count)
+        self._deferred_draw_player_idx = None
+        self._deferred_draw_count = 0
+        if ends_game:
             self.game_over = True
             self.apply_end_game_adjustment()
 
-        # Switch to next player
-        self.current_player_idx = (self.current_player_idx + 1) % len(self.players)
-        return True
-
-    def draw_deferred_tiles(self):
-        """Draw tiles that were deferred during commit (challenge window closed)."""
-        count = getattr(self, "_deferred_draw_count", 0)
-        idx = getattr(self, "_deferred_draw_player_idx", None)
-        if count > 0 and idx is not None and idx < len(self.players):
-            self._draw_tiles(self.players[idx], count)
-        self._deferred_draw_count = 0
-        self._deferred_draw_player_idx = None
-
     @property
-    def has_deferred_draw(self) -> bool:
-        """Whether there are deferred tiles waiting to be drawn."""
-        return getattr(self, "_deferred_draw_count", 0) > 0
+    def last_move_ends_game(self) -> bool:
+        """Whether the game is over once the last move is settled.
+
+        Only the rack of its player counts. The next player may meanwhile have
+        laid the last tile of the own rack, but that move is not submitted yet.
+        """
+        idx = self._deferred_draw_player_idx
+        return idx is not None and not self.tile_bag and not self.players[idx].rack
 
     def next_player(self):
         """Skip to the next player's turn (pass)."""
@@ -449,26 +471,23 @@ class GameState:
 
         Safe to call only once — guarded by ``_end_game_applied``.
         """
-        if getattr(self, "_end_game_applied", False):
+        if self._end_game_applied:
             return
         self._end_game_applied = True
-
-        # Store pre-adjustment scores for the game-over breakdown
-        self.end_game_details: List[Dict] = []
 
         # Find the player(s) with empty racks
         empty_rack_players = [p for p in self.players if len(p.rack) == 0]
 
         # Calculate remaining tile values for each player
-        remaining_values: Dict[str, int] = {}
+        remaining_values: List[int] = []
         total_remaining = 0
         for player in self.players:
             letters = [letter for tile in player.rack for letter in letters_of(tile)]
             value = sum(LETTER_DISTRIBUTION[letter.lower()]["points"] for letter in letters)
-            remaining_values[player.name] = value
+            remaining_values.append(value)
             total_remaining += value
 
-        for player in self.players:
+        for player, value in zip(self.players, remaining_values):
             detail = {
                 "name": player.name,
                 "word_score": player.score,
@@ -476,8 +495,8 @@ class GameState:
                 "tile_bonus": 0,
             }
             if len(player.rack) > 0:
-                detail["tile_deduction"] = -remaining_values[player.name]
-                player.score -= remaining_values[player.name]
+                detail["tile_deduction"] = -value
+                player.score -= value
             if len(empty_rack_players) == 1 and player in empty_rack_players:
                 detail["tile_bonus"] = total_remaining
                 player.score += total_remaining
@@ -501,7 +520,7 @@ class GameState:
             return False
 
         bag = self.tile_bag[:]
-        if self.has_deferred_draw:
+        if self._deferred_draw_player_idx is not None:
             waiting = self.players[self._deferred_draw_player_idx]
             for tile in self._next_tiles(waiting, self._deferred_draw_count):
                 bag.remove(tile)

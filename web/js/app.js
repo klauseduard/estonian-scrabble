@@ -3,8 +3,8 @@
  * Handles view routing (lobby <-> game) and orchestrates all modules.
  */
 
-import ScrabbleWebSocket from "./websocket.js?v=20261227k";
-import { initBoard, updateBoard, dropTile, showBlankPicker } from "./board.js?v=20261227k";
+import ScrabbleWebSocket from "./websocket.js?v=20261227l";
+import { initBoard, updateBoard, dropTile, showBlankPicker } from "./board.js?v=20261227l";
 import {
   fieldName,
   fieldOf,
@@ -16,11 +16,11 @@ import {
   isFromSupply,
   showCards,
   updateCard,
-} from "./card.js?v=20261227k";
-import { eitherOf } from "./forms.js?v=20261227k";
-import { finishLaying, firstMoveOnTheWay, initLaying, layMove, squaresOnTheWay, startLaying } from "./laying.js?v=20261227k";
-import { BAG_TIME, playArrival, playBag, playSignal, playTile, playTyping, setSound } from "./sound.js?v=20261227k";
-import { sortOf, squaresOf, stands } from "./pairs.js?v=20261227k";
+} from "./card.js?v=20261227l";
+import { eitherOf } from "./forms.js?v=20261227l";
+import { finishLaying, firstMoveOnTheWay, initLaying, layMove, squaresOnTheWay, startLaying } from "./laying.js?v=20261227l";
+import { BAG_TIME, playArrival, playBag, playSignal, playTile, playTyping, setSound } from "./sound.js?v=20261227l";
+import { sortOf, squaresOf, stands } from "./pairs.js?v=20261227l";
 import {
   initRack,
   setRackOfPairs,
@@ -35,9 +35,9 @@ import {
   resetRackOrder,
   shuffleRack,
   localToServerIdx,
-} from "./rack.js?v=20261227k";
-import { hideSlip, isSlipOpen, learnForms, toggleSlip } from "./slip.js?v=20261227k";
-import { addMessage, addStoryMove, atEnd, colourClass, linkWords, typeMessage, typingTimes } from "./talk.js?v=20261227k";
+} from "./rack.js?v=20261227l";
+import { hideSlip, isSlipOpen, learnForms, toggleSlip } from "./slip.js?v=20261227l";
+import { addMessage, addStoryMove, atEnd, colourClass, linkWords, typeMessage, typingTimes } from "./talk.js?v=20261227l";
 
 /* ------------------------------------------------------------------ */
 /*  State                                                              */
@@ -179,6 +179,8 @@ const TEXT = {
   notInDictionary: (name, words) => `${name}: ${_listOf(words)} ei ole sõnastikus!`,
   needsApproval: (words) =>
     `Sõna ${words.join(", ")} ei ole sõnastikus — vajab teiste mängijate heakskiitu.`,
+  challenged: ({ challenger, challenged }) =>
+    `${challenger} vaidlustab mängija ${challenged} käigu`,
   nameMissing: "Palun sisesta oma nimi.",
   codeMissing: "Palun sisesta 4-täheline toa kood.",
 };
@@ -620,8 +622,7 @@ function handleServerMessage(msg) {
     case "chat":
       _onChat(msg);
       break;
-    case "challenge":
-      _onChallenge(msg);
+    case "challenge":  /* the game state that follows holds it too */
       break;
     case "challenge_resolved":
       _onChallengeResolved(msg);
@@ -629,8 +630,6 @@ function handleServerMessage(msg) {
     case "rematch":
       _onRematchStatus(msg);
       break;
-    case "force_approved":
-      break;  /* the state that follows no longer asks */
     case "error":
       _onError(msg);
       break;
@@ -731,7 +730,6 @@ function _onReconnected(msg) {
   myPlayerIndex = msg.player_index;
   waitingPlayers = msg.players;
   gameHasStarted = true;
-  challengePrompt.classList.add("hidden");  /* the server dropped the challenge */
   if (rejoin) _endRejoin();
   _rememberSeat(waitingPlayers[myPlayerIndex], msg.seat_token);
   /* The server will send a game_state right after, which switches to game view */
@@ -809,29 +807,16 @@ function _onGameOver(msg) {
   _renderGameOver(msg.scores);
 }
 
-function _onChallenge(msg) {
-  const myName = _getMyName();
-  /* The question to approve waits until the challenge is settled */
-  if (gameState?.approval) {
-    gameState.approval.challenged = true;
-    _renderActions();
+/** The question to the challenged player; it stays until the state says that it is answered. */
+function _renderChallenge() {
+  const { challenge } = gameState;
+  if (challenge?.yours) {
+    challengeText.textContent = `${challenge.challenger} vaidlustab sinu käigu. Kas võtad tagasi?`;
   }
-  if (myName === msg.challenged) {
-    /* I'm being challenged — show accept/refuse prompt */
-    challengeText.textContent = `${msg.challenger} vaidlustab sinu käigu. Kas võtad tagasi?`;
-    challengePrompt.classList.remove("hidden");
-  } else {
-    /* Someone else is challenging — just show notification */
-    _showEvent({
-      action: "challenge_pending",
-      player_name: msg.challenger,
-      challenged: msg.challenged,
-    });
-  }
+  challengePrompt.classList.toggle("hidden", !challenge?.yours);
 }
 
 function _onChallengeResolved(msg) {
-  challengePrompt.classList.add("hidden");
   if (msg.result === "accepted") {
     _showEvent({
       action: "challenge_accepted",
@@ -845,17 +830,10 @@ function _onChallengeResolved(msg) {
       player_name: msg.challenged,
       challenger: msg.challenger,
     });
+  } else if (msg.result === "withdrawn") {
+    _showEvent({ action: "challenge_withdrawn", player_name: msg.challenger });
   }
-  /* result "dropped" (challenged player disconnected): the system chat
-     message explains it — no banner needed */
-}
-
-/** Get the current player's name. */
-function _getMyName() {
-  if (gameState && gameState.players && myPlayerIndex !== null) {
-    return gameState.players[myPlayerIndex]?.name;
-  }
-  return null;
+  /* "dropped", when the challenged player is gone: the chat tells it */
 }
 
 /** Show the whole message that is being typed. The next message does it, and a tap on the list. */
@@ -868,7 +846,7 @@ function _onChat(msg) {
   const seen = _chatIsVisible();
   if (seen) _forgetNewMarks();
 
-  const isMine = msg.player_name === _getMyName();
+  const isMine = !msg.system && msg.seat === myPlayerIndex;
   const follow = isMine || atEnd(chatMessages);
   const item = addMessage(chatMessages, msg.system ? null : msg.player_name, msg.text);
   if (!seen && !msg.system && !isMine) {
@@ -988,10 +966,10 @@ function _moveText(lastMove) {
     text = `${lastMove.player_name} katkestas ühenduse`;
   } else if (lastMove.action === "reconnected_other") {
     text = `${lastMove.player_name} ühines uuesti`;
-  } else if (lastMove.action === "challenge_pending") {
-    text = `${lastMove.player_name} vaidlustab mängija ${lastMove.challenged} käigu`;
   } else if (lastMove.action === "challenge_accepted") {
     text = `${lastMove.challenged || lastMove.player_name} võttis käigu tagasi`;
+  } else if (lastMove.action === "challenge_withdrawn") {
+    text = `${lastMove.player_name} loobus vaidlustamisest`;
   } else if (lastMove.action === "challenge_refused") {
     text = `${lastMove.challenged || lastMove.player_name} keeldus käiku tagasi võtmast`;
   }
@@ -1102,6 +1080,7 @@ function _renderGame() {
   if (theyLay) startLaying(time);
   else if (turnStarts) playSignal(time / 1000);
   _renderNews();
+  _renderChallenge();
   _renderControlsNow();
 }
 
@@ -1128,7 +1107,7 @@ function _renderCard() {
   gameView.classList.toggle("table--forms", isShown);
   cardArea.classList.toggle("hidden", !isShown);
   if (!isShown) return;
-  const canAct = _isMyTurn() && !gameState.approval;
+  const canAct = _canAct();
   updateCard({
     supply: gameState.supply,
     taken: _takenFields(),
@@ -1211,7 +1190,7 @@ function _noticeMoves() {
   const history = gameState.move_history || [];
   const before = knownMoves ?? history.length;
   knownMoves = history.length;
-  const mine = (move) => move.player_name === _getMyName();
+  const mine = (move) => move.seat === myPlayerIndex;
   const fresh = history.slice(before);
   const exchanged = fresh.some((move) => move.action === "exchange");
 
@@ -1284,8 +1263,12 @@ function _renderActions() {
 }
 
 function _renderControlsNow() {
-  /* Nobody can move while a word waits for approval */
-  _renderControls(_isMyTurn() && !gameState.approval);
+  _renderControls(_canAct());
+}
+
+/** Whether I may move: not while the last move waits for somebody's answer. */
+function _canAct() {
+  return _isMyTurn() && !gameState.must_wait;
 }
 
 function _span(className, text) {
@@ -1318,7 +1301,7 @@ function _renderScores(isMyTurn) {
     name.title = player.name;
 
     const score = untold
-      .filter((move) => move.player_name === player.name)
+      .filter((move) => move.seat === i)
       .reduce((sum, move) => sum - (move.total_score || 0), player.score);
     const nums = _span("player__nums", "");
     const clock = _span("player__clock", "");
@@ -1326,7 +1309,7 @@ function _renderScores(isMyTurn) {
     nums.append(_span("player__score", String(score)));
     nums.append(clock);
 
-    const move = lastMoves.get(player.name);
+    const move = lastMoves.get(i);
     cell.append(name, nums, _span("player__last", move ? _shortMoveText(move) : ""));
     return cell;
   });
@@ -1351,7 +1334,7 @@ function _shortComputerName(name, among) {
   return among && kind ? kind[0].toUpperCase() + kind.slice(1) + number : base;
 }
 
-/** The last move of each player that still counts, by name. */
+/** The last move of each player that still counts, by seat. */
 function _lastMoves() {
   const moves = [];
   for (const move of _toldMoves()) {
@@ -1361,7 +1344,7 @@ function _lastMoves() {
       moves.push(move);
     }
   }
-  return new Map(moves.map((move) => [move.player_name, move]));
+  return new Map(moves.map((move) => [move.seat, move]));
 }
 
 /* ---- Clocks ---- */
@@ -1410,7 +1393,7 @@ function _renderClocks() {
  *   *moves* are those whose words the text names
  */
 function _lineContent(isMyTurn) {
-  const { approval, last_move: lastMove, recent_moves: recent } = gameState;
+  const { approval, challenge, last_move: lastMove, recent_moves: recent } = gameState;
   if (isExchangeMode()) return { text: TEXT.chooseTiles() };
   if (hintPending) return { text: TEXT.hintPending };
 
@@ -1422,6 +1405,7 @@ function _lineContent(isMyTurn) {
         }
       : { text: TEXT.needsApproval(approval.words) };
   }
+  if (challenge) return { text: TEXT.challenged(challenge) };
 
   if (refusal) {
     const { reason, words } = refusal;
@@ -1442,8 +1426,7 @@ function _lineContent(isMyTurn) {
   if (noHint) return { text: _canExchange() ? TEXT.noHint() : TEXT.noHintNoExchange() };
 
   /* Placing a tile accepts the last move, so the button goes with it */
-  const canChallenge = lastMove?.challengeable && lastMove.player_name !== _getMyName();
-  const buttons = canChallenge ? [challengeBtn] : [];
+  const buttons = lastMove?.challengeable ? [challengeBtn] : [];
   if (isMyTurn && recent.length === 0) return { text: TEXT.yourTurn, buttons };
   if (isMyTurn && recent.length === 1) return { text: _moveText(recent[0]), buttons, moves: recent };
 

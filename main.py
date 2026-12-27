@@ -404,7 +404,7 @@ class ScrabbleUI:
         title_surface = self.title_font.render(title, True, WHITE)
         self.screen.blit(title_surface, title_surface.get_rect(center=(center_x, total_h // 4)))
 
-        details = getattr(self.game, "end_game_details", [])
+        details = self.game.end_game_details
         if not details:
             return
 

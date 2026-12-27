@@ -1,6 +1,7 @@
 """Room management for multiplayer Scrabble over WebSockets."""
 
 import asyncio
+import itertools
 import logging
 import random
 import secrets
@@ -13,12 +14,13 @@ from fastapi import WebSocket, WebSocketDisconnect
 from game.ai_player import Move
 from game.state import GameState
 
+from .open_move import OpenMove
 from .serialization import serialize_game_over, serialize_game_state
 
 logger = logging.getLogger(__name__)
 
 
-async def _send(ws: WebSocket, message: Dict[str, Any]):
+async def send(ws: WebSocket, message: Dict[str, Any]):
     """Send to one player, and let a dead connection be.
 
     A connection can die before the server hears about it. The receive loop
@@ -61,7 +63,7 @@ class Room:
         # the result, and the absent pressed it and then lost the connection.
         self.rematch_open: bool = False
         self.viewers: List[Dict[str, Any]] = []
-        self.absent: List[str] = []
+        self.absent: List[Dict[str, Any]] = []
         self.public: bool = False  # visible in lobby for strangers to join
         # "classic", "forms" (game/form_card.py) or "domino" (game/domino.py)
         self.kind: str = "classic"
@@ -73,6 +75,7 @@ class Room:
         self.turn_time_limit: Optional[float] = None
         self._turn_timer_task: Optional[Any] = None  # asyncio.Task
         self._turn_deadline: Optional[float] = None  # event-loop time
+        self._turn_time_left: Optional[int] = None  # of a turn that a challenge interrupted
         # Optional chess clock (issue #39): total seconds per player.
         # clock_remaining may go negative — overtime is penalized 10 points
         # per started minute at game end, per tournament rules.
@@ -82,20 +85,12 @@ class Room:
         self._clock_started_at: Optional[float] = None
         # AI player tracking — indices of players controlled by the AI engine
         self.ai_players: Set[int] = set()
-        # Challenge support: snapshot of game state before last commit
-        self._pre_commit_snapshot: Optional[GameState] = None
-        # Name of the player whose move can be challenged
-        self._challengeable_player: Optional[str] = None
-        self._challenge_pending: Optional[Dict[str, Any]] = None  # active challenge info
-        # Track which players have acknowledged a forced word
-        self._force_acks: set = set()  # player indices who clicked OK
-        self._force_required_acks: set = set()  # player indices who must acknowledge
-        # Words of this game that the word log already holds, and those of the
-        # forced move that are not in the dictionary
+        # The last move, until the next player acts; None once it cannot be taken back
+        self.open_move: Optional[OpenMove] = None
+        # Words of this game that the word log already holds
         self.logged_words: Set[Tuple[str, str]] = set()
         # Words of the computer that the player challenged; it leaves them alone in this game
         self.challenged_words: Set[str] = set()
-        self.forced_unknown_words: List[str] = []
         self._removal_task: Optional[Any] = None  # asyncio.Task, set while nobody is connected
 
     @property
@@ -113,13 +108,21 @@ class Room:
         )
 
     @property
-    def one_human(self) -> bool:
-        """Whether a single person plays, against one or more computers."""
-        return len(self.players) - len(self.ai_players) == 1
+    def people(self) -> Set[int]:
+        """The seats of the persons, whether connected or not."""
+        return set(range(len(self.players))) - self.ai_players
+
+    def approvers(self, author: int) -> Set[int]:
+        """Whose approval a word needs: all people but its author and who left the game.
+
+        A lost connection is waited for, because most of them come back.
+        """
+        return {i for i in self.people if i != author and not self.players[i].get("left")}
 
     @property
-    def computer_names(self) -> Set[str]:
-        return {self.players[i]["name"] for i in self.ai_players}
+    def one_human(self) -> bool:
+        """Whether a single person plays, against one or more computers."""
+        return len(self.people) == 1
 
     def add_player(self, name: str, ws: WebSocket) -> int:
         """Seat a player after the people and before the computers. Return the index."""
@@ -169,7 +172,7 @@ class Room:
         self.players = [p for i, p in enumerate(self.players) if i in self.ai_players]
         self.index_ai_players()
         self.cancel_turn_timer()
-        self.clear_challenge(force_check=False)
+        self.open_move = None
         self.game = None
         self.started = False
         self.started_at = None
@@ -180,7 +183,6 @@ class Room:
         self.clock_remaining = []
         self.logged_words.clear()
         self.challenged_words.clear()
-        self.forced_unknown_words = []
 
     def seat_viewer(self, ws: WebSocket) -> int:
         """Give a viewer a seat in the next game. Return the index."""
@@ -191,7 +193,7 @@ class Room:
     @property
     def missing_for_rematch(self) -> List[str]:
         """Whom the people in the seats still wait for."""
-        return [v["name"] for v in self.viewers] + self.absent
+        return [person["name"] for person in self.viewers + self.absent]
 
     def is_viewer(self, ws: WebSocket) -> bool:
         """Whether this connection still looks at the result of the last game."""
@@ -205,19 +207,20 @@ class Room:
         """Reconnect a disconnected player by name. Return index or None."""
         index = self._free_seat(name)
         if index is not None:
-            self.players[index]["ws"] = ws
+            self.players[index].update(ws=ws, left=False)
         return index
 
     def _free_seat(self, name: str) -> Optional[int]:
-        """The seat of a disconnected person: of this very name, or of one in other case."""
-        away = {
-            p["name"]: i
-            for i, p in enumerate(self.players)
-            if p["ws"] is None and i not in self.ai_players
-        }
-        if name in away:
-            return away[name]
-        return next((i for n, i in away.items() if n.casefold() == name.casefold()), None)
+        """The seat of the disconnected person of this name, in upper or lower case."""
+        return next(
+            (
+                i
+                for i in sorted(self.people)
+                if self.players[i]["ws"] is None
+                and self.players[i]["name"].casefold() == name.casefold()
+            ),
+            None,
+        )
 
     def seat_of(self, token: Any) -> Optional[int]:
         """The seat that this token opens, whether its player is connected or not."""
@@ -232,9 +235,32 @@ class Room:
         dead without the server knowing it yet.
         """
         player = self.players[index]
-        old, player["ws"] = player["ws"], ws
+        old = player["ws"]
+        player.update(ws=ws, left=False)
         if old is not None:
-            await _send(old, {"type": "seat_moved"})
+            await send(old, {"type": "seat_moved"})
+
+    def is_name_taken(self, name: str) -> bool:
+        """Whether somebody here has this name, in upper or lower case.
+
+        That includes who saw the last game and can still take a seat. Players
+        are told apart by their seats, but people tell each other apart by the
+        names, and some return to a game with nothing but the name.
+        """
+        others = self.players + self.viewers + self.absent
+        return name.casefold() in {other["name"].casefold() for other in others}
+
+    def free_computer_name(self, base: str) -> str:
+        """*base*, or with the first number that makes it a name of its own."""
+        candidates = itertools.chain([base], (f"{base} {n}" for n in itertools.count(2)))
+        return next(name for name in candidates if not self.is_name_taken(name))
+
+    def take_absent(self, token: Any) -> Optional[Dict[str, Any]]:
+        """Who returns with this token between two games. The room then no longer waits for them."""
+        person = next((p for p in self.absent if token and p["token"] == token), None)
+        if person is not None:
+            self.absent.remove(person)
+        return person
 
     @property
     def names_away(self) -> List[str]:
@@ -275,19 +301,43 @@ class Room:
             self._removal_task = None
 
     @property
-    def force_pending(self) -> bool:
-        """Whether a forced word still waits for somebody's approval."""
-        return not self._force_required_acks <= self._force_acks
+    def game_waits(self) -> bool:
+        """Whether somebody has to answer about the last move before the game goes on.
+
+        Until then no computer plays and no time runs.
+        """
+        return self.open_move is not None and self.open_move.unsettled
+
+    def must_wait(self, player: int) -> bool:
+        """Whether this player may not act for that reason.
+
+        A challenger may: playing on gives the challenge up.
+        """
+        if not self.game_waits:
+            return False
+        return bool(self.open_move.awaits) or self.open_move.challenger != player
+
+    def settle_last_move(self):
+        """The last move stands for good. To be called once the next player has acted."""
+        self.open_move = None
+        self.game.settle_move()
+
+    def take_last_move_back(self):
+        """Undo the last move; its tiles lie on the board again as those of the turn."""
+        self.game.restore(self.open_move.before)
+        self.open_move = None
 
     def record_move(self, move: Dict[str, Any]):
         """Set the last move and append it to the game's move history.
 
-        This ends the turn, and with it the hint. The mark stays also when the
+        This ends the turn, and with it the hint and the time. The mark stays also when the
         player took the word back and played something else.
         """
         if self.turn_hint:
             move["hint"] = True
         self.turn_hint = None
+        self.cancel_turn_timer()
+        self._turn_time_left = None
         self.last_move = move
         self.last_move_at = time.time()
         self.move_history.append(move)
@@ -298,6 +348,18 @@ class Room:
             return None
         loop = asyncio.get_event_loop()
         return max(0, int(round(self._turn_deadline - loop.time())))
+
+    def hold_turn_timer(self):
+        """Stop the time of this turn, and remember what is left of it."""
+        left = self.turn_time_remaining()
+        if left is not None:
+            self._turn_time_left = left
+        self.cancel_turn_timer()
+
+    def take_turn_time(self) -> float:
+        """The time for this turn: all of it, or what a challenge has left."""
+        left, self._turn_time_left = self._turn_time_left, None
+        return self.turn_time_limit if left is None else left
 
     def cancel_turn_timer(self):
         """Cancel any running turn timer."""
@@ -356,127 +418,7 @@ class Room:
         for player in self.players:
             ws = player["ws"]
             if ws is not None and ws is not exclude:
-                await _send(ws, message)
-
-    def save_snapshot(self, player_name: str):
-        """Save a lightweight snapshot of mutable game state before a commit.
-
-        Only copies the data that changes during a commit (board, racks,
-        scores, tile bag, etc.) — NOT the heavy WordList/Hunspell dictionary.
-        """
-        game = self.game
-        if game is None:
-            return
-        self._pre_commit_snapshot = {
-            "board": [row[:] for row in game.board],
-            "players": [
-                {
-                    "name": p.name,
-                    "score": p.score,
-                    "rack": p.rack[:],
-                    "card_points": p.card_points,
-                }
-                for p in game.players
-            ],
-            "tile_bag": game.tile_bag[:],
-            "supply": game.supply[:],
-            "form_card": dict(game.form_card),
-            "current_pairs": game.current_pairs[:],
-            "laid_pairs": game.laid_pairs[:],
-            "current_player_idx": game.current_player_idx,
-            "current_turn_tiles": set(game.current_turn_tiles),
-            "blank_designations": dict(game.blank_designations),
-            "consecutive_passes": game.consecutive_passes,
-            "game_over": game.game_over,
-            "first_move": game.first_move,
-            "end_game_applied": getattr(game, "_end_game_applied", False),
-            "end_game_details": [dict(d) for d in getattr(game, "end_game_details", [])],
-        }
-        self._challengeable_player = player_name
-        self._challenge_pending = None
-
-    def restore_snapshot(self) -> bool:
-        """Restore game state from the saved snapshot. Returns True on success."""
-        snap = self._pre_commit_snapshot
-        if snap is None or self.game is None:
-            return False
-        game = self.game
-        game.board = [row[:] for row in snap["board"]]
-        for i, pdata in enumerate(snap["players"]):
-            game.players[i].name = pdata["name"]
-            game.players[i].score = pdata["score"]
-            game.players[i].rack = pdata["rack"][:]
-            game.players[i].card_points = pdata["card_points"]
-        game.tile_bag = snap["tile_bag"][:]
-        game.supply = snap["supply"][:]
-        game.form_card = dict(snap["form_card"])
-        game.current_pairs = snap["current_pairs"][:]
-        game.laid_pairs = snap["laid_pairs"][:]
-        game.current_player_idx = snap["current_player_idx"]
-        game.current_turn_tiles = set(snap["current_turn_tiles"])
-        game.blank_designations = dict(snap["blank_designations"])
-        game.consecutive_passes = snap["consecutive_passes"]
-        game.game_over = snap["game_over"]
-        game.first_move = snap["first_move"]
-        # Undo any end-game adjustment applied by the retracted move —
-        # otherwise the guard flag stays set and the real game end would
-        # silently skip the tile adjustment (issue #36).
-        game._end_game_applied = snap["end_game_applied"]
-        game.end_game_details = [dict(d) for d in snap["end_game_details"]]
-        # Clear deferred draw — move is being undone, no tiles should be drawn
-        game._deferred_draw_count = 0
-        game._deferred_draw_player_idx = None
-        # Re-validate so word_validator state is consistent
-        game.validate_current_placement()
-        self._pre_commit_snapshot = None
-        self._challengeable_player = None
-        self._challenge_pending = None
-        self._force_acks.clear()
-        self._force_required_acks.clear()
-        return True
-
-    def clear_challenge(self, force_check: bool = True):
-        """Clear challenge state and draw any deferred tiles.
-
-        Called when the next player acts (place/pass/exchange), signalling
-        that the previous move is accepted and the challenge window is closed.
-
-        For forced words, the challenge window stays open until all other
-        players have acknowledged. Set force_check=False to skip this guard.
-        """
-        if force_check and self._force_required_acks:
-            # Forced word still waiting for acknowledgement — don't clear yet
-            return
-        if self.game is not None and self.game.has_deferred_draw:
-            self.game.draw_deferred_tiles()
-        self._pre_commit_snapshot = None
-        self._challengeable_player = None
-        self._challenge_pending = None
-        self._force_acks.clear()
-        self._force_required_acks.clear()
-
-    def set_force_ack_required(self, committer_name: str):
-        """Mark that all human players except the committer must acknowledge a forced word.
-
-        Tracked by player index, not name — names are not guaranteed
-        unique across the room's lifetime (issue #36).
-        """
-        self._force_acks.clear()
-        self._force_required_acks = {
-            i
-            for i, p in enumerate(self.players)
-            if p["name"] != committer_name and i not in self.ai_players
-        }
-
-    def add_force_ack(self, player_index: int) -> bool:
-        """Record a required player's acknowledgement.
-
-        Acks from players outside the required set are ignored.
-        Returns True once every required player has acknowledged.
-        """
-        if player_index in self._force_required_acks:
-            self._force_acks.add(player_index)
-        return self._force_required_acks.issubset(self._force_acks)
+                await send(ws, message)
 
     async def broadcast_game_state(self):
         """Send each player a personalised game-state snapshot (own rack only)."""
@@ -495,7 +437,9 @@ class Room:
         last_move = self.last_move
         if last_move is not None and last_move.get("challengeable"):
             # Until the next player acts; the record of the move itself stays as it is
-            last_move = {**last_move, "challengeable": self._challengeable_player is not None}
+            move = self.open_move
+            may = move is not None and move.may_be_challenged_by(i)
+            last_move = {**last_move, "challengeable": may}
         state = serialize_game_state(self.game, i, last_move=last_move)
         state["your_player_index"] = i
         state["move_history"] = self.move_history
@@ -504,11 +448,13 @@ class Room:
         state["turn_time_remaining"] = self.turn_time_remaining()
         state["game_clock"] = self.clock_snapshot()
         state["approval"] = self._approval_for(i)
+        state["challenge"] = self._challenge_for(i)
+        state["must_wait"] = self.must_wait(i)
         state["hints"] = self.hints
-        state["recent_moves"] = self._moves_since_own(self.players[i]["name"])
-        await _send(self.players[i]["ws"], state)
+        state["recent_moves"] = self._moves_since_own(i)
+        await send(self.players[i]["ws"], state)
 
-    def _moves_since_own(self, name: str) -> List[Dict[str, Any]]:
+    def _moves_since_own(self, seat: int) -> List[Dict[str, Any]]:
         """The moves that others made after this player's last one, oldest first."""
         moves: List[Dict[str, Any]] = []
         for move in self.move_history:
@@ -516,21 +462,30 @@ class Room:
                 del moves[-1:]  # the move before it was taken back
             else:
                 moves.append(move)
-        own = [i for i, move in enumerate(moves) if move["player_name"] == name]
+        own = [i for i, move in enumerate(moves) if move["seat"] == seat]
         return moves[own[-1] + 1 :] if own else moves
 
     def _approval_for(self, i: int) -> Optional[Dict[str, Any]]:
-        """The forced word that waits for approval, as player *i* sees it.
-
-        The last move is that word: nobody can move until it is settled.
-        """
-        if not self.force_pending or self.last_move is None:
+        """The word that waits for approval, as player *i* sees it."""
+        move = self.open_move
+        if move is None or not move.awaits:
             return None
         return {
-            "player_name": self.last_move["player_name"],
-            "words": [word.upper() for word in self.forced_unknown_words],
-            "yours": i in self._force_required_acks - self._force_acks,
-            "challenged": self._challenge_pending is not None,
+            "player_name": self.players[move.author]["name"],
+            "words": [word.upper() for word in move.unknown_words],
+            "yours": i in move.awaits,
+            "challenged": move.challenger is not None,
+        }
+
+    def _challenge_for(self, i: int) -> Optional[Dict[str, Any]]:
+        """The challenge that waits for an answer, as player *i* sees it."""
+        move = self.open_move
+        if move is None or move.challenger is None:
+            return None
+        return {
+            "challenger": self.players[move.challenger]["name"],
+            "challenged": self.players[move.author]["name"],
+            "yours": i == move.author,
         }
 
     async def broadcast_game_over(self):
