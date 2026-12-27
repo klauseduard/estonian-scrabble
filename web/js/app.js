@@ -3,8 +3,8 @@
  * Handles view routing (lobby <-> game) and orchestrates all modules.
  */
 
-import ScrabbleWebSocket from "./websocket.js?v=20261227q";
-import { closeBlankPicker, initBoard, updateBoard, dropTile, showBlankPicker } from "./board.js?v=20261227q";
+import ScrabbleWebSocket from "./websocket.js?v=20261227r";
+import { closeBlankPicker, initBoard, updateBoard, dropTile, showBlankPicker } from "./board.js?v=20261227r";
 import {
   clearSupplySelection,
   draggedSupplyLetter,
@@ -14,11 +14,11 @@ import {
   isFromSupply,
   showCards,
   updateCard,
-} from "./card.js?v=20261227q";
-import { newsOf } from "./news.js?v=20261227q";
-import { finishLaying, firstMoveOnTheWay, initLaying, layMove, squaresOnTheWay, startLaying } from "./laying.js?v=20261227q";
-import { BAG_TIME, playArrival, playBag, playSignal, playTile, playTyping, setSound } from "./sound.js?v=20261227q";
-import { sortOf, squaresOf, stands } from "./pairs.js?v=20261227q";
+} from "./card.js?v=20261227r";
+import { newsOf } from "./news.js?v=20261227r";
+import { finishLaying, firstMoveOnTheWay, initLaying, layMove, squaresOnTheWay, startLaying } from "./laying.js?v=20261227r";
+import { BAG_TIME, playArrival, playBag, playSignal, playTile, playTyping, setSound } from "./sound.js?v=20261227r";
+import { sortOf, squaresOf, stands } from "./pairs.js?v=20261227r";
 import {
   initRack,
   setRackOfPairs,
@@ -32,10 +32,10 @@ import {
   resetRackOrder,
   shuffleRack,
   localToServerIdx,
-} from "./rack.js?v=20261227q";
-import { hideSlip, isSlipOpen, learnForms, toggleSlip } from "./slip.js?v=20261227q";
-import { EVENTS, fieldText, lastMoves, listOf, moveText, shortMoveText, storyOf } from "./story.js?v=20261227q";
-import { addMessage, addStoryMove, atEnd, colourClass, linkWords, typeMessage, typingTimes } from "./talk.js?v=20261227q";
+} from "./rack.js?v=20261227r";
+import { hideSlip, isSlipOpen, learnForms, toggleSlip } from "./slip.js?v=20261227r";
+import { EVENTS, fieldText, listOf, moveText, shortMoveText, storyOf } from "./story.js?v=20261227r";
+import { addMessage, addStoryMove, atEnd, colourClass, linkWords, typeMessage, typingTimes } from "./talk.js?v=20261227r";
 
 /* ------------------------------------------------------------------ */
 /*  State                                                              */
@@ -1152,7 +1152,6 @@ function _span(className, text) {
 /** A cell for each player: name, score, clock and last move. */
 function _renderScores(isMyTurn) {
   const computers = new Set(game.state.ai_players);
-  const latest = lastMoves(_toldMoves());
   const untold = _untoldMoves();
   const cells = game.state.players.map((player, i) => {
     const cell = document.createElement("div");
@@ -1164,12 +1163,14 @@ function _renderScores(isMyTurn) {
     if (i === room.me && isMyTurn) {
       name.textContent = TEXT.yourTurn;
     } else if (computers.has(i)) {
+      const short = _shortComputerName(player.name, computers.size > 1);
       name.replaceChildren(
-        _span("on-desktop", player.name),
-        _span("on-phone", _shortComputerName(player.name, computers.size > 1))
+        _span("on-desktop", game.state.players.length > 2 ? short : player.name),
+        _span("on-phone", short)
       );
     }
     name.title = player.name;
+    cell.classList.add(colourClass(player.name));
 
     const score = untold
       .filter((move) => move.seat === i)
@@ -1180,13 +1181,14 @@ function _renderScores(isMyTurn) {
     nums.append(_span("player__score", String(score)));
     nums.append(clock);
 
-    const move = latest.get(i);
-    cell.append(name, nums, _span("player__last", move ? shortMoveText(move, game.state.kind) : ""));
+    cell.append(name, nums);
     return cell;
   });
   /* The line below stays in its place, or a button in it would lose the focus */
   scorePanel.querySelectorAll(".player").forEach((cell) => cell.remove());
   scorePanel.prepend(...cells);
+  gameView.dataset.players = String(cells.length);
+  gameView.style.setProperty("--players", String(cells.length));
   /* Against computers alone nobody would read a message */
   gameView.classList.toggle("table--solo", game.state.players.every((_, i) => i === room.me || computers.has(i)));
 
@@ -1887,7 +1889,6 @@ async function _askToLeave() {
   if (await _ask(TEXT.leaveGame(room.code), TEXT.leaveGameYes, TEXT.leaveGameNo)) _backToLobby();
 }
 document.getElementById("table-leave-btn").addEventListener("click", _askToLeave);
-document.getElementById("menu-leave-btn").addEventListener("click", _askToLeave);
 
 /* Info / Help modal */
 infoBtn.addEventListener("click", () => {
@@ -2135,11 +2136,33 @@ function _renderUnread() {
   talkBtn.setAttribute("aria-label", unread ? `${TEXT.talk}, ${TEXT.unread(unread)}` : TEXT.talk);
 }
 
+/* The line, the cards of a form game or a question below take height from the
+   list, and then the newest item must not disappear */
+let followsNewest = true;
+let listHeight = 0;
+chatMessages.addEventListener("scroll", () => {
+  /* When the height has just changed, it was not the player who left the end */
+  if (chatMessages.clientHeight === listHeight) followsNewest = atEnd(chatMessages);
+});
+new ResizeObserver(() => {
+  listHeight = chatMessages.clientHeight;
+  if (followsNewest) chatMessages.scrollTop = chatMessages.scrollHeight;
+}).observe(chatMessages);
+
 document.addEventListener("visibilitychange", _markRead);
 /* Turning the phone, or its keyboard, can open and shorten the list */
 window.addEventListener("resize", _showNewest);
 
 /* ---- Moves ---- */
+
+/** What the list tells about a move, with the seat of the player and a name that is short enough. */
+function _storyInList(move) {
+  const { players, ai_players: computers } = game.state;
+  const story = storyOf(move, game.state.kind);
+  const seat = players.findIndex((player) => player.name === story.name);
+  const label = computers.includes(seat) ? _shortComputerName(story.name, computers.length > 1) : story.name;
+  return { ...story, seat, label };
+}
 
 /**
  * Add the new moves to the messages. They arrive in the same order as the
@@ -2149,7 +2172,7 @@ window.addEventListener("resize", _showNewest);
  */
 function _tellMoves(history) {
   const follow = atEnd(chatMessages);
-  history.slice(game.told).forEach((move) => addStoryMove(chatMessages, storyOf(move, game.state.kind)));
+  history.slice(game.told).forEach((move) => addStoryMove(chatMessages, _storyInList(move)));
   game.told = history.length;
   chatMessages.querySelectorAll(".story-move").forEach((item, i) => { item.hidden = i >= firstMoveOnTheWay(); });
   if (follow) chatMessages.scrollTop = chatMessages.scrollHeight;

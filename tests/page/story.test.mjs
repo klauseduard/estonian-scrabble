@@ -2,7 +2,7 @@ import assert from "node:assert/strict";
 import { readFileSync, readdirSync } from "node:fs";
 import test from "node:test";
 
-import { EVENTS, fieldText, lastMoves, listOf, moveText, shortMoveText, storyOf } from "../../web/js/story.js";
+import { EVENTS, fieldText, listOf, moveText, shortMoveText, storyOf } from "../../web/js/story.js";
 
 const KASS = { word: "kass", score: 5 };
 const word = (more = {}) =>
@@ -54,13 +54,6 @@ test("the list of moves names the longest word first", () => {
     storyOf({ action: "challenge_accepted", challenger: "Jüri", challenged: "Mari" }, "classic"),
     { name: "Mari", more: "võttis käigu tagasi" },
   );
-});
-
-test("a move that was taken back does not count as the last one", () => {
-  const first = word(), second = other("pass", { seat: 1 }), third = word({ total_score: 9 });
-  const back = { action: "challenge_accepted", challenger: "Jüri", challenged: "Mari" };
-  assert.deepEqual([...lastMoves([first, second, third, back])], [[0, first], [1, second]]);
-  assert.equal(lastMoves([]).size, 0);
 });
 
 test("names in a list", () => {

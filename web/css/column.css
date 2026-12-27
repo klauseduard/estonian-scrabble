@@ -1,0 +1,210 @@
+/* ================================================================
+   The column beside the board: a box that stands on the table
+   From top to bottom: a plate with the scores, the list of messages and moves,
+   the line, the rack, and a ledge with the buttons. All of it starts at one
+   left edge, and only what a turn needs has a ground of its own.
+   By candlelight the box is of wood, with the frame of the board (candle.css);
+   beside the plain board it is a quiet panel. With the look "Paber" a score
+   sheet lies in it, and each player has a column there.
+   A phone on its side has no room for the box and keeps the bare column.
+   ================================================================ */
+
+@media (min-aspect-ratio: 5/4) and (min-width: 560px) and (min-height: 520px) {
+  .table {
+    --col: clamp(300px, 24.5em, 42vw);
+    --inset: clamp(12px, 1.3vw, 18px);  /* from the frame to what lies in the box */
+    --thick: 8px;
+    --hair: rgba(220, 232, 244, 0.16);
+    --soft: #B4C0CC;
+    --inside: #1E2B38;
+    --plate: #2C3D4E;
+    --box-frame: #40566B;
+    --box-line: #17222D;
+    --engraved: none;
+    --counter: none;                    /* what a score stands in */
+
+    --cell-size: min(calc((var(--screen) - 32px) / 15), calc((100vw - var(--col) - 2 * (var(--inset) + var(--thick)) - 44px) / 15), 48px);
+    row-gap: 0;
+    column-gap: calc(var(--inset) + var(--thick) + 14px);
+    padding-right: calc(var(--inset) + var(--thick) + 10px);
+  }
+  #game-view[data-board="candle"] {
+    --hair: rgba(255, 226, 180, 0.15);
+    --soft: #BFB09A;
+    --inside: #211710;
+    --plate: linear-gradient(rgba(255, 214, 160, 0.12), rgba(0, 0, 0, 0.3)), #6B4326 url("../img/wood.webp") center / 520px;
+    --box-frame: #5E3B20;
+    --box-line: #2A190D;
+    --engraved: 0 1px 1px rgba(0, 0, 0, 0.8);
+    --counter: #1B110A;
+  }
+
+  /* ---- The box: it takes no part in the layout, everything lies on it ---- */
+
+  .table::before {
+    content: "";
+    position: relative;
+    z-index: 2;
+    grid-row: 1 / -1;
+    grid-column: scores;
+    margin: 4px calc(var(--inset) * -1) 9px;
+    border-radius: 3px;
+    background: var(--inside);
+    box-shadow:
+      0 0 0 var(--thick) var(--box-frame),
+      0 0 0 calc(var(--thick) + 1px) var(--box-line),
+      0 4px 0 var(--thick) var(--box-line),
+      8px 16px 34px 8px rgba(0, 0, 0, 0.55),
+      inset 0 0 0 1px var(--box-line),
+      inset 0 0 26px rgba(0, 0, 0, 0.45);
+  }
+  .table :is(.scores, .talk, .line, .table__rack, .controls) { position: relative; z-index: 3; }
+
+  /* ---- The plate: the score comes first ---- */
+
+  .scores,
+  .table--forms .scores,
+  .table--domino .scores {
+    display: grid;
+    grid-template-columns: repeat(var(--players, 2), minmax(0, 1fr));
+    gap: 0;
+    margin: 4px calc(var(--inset) * -1) 0;
+    padding: 0.8em var(--inset) 0.6em;
+    background: var(--plate);
+    background-blend-mode: normal, soft-light;
+    box-shadow: 0 1px 0 var(--box-line), 0 5px 12px rgba(0, 0, 0, 0.45);
+  }
+  #game-view[data-view] :is(.player, .player--turn) { padding: 0 4px; background: none; box-shadow: none; text-align: center; }
+  .player__name { color: var(--text-light); text-shadow: var(--engraved); font-size: 0.93em; }
+  .player__nums { flex-wrap: wrap; justify-content: center; gap: 2px 0.6em; }
+  .player__clock:empty { display: none; }
+  .player__score { padding: 0 0.3em; border-radius: 5px; background: var(--counter); font-size: 2.3em; line-height: 1.22; font-variant-numeric: tabular-nums lining-nums; }
+  #game-view[data-board="candle"] .player__score { box-shadow: inset 0 2px 5px rgba(0, 0, 0, 0.8), 0 1px 0 rgba(255, 220, 170, 0.25); }
+  .table:is([data-players="3"], [data-players="4"]) .player__name { font-size: 0.86em; }
+  .table:is([data-players="3"], [data-players="4"]) .player__score { font-size: 1.75em; }
+  .player--turn :is(.player__name, .player__score) { color: var(--text-gold); }
+  #game-view .scores__meta { grid-column: 1 / -1; justify-content: center; gap: 1.2em; padding: 0.5em 0 0; background: none; font-size: 0.86em; color: var(--soft); text-shadow: var(--engraved); }
+
+  /* ---- The list, the line and the rack ---- */
+
+  #game-view .talk { margin: 0; padding: 0.7em 0 0.5em; border-radius: 0; background: none; }
+  .talk__part { padding-top: 0; }
+  #game-view .line { min-height: 3.6em; margin: 0; padding: 0; border-top: 1px solid var(--hair); border-radius: 0; background: none; }
+  .line__text { font-weight: 400; }
+  .line .key { min-height: 2.4em; padding: 0 1em; border-radius: 999px; font-size: 0.93em; }
+
+  /* ---- The ledge ---- */
+
+  .controls {
+    row-gap: 4px;
+    margin: 0.85em calc(var(--inset) * -1) 9px;
+    padding: 0.7em var(--inset) 0.3em;
+    background: var(--plate);
+    background-blend-mode: normal, soft-light;
+    box-shadow: inset 0 1px 0 rgba(255, 230, 190, 0.16), 0 -1px 0 var(--box-line);
+  }
+  #game-view[data-view] #arrange-btn:not(:disabled) { border-color: transparent; background: rgba(0, 0, 0, 0.42); }
+  #game-view[data-view] #submit-btn:disabled { background: rgba(0, 0, 0, 0.28); }
+
+  /* ================================================================
+     "Paber": the sheet covers the plate and the list
+     With two players each has a column of words. With more there is no room for
+     that: then the words share one column, and each player has a narrow one with
+     the points, right below the score.
+     ================================================================ */
+
+  .table[data-talk="paper"] {
+    --points: 0px;
+    --sheet-columns: repeat(2, minmax(0, 1fr));
+    --between: 14px;
+  }
+  .table[data-talk="paper"]:is([data-players="3"], [data-players="4"]) {
+    --points: 3.5em;
+    --sheet-columns: minmax(0, 1fr) repeat(var(--players), var(--points));
+    --between: 4px;
+  }
+  .table[data-talk="paper"]::after {
+    content: "";
+    position: relative;
+    z-index: 2;
+    grid-row: scores / talk;
+    grid-column: scores;
+    margin: 11px calc(var(--inset) * -1 + 7px) 4px;
+    border-radius: 2px;
+    background: radial-gradient(ellipse 120% 80% at 0 0, rgba(255, 236, 196, 0.45), rgba(255, 220, 160, 0) 60%), linear-gradient(rgba(60, 40, 20, 0) 40%, rgba(60, 40, 20, 0.2)), linear-gradient(rgba(216, 207, 187, 0.5), rgba(216, 207, 187, 0.5)), var(--sheet);
+    box-shadow: 1px 2px 3px rgba(0, 0, 0, 0.5), 3px 6px 14px rgba(0, 0, 0, 0.5);
+  }
+  .table[data-talk="paper"] :is(.scores, .talk) {
+    --p1: #1d4f86;
+    --p2: #96302a;
+    --p3: #694800;
+    --p4: #1f5c37;
+    --soft: #55503f;
+    --text-light: #1f2a35;
+    --text-gold: #96302a;
+    --engraved: none;
+    --counter: none;
+    color: #1f2a35;
+  }
+  .table[data-talk="paper"] .scores,
+  .table[data-talk="paper"].table--forms .scores,
+  .table[data-talk="paper"].table--domino .scores {
+    grid-template-columns: var(--sheet-columns);
+    column-gap: var(--between);
+    align-items: end;
+    margin: 11px 0 0;
+    padding: 0.6em 0 0.35em;
+    border-bottom: 3px double rgba(31, 42, 53, 0.55);
+    background: none;
+    box-shadow: none;
+  }
+  #game-view[data-talk="paper"] :is(.player, .player--turn) { padding: 0; text-align: left; }
+  #game-view[data-talk="paper"] .player__name { color: var(--p); }
+  .table[data-talk="paper"] .player__nums { justify-content: space-between; }
+  #game-view[data-talk="paper"] .player__score { padding: 0; box-shadow: none; color: #1f2a35; }
+  .table[data-talk="paper"] .player--turn .player__score { text-decoration: underline solid 3px #C8372D; text-underline-offset: 0.13em; }
+  #game-view[data-talk="paper"] .scores__meta { grid-column: 1 / -1; order: -1; justify-content: flex-start; padding: 0 0 0.4em; }
+
+  #game-view[data-talk="paper"]:is([data-players="3"], [data-players="4"]) :is(.player, .player--turn) { text-align: right; }
+  .table[data-talk="paper"]:is([data-players="3"], [data-players="4"]) .player__name { font-size: 0.78em; line-height: 1.15; white-space: normal; overflow-wrap: anywhere; display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; }
+  .table[data-talk="paper"]:is([data-players="3"], [data-players="4"]) .player__score { font-size: 1.5em; }
+  .table[data-talk="paper"]:is([data-players="3"], [data-players="4"]) .player__nums { justify-content: flex-end; }
+  #game-view[data-talk="paper"]:is([data-players="3"], [data-players="4"]) .scores__meta { grid-column: 1; flex-direction: column; align-items: flex-start; gap: 0; padding: 0 0 0.35em; }
+
+  #game-view[data-talk="paper"] .talk { padding: 0 0 1em; box-shadow: none; }
+  .table[data-talk="paper"] #chat-messages { display: grid; grid-template-columns: var(--sheet-columns); grid-auto-rows: max-content; align-content: start; column-gap: var(--between); }
+  .table[data-talk="paper"] #chat-messages li { grid-column: 1 / -1; padding: 0.25em 0; line-height: 1.35; }
+  .table[data-talk="paper"] #chat-messages :is(.msg, .by-game) { margin: 0 -5px; padding: 0.25em 5px; background: rgba(255, 255, 255, 0.34); }
+
+  .table[data-talk="paper"] #chat-messages .story-move { display: grid; grid-column: var(--seat); grid-template-columns: minmax(0, 1fr) max-content; align-content: start; column-gap: 6px; }
+  .table[data-talk="paper"] .story-move b { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); }
+  .table[data-talk="paper"] .story-move__word { grid-column: 1; justify-self: start; font-weight: 600; letter-spacing: 0.02em; overflow-wrap: anywhere; text-decoration: none; }
+  .table[data-talk="paper"] .story-move em { grid-area: 1 / 2; color: #1f2a35; font-variant-numeric: tabular-nums; }
+  .table[data-talk="paper"] .story-move__more { grid-column: 1 / -1; font-size: 0.82em; color: var(--soft); }
+  .table[data-talk="paper"] .story-move--last .story-move__word { margin: 0 -4px; padding: 0 4px; background: linear-gradient(transparent 10%, rgba(240, 190, 60, 0.62) 10% 92%, transparent 92%); }
+
+  .table[data-talk="paper"]:is([data-players="3"], [data-players="4"]) #chat-messages .story-move { grid-column: 1 / -1; grid-template-columns: subgrid; column-gap: var(--between); }
+  .table[data-talk="paper"]:is([data-players="3"], [data-players="4"]) .story-move em { grid-area: 1 / calc(var(--seat) + 1); text-align: right; }
+  .table[data-talk="paper"]:is([data-players="3"], [data-players="4"]) .story-move__more { grid-column: 1; }
+  /* A pass or an exchange has no points that would tell whose it is */
+  .table[data-talk="paper"]:is([data-players="3"], [data-players="4"]) #chat-messages .story-move:not(:has(.story-move__word)) { display: block; }
+  .table[data-talk="paper"]:is([data-players="3"], [data-players="4"]) .story-move:not(:has(.story-move__word)) b { position: static; width: auto; height: auto; clip-path: none; margin-right: 0.35em; font-weight: 600; }
+}
+
+/* The board, the box and the end of the table beside each other */
+@media (min-aspect-ratio: 5/4) and (min-width: 1240px) and (min-height: 520px) {
+  .table {
+    --col: clamp(330px, calc(23.5 * var(--text)), 440px);
+    --seam: clamp(34px, 2.6vw, 44px);
+    --pad: clamp(32px, calc((100vw - 1240px) * 0.12 + 32px), 64px);
+    column-gap: 0;
+    padding-right: 0;
+  }
+}
+/* A low window: the list needs the height */
+@media (min-aspect-ratio: 5/4) and (min-width: 560px) and (min-height: 520px) and (max-height: 699px) {
+  .player__score { font-size: 1.8em; }
+  .table .scores { padding-block: 0.45em 0.35em; }
+  #game-view .line { min-height: 2.9em; }
+  .table .controls { margin-top: 0.5em; padding-top: 0.5em; }
+}

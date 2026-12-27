@@ -54,25 +54,21 @@
 
 .story-move[hidden] { display: none !important; }  /* its tiles are still on their way to the board */
 
-.table[data-talk="story"] .story-move { display: flex; align-items: center; gap: 2px 8px; }
-.story-move b { flex: 0 1 auto; min-width: 2.2em; margin: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-.table[data-talk="story"] .story-move b { font-size: 0.84em; }
-.story-move__word { flex: none; }
-.table[data-talk="story"] .story-move__word { display: flex; gap: 1px; }
+/* Three columns that start at the same place in each line: name, word, points */
+.table[data-talk="story"] .story-move { display: grid; grid-template-columns: 5.2em minmax(0, 1fr) max-content; gap: 0 10px; align-items: center; }
+.story-move b { min-width: 0; margin: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.table[data-talk="story"] .story-move b { font-size: 0.86em; font-weight: 600; }
+.story-move em { font-style: normal; font-weight: 700; }
+.table[data-talk="story"] .story-move em { grid-area: 1 / 3; text-align: right; font-variant-numeric: tabular-nums; }
+/* The tiles share the width that there is, so that a long word stays in one line */
+.table[data-talk="story"] .story-move__word { grid-area: 1 / 2; display: flex; gap: 1px; container-type: inline-size; }
+.table[data-talk="story"] .story-move__word .mini-tile { --size: min(20px, calc(100cqw / var(--letters) - 1px)); box-shadow: none; }
 /* The other looks write the word instead of laying it */
 .table:not([data-talk="story"]) .story-move__word { text-decoration: underline dotted 1px rgba(255, 255, 255, 0.38); }
 .table:not([data-talk="story"]) .story-move__word .mini-tile { display: inline; border: 0; background: none; box-shadow: none; color: inherit; font: inherit; }
 .story-move__more { min-width: 0; font-size: 0.86em; color: var(--text-muted); }
-.story-move em { flex: none; margin-left: auto; font-style: normal; font-weight: 700; }
-/* Too narrow for all in one line: the other words go below */
-@media (max-width: 599px), (min-aspect-ratio: 5/4) and (min-width: 1240px) {
-  .table[data-talk="story"]:not(.table--solo) .story-move { display: grid; grid-template-columns: minmax(2.2em, max-content) max-content 1fr; }
-  .table[data-talk="story"]:not(.table--solo) .story-move em { text-align: right; }
-  .table[data-talk="story"]:not(.table--solo) .story-move__word + .story-move__more { order: 1; grid-column: 1 / -1; }
-  .table[data-talk="story"]:not(.table--solo) .story-move b + .story-move__more { grid-column: 2 / -1; }
-  .table[data-talk="story"]:not(.table--solo) .story-move--long b { grid-column: 1 / 3; }
-  .table[data-talk="story"]:not(.table--solo) .story-move--long .story-move__word { order: 1; grid-column: 1 / -1; }
-}
+.table[data-talk="story"] .story-move__more { grid-column: 2 / -1; font-size: 0.82em; }
+.table[data-talk="story"] .story-move b + .story-move__more { font-size: 0.93em; }
 /* ---- A played word leads to Sõnaveeb, and hardly shows it ---- */
 
 .word-link {
@@ -126,13 +122,9 @@
   --quiet-border: #8d8674;
   color: #1f2a35;
 }
-.table[data-talk="paper"][data-surface] .talk { background: var(--sheet); }
-@media (min-aspect-ratio: 5/4) and (min-width: 1240px) and (min-height: 520px) {
-  .table[data-talk="paper"][data-surface] .talk {
-    padding: 6px 12px 10px;
-    border-radius: 2px;
-    box-shadow: 1px 2px 3px rgba(0, 0, 0, 0.4), 6px 12px 26px rgba(0, 0, 0, 0.45);
-  }
+/* On a phone the whole sheet; beside the board it lies in the box (column.css) */
+@media not all and (min-aspect-ratio: 5/4) and (min-width: 560px) and (min-height: 520px) {
+  .table[data-talk="paper"][data-surface] .talk { background: var(--sheet); }
 }
 /* Every item is one line of the sheet with a name, as in a book of scores */
 .table[data-talk="paper"] #chat-messages li { padding: 0 2px; color: var(--p, var(--text-muted)); line-height: var(--square); }

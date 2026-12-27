@@ -4,8 +4,8 @@
  * so tests/page/ tries it without a browser.
  */
 
-import { fieldName, fieldOf } from "./card.js?v=20261227q";
-import { eitherOf } from "./forms.js?v=20261227q";
+import { fieldName, fieldOf } from "./card.js?v=20261227r";
+import { eitherOf } from "./forms.js?v=20261227r";
 
 /** "A", "A ja B", "A, B ja C" */
 export function listOf(words) {
@@ -89,16 +89,6 @@ export function storyOf(move, kind) {
     hint,
   ].filter(Boolean).join(" ");
   return { name: move.player_name, word: main, more, others: words, score: move.total_score };
-}
-
-/** The last move of each player that still counts, by seat; the server has the same rule for its own use. */
-export function lastMoves(history) {
-  const moves = [];
-  for (const move of history) {
-    if (move.action === "challenge_accepted") moves.pop();  /* the move before it was taken back */
-    else moves.push(move);
-  }
-  return new Map(moves.map((move) => [move.seat, move]));
 }
 
 function _wordsOf(move) {
