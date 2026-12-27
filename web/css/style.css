@@ -225,15 +225,6 @@ body {
 }
 .field:focus { border-color: var(--text-gold); }
 .field::placeholder { color: var(--text-muted); opacity: 1; }
-.field--code {
-  font-family: "JetBrains Mono", monospace;
-  font-size: 20px;
-  font-weight: 700;
-  letter-spacing: 6px;
-  text-align: center;
-  text-transform: uppercase;
-}
-.field--code::placeholder { opacity: 0.45; }
 
 .label {
   display: block;
@@ -258,15 +249,6 @@ body {
 
 .input:focus {
   border-color: var(--btn-primary);
-}
-
-.input--code {
-  font-family: "JetBrains Mono", monospace;
-  font-size: 24px;
-  font-weight: 700;
-  text-align: center;
-  letter-spacing: 8px;
-  text-transform: uppercase;
 }
 
 /* ---- Error text ---- */

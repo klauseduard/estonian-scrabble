@@ -84,11 +84,14 @@ async def _lifespan(_app: FastAPI):
     yield
 
 
-app = FastAPI(title="Estonian Scrabble Server", lifespan=_lifespan)
+# Without the pages on which FastAPI describes a server: nobody needs them here
+app = FastAPI(lifespan=_lifespan, docs_url=None, redoc_url=None, openapi_url=None)
 room_manager = RoomManager()
 word_log = WordLog(os.environ.get(PATH_ENV) or None)
 # How many connections each address has now (see server/limits.py)
 _connections: Counter[str] = Counter()
+_guesses = limits.Guesses()
+_now = time.monotonic
 # The searches of all computers share one thread of Python with the players, so
 # they take turns. More at a time would only make everybody slower.
 _search_turn = asyncio.Lock()
@@ -160,6 +163,7 @@ _ERR_CHALLENGE_PENDING = "See käik on juba vaidlustatud"
 _ERR_CHALLENGE_OVER = "See vaidlus on juba lõppenud"
 _ERR_NOT_CHALLENGED = "Vastata saab ainult see, kelle käik vaidlustati"
 _ERR_TOO_MANY_GAMES = "Praegu on korraga liiga palju mänge. Proovi mõne minuti pärast uuesti."
+_ERR_TOO_MANY_CODES = "Valesid mängukoode on tulnud liiga palju. Oota minut ja proovi uuesti."
 _ERR_TOO_MANY_CONNECTIONS = (
     "Sinu võrgust on mänguga liiga palju ühendusi. Sulge mõni mänguaken ja proovi uuesti."
 )
@@ -170,6 +174,28 @@ _ERR_BAD_REQUEST = "Programmis tekkis viga. Laadi leht uuesti."
 
 # A player more than 10 minutes into chess-clock overtime gets auto-passed
 _MAX_OVERTIME = 600
+
+
+# What the browser may do on our pages: load scripts, styles, pictures and fonts
+# only from this server, and never show the page inside another one. The
+# addresses ws: and wss: stand here because older browsers do not count them to
+# 'self'.
+_FOR_THE_BROWSER = {
+    "Content-Security-Policy": (
+        "default-src 'self'; connect-src 'self' ws: wss:; object-src 'none'; "
+        "base-uri 'none'; form-action 'self'; frame-ancestors 'none'"
+    ),
+    "X-Content-Type-Options": "nosniff",
+    "Referrer-Policy": "same-origin",
+}
+
+
+@app.middleware("http")
+async def protect_pages(request, call_next):
+    """Tell the browser with every answer what our pages do not need."""
+    response = await call_next(request)
+    response.headers.update(_FOR_THE_BROWSER)
+    return response
 
 
 @app.middleware("http")
@@ -197,6 +223,7 @@ _WEB_DIR = Path(__file__).resolve().parent.parent / "web"
 def _register_types():
     """Name the types that a slim system does not list, for the files of the page."""
     mimetypes.add_type("image/webp", ".webp")
+    mimetypes.add_type("font/woff2", ".woff2")
 
 
 _register_types()
@@ -750,12 +777,19 @@ async def _handle_join_room(ws: WebSocket, data: Dict[str, Any]) -> Room | None:
         await _send_bad_request(ws, "Invalid room code or player name")
         return None
     room = room_manager.get_room(room_code)
+    seat = room.seat_of(data.get("seat_token")) if room is not None else None
+    address = limits.address_of(_host_of(ws))
+    if seat is None and _guesses.are_used_up(address, _now()):
+        # Also for a right code, or the difference would tell which one is right.
+        # Whoever holds the token of a seat did not guess.
+        await _send_error(ws, _ERR_TOO_MANY_CODES, code="too_many_codes")
+        return None
 
     if room is None:
+        _guesses.count(address, _now())
         await _send_error(ws, f"Koodiga {room_code} ei ole ühtegi tuba.", code="room_not_found")
         return None
 
-    seat = room.seat_of(data.get("seat_token"))
     if seat is not None or room.has_disconnected_player(player_name):
         nobody_was_here = room.connected_count == 0
         if seat is not None:

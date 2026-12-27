@@ -5,6 +5,7 @@ set. Where the players connect from is not shown, and neither is anything that
 would open their seats.
 """
 
+import logging
 import os
 import secrets
 import time
@@ -21,6 +22,7 @@ from .word_log import WordLog, report
 
 PASSWORD_ENV = "SCRABBLE_ADMIN_PASSWORD"
 _PAGE = Path(__file__).with_name("admin.html")
+logger = logging.getLogger(__name__)
 _basic = HTTPBasic(auto_error=False)
 # Nobody reads more at once, and the best candidates come first
 MAX_WORDS = 300
@@ -33,6 +35,8 @@ def check_password(credentials: Optional[HTTPBasicCredentials] = Depends(_basic)
         raise HTTPException(404, f"This page is off. Set {PASSWORD_ENV} to turn it on.")
     given = credentials.password if credentials else ""
     if not secrets.compare_digest(given.encode(), password.encode()):
+        if credentials:  # the first request of a browser has none
+            logger.warning("Somebody gave a wrong password for /admin")
         headers = {"WWW-Authenticate": 'Basic realm="Eesti Scrabble", charset="UTF-8"'}
         raise HTTPException(401, headers=headers)
 
@@ -92,6 +96,14 @@ def create_router(
     @router.get("/admin", dependencies=locked)
     async def admin_page():
         return FileResponse(_PAGE, media_type="text/html")
+
+    @router.get("/admin/page.js", dependencies=locked)
+    async def admin_script():
+        return FileResponse(_PAGE.with_suffix(".js"), media_type="text/javascript")
+
+    @router.get("/admin/page.css", dependencies=locked)
+    async def admin_style():
+        return FileResponse(_PAGE.with_suffix(".css"), media_type="text/css")
 
     @router.get("/admin/games", dependencies=locked)
     async def admin_games():
