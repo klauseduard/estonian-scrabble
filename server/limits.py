@@ -13,6 +13,7 @@ ROOMS_PER_ADDRESS = 60
 PUBLIC_PER_ADDRESS = 10  # games in the list that all visitors see
 ROOMS = 500  # with a game in each, about 180 MB of memory
 WRONG_CODES_PER_MINUTE = 20  # at this pace, all codes of rooms take two weeks
+WORDS_PER_DAY = 300  # for the log of the words that the list lacks
 MESSAGES_PER_SECOND = 20
 BURST = 60  # so many may come at once after a rest
 MAX_BODY = 4096  # bytes of a request; messages of a connection: see the Dockerfile
@@ -61,26 +62,30 @@ class Pace:
         return self._used_until <= now - self._reserve
 
 
-class Guesses:
-    """Counts the wrong room codes of each address, so that no script finds the games of others."""
+class Allowance:
+    """How often each address may do one kind of thing.
 
-    def __init__(self):
+    Nothing is counted for an address that is not known, see address_of().
+    """
+
+    def __init__(self, per_second: float, burst: int):
+        self._per_second = per_second
+        self._burst = burst
         self._paces: Dict[str, Pace] = {}
+        self._clean_at = 1000
 
     def __len__(self) -> int:
         return len(self._paces)
 
-    def are_used_up(self, address: Optional[str], now: float) -> bool:
+    def is_used_up(self, address: Optional[str], now: float) -> bool:
         return address in self._paces and self._paces[address].is_used_up(now)
 
     def count(self, address: Optional[str], now: float):
-        """Remember a wrong code. Nothing is counted for an address that is not known."""
         if address is None:
             return
-        if len(self._paces) >= 1000:
+        if len(self._paces) >= self._clean_at:
             self._paces = {a: pace for a, pace in self._paces.items() if not pace.has_rested(now)}
+            self._clean_at = max(1000, 2 * len(self._paces))  # not again at each event
         if address not in self._paces:
-            per_second = WRONG_CODES_PER_MINUTE / 60
-            # After a restart of the server, each open page asks once for a room that is gone
-            self._paces[address] = Pace(now, per_second, burst=CONNECTIONS_PER_ADDRESS)
+            self._paces[address] = Pace(now, self._per_second, self._burst)
         self._paces[address].wait(now)
