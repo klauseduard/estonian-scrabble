@@ -151,7 +151,7 @@ export function updateBoard(state) {
   );
 
   const lastMoveTileSet = new Set(
-    (state.lastMoveTiles || []).map((t) => `${t.row},${t.col}`)
+    state.lastMoveTiles.map((t) => `${t.row},${t.col}`)
   );
 
   const blankSet = new Set(state.blanks.map((t) => `${t.row},${t.col}`));

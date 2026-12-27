@@ -968,11 +968,11 @@ function _renderGame() {
   _dropOwnTiles(added);
   if (takenBack.length > 0) playTile(0, 0.45);
 
-  const fromRack = (game.state.current_turn_tiles || []).filter((tile) => !_isSupplyTile(tile));
+  const fromRack = game.state.current_turn_tiles.filter((tile) => !_isSupplyTile(tile));
   gameView.classList.toggle("table--domino", _isDomino());
   setRackOfPairs(_isDomino());
   /* A pair is one tile on two squares */
-  const drawn = updateRack(game.state.rack || [], fromRack.length - game.state.current_pairs.length, played);
+  const drawn = updateRack(game.state.rack, fromRack.length - game.state.current_pairs.length, played);
 
   /* One after another, in milliseconds: the bag is shaken, for the first tiles
      and when somebody exchanges some; the new tiles come to the rack; and then
@@ -1054,11 +1054,11 @@ function _drawBoard() {
   const movesToShow = game.state.recent_moves.length > 0
     ? game.state.recent_moves
     : [game.state.last_move];
-  const lastMoveTiles = movesToShow.flatMap((move) => move?.tiles || []);
+  const lastMoveTiles = movesToShow.flatMap((move) => move?.tiles ?? []);
 
   updateBoard({
     board: game.state.board,
-    currentTurnTiles: game.state.current_turn_tiles || [],
+    currentTurnTiles: game.state.current_turn_tiles,
     lastMoveTiles,
     blanks: game.state.blanks,
     placement: game.refusal ? "refused" : game.state.score_preview.length > 0 ? "valid" : "open",
@@ -1107,17 +1107,17 @@ function _dropOwnTiles(added) {
 
 /** The history without the moves whose tiles are still on their way. */
 function _toldMoves() {
-  return (game.state.move_history || []).slice(0, firstMoveOnTheWay());
+  return game.state.move_history.slice(0, firstMoveOnTheWay());
 }
 
 /** The moves whose tiles are still on their way. */
 function _untoldMoves() {
-  return (game.state.move_history || []).slice(_toldMoves().length);
+  return game.state.move_history.slice(_toldMoves().length);
 }
 
 /** What the others did: the list, the scores and the line tell it when the tiles lie on the board. */
 function _renderNews() {
-  _tellMoves(game.state.move_history || []);
+  _tellMoves(game.state.move_history);
   _renderScores(_isMyTurn());
   _renderCard();
   _renderLine(_isMyTurn());
@@ -1147,7 +1147,7 @@ function _span(className, text) {
 
 /** A cell for each player: name, score, clock and last move. */
 function _renderScores(isMyTurn) {
-  const computers = new Set(game.state.ai_players || []);
+  const computers = new Set(game.state.ai_players);
   const latest = lastMoves(_toldMoves());
   const untold = _untoldMoves();
   const cells = game.state.players.map((player, i) => {
@@ -1265,7 +1265,7 @@ function _lineContent(isMyTurn) {
     const { reason, words } = game.refusal;
     /* An approval can only help a word that the dictionary lacks, and only a
        person can give it: against computers alone the server refuses it too */
-    const computers = new Set(game.state.ai_players || []);
+    const computers = new Set(game.state.ai_players);
     const canAsk = reason === "words" &&
       game.state.players.some((p, i) => i !== room.me && !computers.has(i));
     return {
@@ -1275,7 +1275,7 @@ function _lineContent(isMyTurn) {
     };
   }
 
-  if (game.state.score_preview?.length > 0) return { kind: "good", text: _previewText() };
+  if (game.state.score_preview.length > 0) return { kind: "good", text: _previewText() };
   if (_hasTilesPlaced()) return { text: "" };
   if (game.noHint) return { text: _canExchange() ? TEXT.noHint() : TEXT.noHintNoExchange() };
 
@@ -1334,7 +1334,7 @@ function _canExchange() {
 
 /** Whether tiles of this turn lie on the board; the server tells only their owner. */
 function _hasTilesPlaced() {
-  return (game.state.current_turn_tiles || []).length > 0;
+  return game.state.current_turn_tiles.length > 0;
 }
 
 function _renderControls(canAct) {
@@ -1365,123 +1365,60 @@ function _renderControls(canAct) {
 /* ------------------------------------------------------------------ */
 
 function _renderGameOver(scores) {
-  gameOverOverlay.classList.remove("hidden");
+  /* A form game tells apart what the words brought and what the card did, and
+     the penalty of a chess clock shows only when somebody has one */
+  const hasCard = scores.some((s) => s.card_points !== undefined);
+  const hasPenalty = scores.some((s) => s.time_penalty !== 0);
+  const red = "var(--btn-danger)";
+  const green = "var(--turn-green)";
 
-  /* Clear safely */
-  while (gameOverScores.firstChild) {
-    gameOverScores.removeChild(gameOverScores.firstChild);
+  /* The heading of each column, and the text and the colour of its cells */
+  const columns = [
+    ["Mängija", (s) => [s.name]],
+    ["Sõnad", (s) => [s.word_score - (s.card_points ?? 0)]],
+    ...(hasCard ? [["Vormid", (s) => [s.card_points]]] : []),
+    ["Tähed", (s) => (s.tile_deduction < 0 ? [s.tile_deduction, red] : ["—"])],
+    ["Boonus", (s) => (s.tile_bonus > 0 ? [`+${s.tile_bonus}`, green] : ["—"])],
+    ...(hasPenalty ? [["Aeg", (s) => (s.time_penalty < 0 ? [s.time_penalty, red] : ["—"])]] : []),
+    ["Kokku", (s) => [s.final_score]],
+  ];
+  const row = (tag, cells) => {
+    const tr = document.createElement("tr");
+    for (const [text, colour = ""] of cells) {
+      const cell = document.createElement(tag);
+      cell.textContent = String(text);
+      cell.style.color = colour;
+      tr.append(cell);
+    }
+    return tr;
+  };
+
+  const head = document.createElement("thead");
+  head.append(row("th", columns.map(([heading]) => [heading])));
+  const best = Math.max(...scores.map((s) => s.final_score));
+  const body = document.createElement("tbody");
+  for (const s of scores) {
+    const tr = row("td", columns.map(([, cell]) => cell(s)));
+    tr.lastElementChild.style.fontWeight = "700";
+    tr.classList.toggle("game-over-table__winner", s.final_score === best);
+    body.append(tr);
   }
+  const table = document.createElement("table");
+  table.className = "game-over-table";
+  table.classList.toggle("game-over-table--seven", columns.length === 7);
+  table.append(head, body);
 
   const heading = document.createElement("h2");
   heading.textContent = "Mäng läbi";
-  gameOverScores.appendChild(heading);
-
-  /* Check if we have detailed breakdown */
-  const hasDetails = scores.length > 0 && scores[0].word_score !== undefined;
-
-  /* Find winner by final score */
-  let maxScore = -Infinity;
-  for (const s of scores) {
-    const fs = hasDetails ? s.final_score : s.score;
-    if (fs > maxScore) maxScore = fs;
+  const notes = [];
+  if (scores.some((s) => s.tile_deduction !== 0 || s.tile_bonus > 0)) {
+    notes.push("Tähed: allesjäänud tähtede väärtus lahutatakse skoorist. " +
+      "Boonus: tühjaks mänginud mängija saab teiste allesjäänud tähtede väärtuse.");
   }
-
-  const table = document.createElement("table");
-  table.className = "game-over-table";
-
-  /* Show the chess-clock penalty column only when someone was penalized */
-  const hasTimePenalty = scores.some((s) => (s.time_penalty || 0) !== 0);
-  /* A form game tells apart what the words brought and what the card did */
-  const hasCard = scores.some((s) => s.card_points !== undefined);
-
-  const thead = document.createElement("thead");
-  const headerRow = document.createElement("tr");
-  const headers = hasDetails
-    ? [
-        "Mängija", "Sõnad", ...(hasCard ? ["Vormid"] : []), "Tähed", "Boonus",
-        ...(hasTimePenalty ? ["Aeg"] : []), "Kokku",
-      ]
-    : ["Mängija", "Skoor"];
-  table.classList.toggle("game-over-table--seven", headers.length === 7);
-  for (const h of headers) {
-    const th = document.createElement("th");
-    th.textContent = h;
-    headerRow.appendChild(th);
-  }
-  thead.appendChild(headerRow);
-  table.appendChild(thead);
-
-  const tbody = document.createElement("tbody");
-  for (const s of scores) {
-    const finalScore = hasDetails ? s.final_score : s.score;
-    const tr = document.createElement("tr");
-    if (finalScore === maxScore) {
-      tr.classList.add("game-over-table__winner");
-    }
-
-    const tdName = document.createElement("td");
-    tdName.textContent = s.name;
-    tr.appendChild(tdName);
-
-    if (hasDetails) {
-      const tdWords = document.createElement("td");
-      tdWords.textContent = String(s.word_score - (s.card_points || 0));
-      tr.appendChild(tdWords);
-
-      if (hasCard) {
-        const tdCard = document.createElement("td");
-        tdCard.textContent = String(s.card_points);
-        tr.appendChild(tdCard);
-      }
-
-      const tdDeduction = document.createElement("td");
-      tdDeduction.textContent = s.tile_deduction !== 0 ? String(s.tile_deduction) : "—";
-      if (s.tile_deduction < 0) tdDeduction.style.color = "var(--btn-danger)";
-      tr.appendChild(tdDeduction);
-
-      const tdBonus = document.createElement("td");
-      tdBonus.textContent = s.tile_bonus > 0 ? `+${s.tile_bonus}` : "—";
-      if (s.tile_bonus > 0) tdBonus.style.color = "var(--turn-green)";
-      tr.appendChild(tdBonus);
-
-      if (hasTimePenalty) {
-        const tdTime = document.createElement("td");
-        const penalty = s.time_penalty || 0;
-        tdTime.textContent = penalty !== 0 ? String(penalty) : "—";
-        if (penalty < 0) tdTime.style.color = "var(--btn-danger)";
-        tr.appendChild(tdTime);
-      }
-
-      const tdFinal = document.createElement("td");
-      tdFinal.textContent = String(s.final_score);
-      tdFinal.style.fontWeight = "700";
-      tr.appendChild(tdFinal);
-    } else {
-      const tdScore = document.createElement("td");
-      tdScore.textContent = String(finalScore);
-      tr.appendChild(tdScore);
-    }
-
-    tbody.appendChild(tr);
-  }
-  table.appendChild(tbody);
-  gameOverScores.appendChild(table);
-
-  /* Add explanation note when deductions/bonuses apply */
-  if (hasDetails && scores.some((s) => s.tile_deduction !== 0 || s.tile_bonus > 0)) {
-    const note = document.createElement("p");
-    note.className = "game-over-note";
-    note.textContent = "Tähed: allesjäänud tähtede väärtus lahutatakse skoorist. " +
-      "Boonus: tühjaks mänginud mängija saab teiste allesjäänud tähtede väärtuse.";
-    gameOverScores.appendChild(note);
-  }
-
-  if (hasTimePenalty) {
-    const note = document.createElement("p");
-    note.className = "game-over-note";
-    note.textContent = "Aeg: malekella ületamine maksab 10 punkti iga alanud minuti eest.";
-    gameOverScores.appendChild(note);
-  }
+  if (hasPenalty) notes.push("Aeg: malekella ületamine maksab 10 punkti iga alanud minuti eest.");
+  gameOverScores.replaceChildren(heading, table, ...notes.map((text) =>
+    Object.assign(document.createElement("p"), { className: "game-over-note", textContent: text })));
+  gameOverOverlay.classList.remove("hidden");
 }
 
 /* ------------------------------------------------------------------ */
@@ -1938,9 +1875,10 @@ playAgainBtn.addEventListener("click", () => {
     _backToLobby();  /* the connection dropped while the result was open */
   }
 });
-leaveBtn.addEventListener("click", _backToLobby);
+leaveBtn.addEventListener("click", () => _backToLobby());
 
-leaveWaitingBtn.addEventListener("click", _backToLobby);
+/* The first page offers the way back, for whoever left the waiting room by accident */
+leaveWaitingBtn.addEventListener("click", () => _backToLobby(true));
 async function _askToLeave() {
   if (await _ask(TEXT.leaveGame(room.code), TEXT.leaveGameYes, TEXT.leaveGameNo)) _backToLobby();
 }

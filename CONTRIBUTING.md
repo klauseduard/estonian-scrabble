@@ -4,7 +4,7 @@ Bugs and ideas are welcome in [GitHub Issues](https://github.com/klauseduard/est
 
 ## Prepare
 
-You need [uv](https://docs.astral.sh/uv/) and Python 3.12.
+You need [uv](https://docs.astral.sh/uv/) and Python 3.12. The tests of the page need Node.js 22; without it they are skipped.
 
 ```bash
 git clone https://github.com/klauseduard/estonian-scrabble.git
