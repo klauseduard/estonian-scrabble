@@ -117,6 +117,8 @@ _GAME_TIME_LIMITS = frozenset({300, 900, 1500})
 # the first page offers the way back to a game that was closed in the morning.
 _EMPTY_GAME_SECONDS = 6 * 60 * 60
 _EMPTY_WAITING_SECONDS = 10 * 60
+# So long the seat of a host waits who lost the connection while others are there
+_HOST_AWAY_SECONDS = 3 * 60
 # How long the game waits for a player whose move is challenged
 _ANSWER_SECONDS = 60
 
@@ -141,9 +143,9 @@ _ERR_AWAITING_ANSWER = "Oota, kuni käigu teinud mängija on vastanud"
 _ERR_NO_GAME = "Mäng praegu ei käi"
 _ERR_NOT_YOUR_TURN = "Praegu ei ole sinu käik"
 _ERR_ALREADY_STARTED = "Mäng juba käib"
-_ERR_HOST_STARTS = "Mängu saab alustada ainult toa looja"
+_ERR_HOST_STARTS = "Mängu saab alustada ainult mängujuht"
 _ERR_TOO_FEW_PLAYERS = "Alustada saab, kui mängijaid on vähemalt kaks"
-_ERR_HOST_ADDS_AI = "Arvutivastase saab lisada ainult toa looja"
+_ERR_HOST_ADDS_AI = "Arvutivastase saab lisada ainult mängujuht"
 _ERR_SEATS_TAKEN = "Tuba on täis, neli mängijat on juba koos"
 _ERR_SQUARE_TAKEN = "Sellele ruudule ei saa tähte panna"
 _ERR_NOTHING_TO_REMOVE = "Sellelt ruudult ei ole midagi tagasi võtta"
@@ -280,8 +282,11 @@ async def seat_status(data: Dict[str, Any] = Depends(_small_json)):
     get into the logs.
     """
     code = data.get("room_code")
+    token = data.get("seat_token")
     room = room_manager.get_room(code) if isinstance(code, str) else None
-    seat = room.seat_of(data.get("seat_token")) if room is not None else None
+    seat = room.seat_of(token) if room is not None else None
+    if seat is None and room is not None and room.may_return(token):
+        return {"open": True, "started": False, "others": [p["name"] for p in room.players]}
     if seat is None or (room.game is not None and room.game.game_over):
         return {"open": False, "started": False, "others": []}
     # In a waiting room a second page often belongs to a second player
@@ -860,6 +865,8 @@ async def _handle_join_room(ws: WebSocket, data: Dict[str, Any]) -> Room | None:
         # A player who returns completes the group; a new friend does not
         complete = returning is not None and room.connected_count >= 2
         await _go_on_with_rematch(room, enough=complete)
+    else:
+        await _replace_lost_host(room)
     return room
 
 
@@ -971,7 +978,7 @@ async def _handle_play_again(ws: WebSocket, room: Room):
 async def _handle_set_public(ws: WebSocket, room: Room, data: Dict[str, Any]):
     """Show the waiting game on the first page of everybody, or hide it again."""
     public = data.get("public")
-    # The page offers this to the creator only, and only in the waiting room
+    # The page offers this to the host only, and only in the waiting room
     if room.started or room.get_player_index(ws) != 0 or not isinstance(public, bool):
         await _send_bad_request(ws, "Only the host can do this, before the game")
         return
@@ -1697,20 +1704,47 @@ async def _cleanup_connection(room: Room | None, ws: WebSocket, on_purpose: bool
                 )
             if on_purpose:
                 await _stop_waiting_for(room, idx)
-    elif room.get_player_index(ws) == 0:
-        # The host keeps the seat: they often leave the page to send the code
-        # to a friend, and nobody else can start the game.
-        room.disconnect_player(ws)
-    elif room.remove_player(ws) is not None:
-        await room.broadcast(
-            {
-                "type": "player_left",
-                "player_count": room.player_count,
-                "players": [p["name"] for p in room.players],
-            }
-        )
+    else:
+        await _leave_waiting_room(room, ws, on_purpose)
     if room.connected_count == 0 and not room.viewers:
         _put_empty_room_on_hold(room)
+
+
+async def _leave_waiting_room(room: Room, ws: WebSocket, on_purpose: bool):
+    """Somebody is gone before the first game in this room."""
+    index = room.get_player_index(ws)
+    if index is None:
+        return
+    others_wait = room.connected_count > 1
+    if index > 0 or (on_purpose and others_wait):
+        await _free_waiting_seat(room, index)
+    else:
+        # The host often leaves the page to send the code to a friend, so the
+        # seat waits. It is the only one that can start the game, and so it
+        # does not wait for long when somebody else is there.
+        room.disconnect_player(ws)
+        room.host_lost_at = _now()
+        asyncio.ensure_future(_replace_lost_host(room, after=_HOST_AWAY_SECONDS))
+
+
+async def _free_waiting_seat(room: Room, index: int):
+    """Take the seat away and tell the others who left; the first of them is the host now."""
+    name = room.free_seat(index)
+    names = [p["name"] for p in room.players]
+    left = {"type": "player_left", "player_name": name, "players": names}
+    for i, player in enumerate(list(room.players)):
+        if player["ws"] is not None:
+            await send(player["ws"], {**left, "player_index": i, "is_host": i == 0})
+
+
+async def _replace_lost_host(room: Room, after: float = 0):
+    """Free the seat of a host who does not come back, if somebody waits for the game."""
+    await asyncio.sleep(after)
+    if room.started or room.rematch_open or room.connected_count == 0:
+        return
+    away = _now() - room.host_lost_at
+    if room.players[0]["ws"] is None and away > _HOST_AWAY_SECONDS - 1:  # a timer can end early
+        await _free_waiting_seat(room, 0)
 
 
 async def _stop_waiting_for(room: Room, player_index: int):

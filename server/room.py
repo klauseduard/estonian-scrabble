@@ -7,8 +7,8 @@ import random
 import secrets
 import string
 import time
-from collections import Counter
-from typing import Any, Callable, Dict, List, Optional, Set, Tuple
+from collections import Counter, deque
+from typing import Any, Callable, Deque, Dict, List, Optional, Set, Tuple
 
 from fastapi import WebSocket, WebSocketDisconnect
 
@@ -67,6 +67,9 @@ class Room:
         self.rematch_open: bool = False
         self.viewers: List[Dict[str, Any]] = []
         self.absent: List[Dict[str, Any]] = []
+        # Who left the waiting room lately; the first page offers them the way back
+        self.former_tokens: Deque[str] = deque(maxlen=8)
+        self.host_lost_at: float = 0.0  # when the connection of the host was lost last
         self.public: bool = False  # visible in lobby for strangers to join
         # "classic", "forms" (game/form_card.py) or "domino" (game/domino.py)
         self.kind: str = "classic"
@@ -151,12 +154,21 @@ class Room:
 
     def remove_player(self, ws: WebSocket) -> Optional[int]:
         """Remove a player entirely (pre-game only). Return index or None."""
-        for i, player in enumerate(self.players):
-            if player["ws"] is ws:
-                self.players.pop(i)
-                self.index_ai_players()
-                return i
-        return None
+        index = self.get_player_index(ws)
+        if index is not None:
+            self.free_seat(index)
+        return index
+
+    def free_seat(self, index: int) -> str:
+        """Remove the person of this seat (pre-game only). Return the name."""
+        person = self.players.pop(index)
+        self.former_tokens.append(person["token"])
+        self.index_ai_players()
+        return person["name"]
+
+    def may_return(self, token: Any) -> bool:
+        """Whether this is the token of somebody who left the waiting room and can join again."""
+        return not self.started and self.player_count < 4 and token in self.former_tokens
 
     def index_ai_players(self):
         """Find the computer players again after the seats changed."""

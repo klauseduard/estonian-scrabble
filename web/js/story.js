@@ -4,8 +4,8 @@
  * so tests/page/ tries it without a browser.
  */
 
-import { fieldName, fieldOf } from "./card.js?v=20261227o";
-import { eitherOf } from "./forms.js?v=20261227o";
+import { fieldName, fieldOf } from "./card.js?v=20261227p";
+import { eitherOf } from "./forms.js?v=20261227p";
 
 /** "A", "A ja B", "A, B ja C" */
 export function listOf(words) {
