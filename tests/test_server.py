@@ -2411,11 +2411,11 @@ class TestDeadSocket(_RoomScenario):
         self.assertIs(entered, room)  # so the endpoint can clean the seat up
 
 
-class TestReceiveLoop(_RoomScenario):
-    """The loop that reads the messages of one connection, with the WebSocket class of the server.
+class _OneConnection(_RoomScenario):
+    """One connection with the WebSocket class of the server, so that it fails as a real one does.
 
-    A mock would not do: after a failed send the real class refuses each later
-    read at once, and that is what the loop has to survive.
+    After a failed send this class refuses each later read at once, and a text
+    that UTF-8 cannot hold does not go out.
     """
 
     def _connection(self, *messages, closes_after=None):
@@ -2431,12 +2431,16 @@ class TestReceiveLoop(_RoomScenario):
             if message["type"] == "websocket.send":
                 if closes_after is not None and len(self.answers) >= closes_after:
                     raise OSError("the page is closed")
-                self.answers.append(json.loads(message["text"]))
+                self.answers.append(json.loads(message["text"].encode()))
 
         return WebSocket({"type": "websocket", "path": "/ws", "headers": []}, receive, send)
 
     def _text(self, **data):
         return {"text": json.dumps(data)}
+
+
+class TestReceiveLoop(_OneConnection):
+    """The loop that reads the messages of one connection."""
 
     def test_it_ends_when_the_page_closes_before_the_answer(self):
         """It went on without a pause, and no other player got an answer any more."""
@@ -2465,6 +2469,65 @@ class TestReceiveLoop(_RoomScenario):
         types = [answer["type"] for answer in self.answers]
         self.assertEqual(types, ["error"] * len(faulty) + ["room_created"])
         app_module.room_manager.get_room(self.answers[-1]["room_code"]).cancel_removal()
+
+
+class TestTextFromPlayers(_OneConnection):
+    """What one player writes reaches all the others, so it must not break anything there."""
+
+    HALF = "\\ud83d"  # the first half of an emoji, as JSON writes it
+
+    def _talk(self, *messages):
+        """Send the messages as raw JSON, and return the answers."""
+        app_module.room_manager.rooms.clear()
+        self._run(app_module.websocket_endpoint(self._connection(*({"text": m} for m in messages))))
+        self.room = next(iter(app_module.room_manager.rooms.values()))
+        self.addCleanup(self.room.cancel_removal)
+        return self.answers
+
+    def _create(self, name):
+        return f'{{"action": "create_room", "public": true, "player_name": "{name}"}}'
+
+    def test_half_an_emoji_in_a_name_does_not_stop_the_list_of_games(self):
+        """The list could not be encoded, and nobody saw a public game until the next restart."""
+        answers = self._talk(self._create("Ann" + self.HALF))
+        self.assertEqual(answers[0]["type"], "room_created")
+        self.assertEqual(answers[0]["players"], ["Ann"])
+        self.room.players[0]["ws"] = object()  # the list shows a room while its host is there
+        rooms = self._run(app_module.public_lobby())
+        self.assertEqual([room["host"] for room in rooms["rooms"]], ["Ann"])
+        json.dumps(rooms, ensure_ascii=False).encode()
+
+    def test_the_seat_of_such_a_player_becomes_free(self):
+        self._talk(self._create("Ann" + self.HALF))
+        self.assertEqual(self.room.connected_count, 0)
+
+    def test_half_an_emoji_in_any_other_text(self):
+        chat = f'{{"action": "chat", "text": "Tere{self.HALF}!"}}'
+        unknown = f'{{"action": "{self.HALF}"}}'
+        code = f'{{"action": "join_room", "room_code": "{self.HALF}"}}'
+        answers = self._talk(self._create("Ann"), chat, unknown, code)
+        self.assertEqual(answers[1]["text"], "Tere!")
+        self.assertEqual([answer["type"] for answer in answers[2:]], ["error", "error"])
+
+    def test_a_whole_emoji_stays(self):
+        family = "\U0001f468\u200d\U0001f469\u200d\U0001f467"
+        chat = json.dumps({"action": "chat", "text": f"Tere {family}"})
+        answers = self._talk(self._create("Ann \\ud83d\\ude00"), chat)
+        self.assertEqual(answers[0]["players"], ["Ann \U0001f600"])
+        self.assertEqual(answers[1]["text"], f"Tere {family}")
+
+    def test_a_name_is_one_line_and_reads_in_one_direction(self):
+        for name, shown in (
+            ("a\u202eb\nc", "ab c"),
+            ("  Jüri \t Õun ", "Jüri Õun"),
+            ("\u2067\n", "x"),
+            ("\U0001f468\u200d\U0001f469\u200d\U0001f467 Tamm",) * 2,  # one emoji of three parts
+            ("می\u200cخواهم",) * 2,  # Persian needs the hidden mark
+            ("Марія-Анна " * 9, "Марія-Анна Марія-Анн"),
+        ):
+            with self.subTest(name=name):
+                cleaned = app_module._clean_player_name({"player_name": name}, "x")
+                self.assertEqual(cleaned, shown)
 
 
 class TestErrorMessages(unittest.TestCase):

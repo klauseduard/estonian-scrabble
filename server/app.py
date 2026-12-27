@@ -30,6 +30,7 @@ from .admin import create_router
 from .open_move import OpenMove
 from .room import Room, RoomManager, send
 from .serialization import serialize_game_over, serialize_offer
+from .text import encodable, one_line
 from .word_log import PATH_ENV, WordLog
 
 logger = logging.getLogger(__name__)
@@ -345,8 +346,8 @@ def _clean_player_name(data: Dict[str, Any], default: str) -> Optional[str]:
     name = data.get("player_name", default)
     if not isinstance(name, str):
         return None
-    name = name.strip()[:_MAX_NAME_LENGTH]
-    return name or default
+    # Cut twice: nobody needs the rest of a very long text cleaned
+    return one_line(name[: 10 * _MAX_NAME_LENGTH])[:_MAX_NAME_LENGTH].strip() or default
 
 
 def _arm_turn_timer(room: Room):
@@ -1634,7 +1635,7 @@ async def websocket_endpoint(ws: WebSocket):
     try:
         while ws.application_state is WebSocketState.CONNECTED:
             try:
-                data = await ws.receive_json()
+                data = encodable(await ws.receive_json())
             except (ValueError, KeyError, TypeError, RecursionError):
                 # Not JSON, a binary frame, or lists in lists without end
                 await _send_bad_request(ws, "Message must be a JSON object")
