@@ -62,20 +62,7 @@
 /* ---- The title on the cover, and the tabs that stick out of the pages ---- */
 
 .help__head { flex: none; display: flex; align-items: center; height: 62px; padding-left: 58px; }
-.help__title { display: flex; gap: 9px; line-height: 1; }
-.help__title > span { display: flex; gap: 2px; }
-.help__title > span > span {
-  display: grid;
-  place-items: center;
-  width: 25px;
-  height: 26px;
-  border-radius: 4px;
-  background: linear-gradient(160deg, #FBEFD2, #EFD9AC);
-  color: #1A1A1A;
-  font-size: 15px;
-  font-weight: 700;
-  box-shadow: inset 0 -2px 0 #CDAF79, 1px 2px 0 #8C6E42, 2px 4px 5px rgba(10, 6, 4, 0.35);
-}
+.help__title .wordmark { width: 168px; }
 .help__close { width: 44px; height: 44px; margin: 0 -4px 0 auto; border: 0; border-radius: 6px; background: none; color: #E9D9BD; font: inherit; font-size: 20px; cursor: pointer; }
 .help__close:hover { color: #FFFFFF; }
 
@@ -154,9 +141,7 @@
   .info-modal__card::before { left: -9px; top: 100px; }
   .info-modal__card::after { right: 36px; bottom: -16px; }
   .help__head { height: 50px; padding-left: 16px; }
-  .help__title { gap: 5px; }
-  .help__title > span { gap: 1px; }
-  .help__title > span > span { width: 17px; height: 19px; border-radius: 3px; font-size: 12px; }
+  .help__title .wordmark { width: 134px; }
   .help__tabs { gap: 4px; padding-left: 14px; }
   .help__tabs button { padding: 0 11px; }
   .help__body { margin-left: 9px; padding: 17px 14px 24px 40px; }
@@ -175,4 +160,5 @@
   .info-modal__card::before { top: 98px; }
   .info-modal__card::after { content: none; }
   .help__head { height: 48px; }
+  .help__title .wordmark { width: 134px; }
 }
