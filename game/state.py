@@ -1,7 +1,8 @@
+import copy
 import random
 from collections import Counter
 from dataclasses import dataclass
-from typing import TYPE_CHECKING, Dict, List, Optional, Set, Tuple
+from typing import TYPE_CHECKING, Any, Dict, List, Optional, Set, Tuple
 
 from wordlist import make_wordlist
 
@@ -42,6 +43,10 @@ class Player:
             self.rack.remove(tile)
 
 
+# What a game only reads: too large to copy, and the same before and after a move
+_NOT_IN_SNAPSHOT = frozenset({"wordlist", "word_validator", "form_index"})
+
+
 class GameState:
     def __init__(
         self,
@@ -69,7 +74,12 @@ class GameState:
         self.blank_designations: Dict[Tuple[int, int], str] = {}
         self.consecutive_passes = 0
         self.game_over = False
+        self._end_game_applied = False
+        self.end_game_details: List[Dict] = []  # for the breakdown of the result
         self.first_move = True
+        # Whose new tiles are still in the bag, and how many (see commit_turn)
+        self._deferred_draw_player_idx: Optional[int] = None
+        self._deferred_draw_count = 0
         self.wordlist = wordlist if wordlist is not None else make_wordlist()
         self.word_validator = WordValidator(self.wordlist)
         self.kind = "domino" if domino else "classic" if form_index is None else "forms"
@@ -83,6 +93,20 @@ class GameState:
         self.laid_pairs: List[Pair] = []
         self.tile_bag = new_bag() if domino else self._create_tile_bag()
         self._initialize_game()
+
+    def snapshot(self) -> Dict[str, Any]:
+        """The state of the game now, for ``restore``.
+
+        It holds every attribute that is not excluded by name, so that a new
+        one cannot be forgotten: a move that is taken back leaves no trace.
+        """
+        state = {k: v for k, v in vars(self).items() if k not in _NOT_IN_SNAPSHOT}
+        return copy.deepcopy(state)
+
+    def restore(self, snapshot: Dict[str, Any]):
+        """Return to the state of the snapshot, which stays usable."""
+        vars(self).update(copy.deepcopy(snapshot))
+        self.validate_current_placement()  # the validator remembers the last tiles
 
     @property
     def current_player(self) -> Player:
@@ -408,17 +432,16 @@ class GameState:
 
     def draw_deferred_tiles(self):
         """Draw tiles that were deferred during commit (challenge window closed)."""
-        count = getattr(self, "_deferred_draw_count", 0)
-        idx = getattr(self, "_deferred_draw_player_idx", None)
-        if count > 0 and idx is not None and idx < len(self.players):
-            self._draw_tiles(self.players[idx], count)
+        if self.has_deferred_draw:
+            waiting = self.players[self._deferred_draw_player_idx]
+            self._draw_tiles(waiting, self._deferred_draw_count)
         self._deferred_draw_count = 0
         self._deferred_draw_player_idx = None
 
     @property
     def has_deferred_draw(self) -> bool:
         """Whether there are deferred tiles waiting to be drawn."""
-        return getattr(self, "_deferred_draw_count", 0) > 0
+        return self._deferred_draw_count > 0
 
     def next_player(self):
         """Skip to the next player's turn (pass)."""
@@ -449,12 +472,9 @@ class GameState:
 
         Safe to call only once — guarded by ``_end_game_applied``.
         """
-        if getattr(self, "_end_game_applied", False):
+        if self._end_game_applied:
             return
         self._end_game_applied = True
-
-        # Store pre-adjustment scores for the game-over breakdown
-        self.end_game_details: List[Dict] = []
 
         # Find the player(s) with empty racks
         empty_rack_players = [p for p in self.players if len(p.rack) == 0]

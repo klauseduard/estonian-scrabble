@@ -83,7 +83,7 @@ class Room:
         # AI player tracking — indices of players controlled by the AI engine
         self.ai_players: Set[int] = set()
         # Challenge support: snapshot of game state before last commit
-        self._pre_commit_snapshot: Optional[GameState] = None
+        self._pre_commit_snapshot: Optional[Dict[str, Any]] = None
         # Name of the player whose move can be challenged
         self._challengeable_player: Optional[str] = None
         self._challenge_pending: Optional[Dict[str, Any]] = None  # active challenge info
@@ -359,75 +359,18 @@ class Room:
                 await _send(ws, message)
 
     def save_snapshot(self, player_name: str):
-        """Save a lightweight snapshot of mutable game state before a commit.
-
-        Only copies the data that changes during a commit (board, racks,
-        scores, tile bag, etc.) — NOT the heavy WordList/Hunspell dictionary.
-        """
-        game = self.game
-        if game is None:
+        """Keep the state before a commit, so that the move can be taken back."""
+        if self.game is None:
             return
-        self._pre_commit_snapshot = {
-            "board": [row[:] for row in game.board],
-            "players": [
-                {
-                    "name": p.name,
-                    "score": p.score,
-                    "rack": p.rack[:],
-                    "card_points": p.card_points,
-                }
-                for p in game.players
-            ],
-            "tile_bag": game.tile_bag[:],
-            "supply": game.supply[:],
-            "form_card": dict(game.form_card),
-            "current_pairs": game.current_pairs[:],
-            "laid_pairs": game.laid_pairs[:],
-            "current_player_idx": game.current_player_idx,
-            "current_turn_tiles": set(game.current_turn_tiles),
-            "blank_designations": dict(game.blank_designations),
-            "consecutive_passes": game.consecutive_passes,
-            "game_over": game.game_over,
-            "first_move": game.first_move,
-            "end_game_applied": getattr(game, "_end_game_applied", False),
-            "end_game_details": [dict(d) for d in getattr(game, "end_game_details", [])],
-        }
+        self._pre_commit_snapshot = self.game.snapshot()
         self._challengeable_player = player_name
         self._challenge_pending = None
 
     def restore_snapshot(self) -> bool:
         """Restore game state from the saved snapshot. Returns True on success."""
-        snap = self._pre_commit_snapshot
-        if snap is None or self.game is None:
+        if self._pre_commit_snapshot is None or self.game is None:
             return False
-        game = self.game
-        game.board = [row[:] for row in snap["board"]]
-        for i, pdata in enumerate(snap["players"]):
-            game.players[i].name = pdata["name"]
-            game.players[i].score = pdata["score"]
-            game.players[i].rack = pdata["rack"][:]
-            game.players[i].card_points = pdata["card_points"]
-        game.tile_bag = snap["tile_bag"][:]
-        game.supply = snap["supply"][:]
-        game.form_card = dict(snap["form_card"])
-        game.current_pairs = snap["current_pairs"][:]
-        game.laid_pairs = snap["laid_pairs"][:]
-        game.current_player_idx = snap["current_player_idx"]
-        game.current_turn_tiles = set(snap["current_turn_tiles"])
-        game.blank_designations = dict(snap["blank_designations"])
-        game.consecutive_passes = snap["consecutive_passes"]
-        game.game_over = snap["game_over"]
-        game.first_move = snap["first_move"]
-        # Undo any end-game adjustment applied by the retracted move —
-        # otherwise the guard flag stays set and the real game end would
-        # silently skip the tile adjustment (issue #36).
-        game._end_game_applied = snap["end_game_applied"]
-        game.end_game_details = [dict(d) for d in snap["end_game_details"]]
-        # Clear deferred draw — move is being undone, no tiles should be drawn
-        game._deferred_draw_count = 0
-        game._deferred_draw_player_idx = None
-        # Re-validate so word_validator state is consistent
-        game.validate_current_placement()
+        self.game.restore(self._pre_commit_snapshot)
         self._pre_commit_snapshot = None
         self._challengeable_player = None
         self._challenge_pending = None
