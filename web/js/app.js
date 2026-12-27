@@ -3,8 +3,8 @@
  * Handles view routing (lobby <-> game) and orchestrates all modules.
  */
 
-import ScrabbleWebSocket from "./websocket.js?v=20261227n";
-import { initBoard, updateBoard, dropTile, showBlankPicker } from "./board.js?v=20261227n";
+import ScrabbleWebSocket from "./websocket.js?v=20261227o";
+import { initBoard, updateBoard, dropTile, showBlankPicker } from "./board.js?v=20261227o";
 import {
   clearSupplySelection,
   draggedSupplyLetter,
@@ -14,10 +14,11 @@ import {
   isFromSupply,
   showCards,
   updateCard,
-} from "./card.js?v=20261227n";
-import { finishLaying, firstMoveOnTheWay, initLaying, layMove, squaresOnTheWay, startLaying } from "./laying.js?v=20261227n";
-import { BAG_TIME, playArrival, playBag, playSignal, playTile, playTyping, setSound } from "./sound.js?v=20261227n";
-import { sortOf, squaresOf, stands } from "./pairs.js?v=20261227n";
+} from "./card.js?v=20261227o";
+import { newsOf } from "./news.js?v=20261227o";
+import { finishLaying, firstMoveOnTheWay, initLaying, layMove, squaresOnTheWay, startLaying } from "./laying.js?v=20261227o";
+import { BAG_TIME, playArrival, playBag, playSignal, playTile, playTyping, setSound } from "./sound.js?v=20261227o";
+import { sortOf, squaresOf, stands } from "./pairs.js?v=20261227o";
 import {
   initRack,
   setRackOfPairs,
@@ -32,10 +33,10 @@ import {
   resetRackOrder,
   shuffleRack,
   localToServerIdx,
-} from "./rack.js?v=20261227n";
-import { hideSlip, isSlipOpen, learnForms, toggleSlip } from "./slip.js?v=20261227n";
-import { EVENTS, fieldText, lastMoves, listOf, moveText, shortMoveText, storyOf } from "./story.js?v=20261227n";
-import { addMessage, addStoryMove, atEnd, colourClass, linkWords, typeMessage, typingTimes } from "./talk.js?v=20261227n";
+} from "./rack.js?v=20261227o";
+import { hideSlip, isSlipOpen, learnForms, toggleSlip } from "./slip.js?v=20261227o";
+import { EVENTS, fieldText, lastMoves, listOf, moveText, shortMoveText, storyOf } from "./story.js?v=20261227o";
+import { addMessage, addStoryMove, atEnd, colourClass, linkWords, typeMessage, typingTimes } from "./talk.js?v=20261227o";
 
 /* ------------------------------------------------------------------ */
 /*  State                                                              */
@@ -44,28 +45,58 @@ import { addMessage, addStoryMove, atEnd, colourClass, linkWords, typeMessage, t
 /** @type {ScrabbleWebSocket} */
 let ws;
 
-/** @type {number|null} Our player index in the room. */
-let myPlayerIndex = null;
+/**
+ * The room of this player. A new object for each room and for each return to
+ * the waiting room, so that nothing of the last one can stay.
+ * @typedef {object} Room
+ * @property {string} code
+ * @property {number} me - the seat of this player
+ * @property {boolean} isHost - whether this player may start the game
+ * @property {boolean} isPublic - whether strangers see the waiting game on the first page
+ * @property {string[]} players - the names in the waiting room
+ * @property {Set<string>} computers - those of them that are computers
+ * @property {string[]} missing - who still looks at the last result while others want a rematch
+ * @property {boolean} gameStarts - a game has started, and its first state comes next
+ */
 
-/** @type {string|null} Current room code. */
-let roomCode = null;
+/** @type {Room|null} */
+let room = null;
 
-/** @type {boolean} Whether we are the host (first player). */
-let isHost = false;
-/** Whether strangers see the waiting game on the first page. */
-let isPublic = false;
-
-/** @type {object|null} Latest game state from the server. */
-let gameState = null;
+/** What the server tells about a room, with the start values of the rest. */
+function _newRoom(msg) {
+  return {
+    code: msg.room_code,
+    me: msg.player_index,
+    isHost: msg.is_host ?? false,
+    isPublic: msg.public ?? false,
+    players: msg.players,
+    computers: new Set(msg.ai_players),
+    missing: [],
+    gameStarts: false,
+  };
+}
 
 /**
- * Why the server refused this turn's move, until the next state arrives.
- * @type {{reason: string, words: string[]}|null}
+ * The game on the table. A new object for each game, for the same reason.
+ * @typedef {object} Game
+ * @property {object} state - the latest state from the server
+ * @property {object|null} shown - the state that the page shows; the difference is the news
+ * @property {boolean} isNew - whether the player sees the start of the game, and not a return to it
+ * @property {{reason: string, words: string[]}|null} refusal - why the server refused
+ *   this turn's move, until the next state arrives
+ * @property {string|null} claim - the field that this player will claim with the move on the board
+ * @property {boolean} noHint - whether the search found no word for this turn
+ * @property {number} told - how many moves the list of moves holds already
  */
-let refusal = null;
 
-/** @type {string|null} The field that this player will claim with the move on the board. */
-let claim = null;
+/** @type {Game|null} */
+let game = null;
+
+/** The first state of a game: nothing on the page knows this game yet. */
+function _newGame(state) {
+  chatMessages.querySelectorAll(".story-move").forEach((item) => item.remove());  /* those of the last game */
+  return { state, shown: null, isNew: room.gameStarts, refusal: null, claim: null, noHint: false, told: 0 };
+}
 
 /**
  * What this player asked the server and has no answer to yet. _startRequest
@@ -86,24 +117,6 @@ const NO_ANSWER = new Set([
   "chat", "visibility", "player_joined", "player_left", "player_disconnected", "player_reconnected",
   "rematch", "challenge", "challenge_resolved", "game_started", "reconnected",
 ]);
-
-/** @type {boolean} Whether the search found no word for this turn. */
-let noHint = false;
-
-/** @type {string[]} Who still looks at the last result while others want a rematch. */
-let rematchMissing = [];
-
-/** @type {string[]} Player names in the waiting room. */
-let waitingPlayers = [];
-
-/** @type {Set<string>} Names of AI players in the waiting room. */
-let aiPlayerNames = new Set();
-
-/** @type {number|null} Previous current_player_index — used to detect turn changes. */
-let prevCurrentPlayerIdx = null;
-
-/** @type {boolean} Whether the game has started (to suppress initial notification). */
-let gameHasStarted = false;
 
 const DEFAULT_TITLE = "Eesti Scrabble";
 
@@ -184,7 +197,7 @@ const TEXT = {
 
 /** In Doomino a tile can hold two letters, so some texts speak of tiles and not of letters. */
 function _isDomino() {
-  return gameState?.kind === "domino";
+  return game?.state.kind === "domino";
 }
 
 /** Where this tab sits: {code, name}. Survives a reload, not a closed tab. */
@@ -345,7 +358,7 @@ function _drawRequest(about) {
     lobbyView.querySelectorAll("button").forEach((button) => { button.disabled = waits; });
   } else if (about === "rematch") {
     playAgainBtn.disabled = waits;
-  } else if (gameState) {
+  } else if (game) {
     _renderChallenge();
     _renderActions();
   }
@@ -374,9 +387,9 @@ async function _connectFromLobby(computer = null) {
 
 /** @typedef {{code: string, name: string, token: string}} Seat */
 
-/** @param {string} token - what the server gave this player; it opens the seat again */
-function _rememberSeat(name, token) {
-  const seat = JSON.stringify({ code: roomCode, name, token });
+/** Keep what opens the seat again: the server gives a token to whoever takes one. */
+function _rememberSeat(msg) {
+  const seat = JSON.stringify({ code: room.code, name: room.players[room.me], token: msg.seat_token });
   try {
     sessionStorage.setItem(SEAT_KEY, seat);
     localStorage.setItem(LAST_SEAT_KEY, seat);
@@ -591,7 +604,7 @@ function _handleMessage(msg, answered) {
       _onSeatMoved();
       break;
     case "visibility":
-      isPublic = msg.public;
+      room.isPublic = msg.public;
       _renderVisibility();
       _renderWaitingPlayers();
       break;
@@ -621,7 +634,7 @@ function _handleMessage(msg, answered) {
       _onMoveRefused(msg);
       break;
     case "no_hint":
-      noHint = true;
+      game.noHint = true;
       _renderActions();
       break;
     case "game_over":
@@ -683,13 +696,9 @@ function _onConnectionLost(unanswered) {
 }
 
 function _onRoomCreated(msg, answered) {
-  roomCode = msg.room_code;
+  room = { ..._newRoom(msg), isHost: true };
   _showNote(waitingKind, msg.kind);
-  isPublic = msg.public;
-  myPlayerIndex = msg.player_index;
-  isHost = true;
-  waitingPlayers = msg.players;
-  _rememberSeat(waitingPlayers[myPlayerIndex], msg.seat_token);
+  _rememberSeat(msg);
   if (answered?.computer) {
     /* The game against the computer has no use for the waiting room */
     _startRequest("lobby");
@@ -701,41 +710,32 @@ function _onRoomCreated(msg, answered) {
 }
 
 function _onRoomJoined(msg) {
-  roomCode = msg.room_code;
+  room = _newRoom(msg);
   _showNote(waitingKind, msg.kind);
-  isPublic = msg.public;
-  myPlayerIndex = msg.player_index;
-  isHost = msg.is_host;
-  waitingPlayers = msg.players;
-  aiPlayerNames = new Set(msg.ai_players);
   if (rejoin) _endRejoin();
-  _rememberSeat(waitingPlayers[myPlayerIndex], msg.seat_token);
-  _clearLastGame();
+  _rememberSeat(msg);
+  _clearTable();
   _showWaitingRoom();
 }
 
 function _onPlayerJoined(msg) {
-  waitingPlayers = msg.players;
-  if (msg.is_ai) {
-    aiPlayerNames.add(msg.player_name);
-  }
+  room.players = msg.players;
+  if (msg.is_ai) room.computers.add(msg.player_name);
   if (request?.about === "lobby") return;  /* a game against the computer starts */
   _renderWaitingPlayers();
   if (!msg.is_ai) playArrival();
 }
 
 function _onPlayerLeft(msg) {
-  waitingPlayers = msg.players;
+  room.players = msg.players;
   _renderWaitingPlayers();
 }
 
+/** Back in a running game. After a lost connection the page still shows it, and what happened meanwhile is news. */
 function _onReconnected(msg) {
-  roomCode = msg.room_code;
-  myPlayerIndex = msg.player_index;
-  waitingPlayers = msg.players;
-  gameHasStarted = true;
+  room = _newRoom(msg);
   if (rejoin) _endRejoin();
-  _rememberSeat(waitingPlayers[myPlayerIndex], msg.seat_token);
+  _rememberSeat(msg);
   /* The server will send a game_state right after, which switches to game view */
 }
 
@@ -746,44 +746,36 @@ function _onRematchStatus(msg) {
   if (waitingView.classList.contains("hidden")) return;
   /* The seats move when somebody loses the connection, and with the first
      seat comes the right to start the game */
-  rematchMissing = msg.waiting_for;
-  waitingPlayers = msg.seats;
-  myPlayerIndex = msg.player_index;
-  isHost = msg.is_host;
-  startGameBtn.classList.toggle("hidden", !isHost);
+  Object.assign(room, { missing: msg.waiting_for, players: msg.seats, me: msg.player_index, isHost: msg.is_host });
+  startGameBtn.classList.toggle("hidden", !room.isHost);
   _renderWaitingPlayers();
 }
 
-/** Forget the game that ended here before; the chat stays, as do the people. */
-function _clearLastGame() {
-  gameState = null;
-  refusal = null;
-  noHint = false;
-  prevCurrentPlayerIdx = null;
-  gameHasStarted = false;
+/** Clear away the game that ended here before; the chat stays, as do the people. */
+function _clearTable() {
+  game = null;
+  finishLaying();
   resetRackOrder();
   setExchangeMode(false);
   rematchLine.textContent = "";
-  rematchMissing = [];
   gameOverOverlay.classList.add("hidden");
 }
 
 function _onGameStarted() {
-  _clearLastGame();
+  _clearTable();
+  room.gameStarts = true;
 }
 
 function _onGameState(msg) {
+  room.me = msg.your_player_index;  /* the seats are mixed at the start of a game */
   /* The best offer is chosen until the player chooses another one, and that
      choice lasts as long as the offers stay the same */
-  const offers = JSON.stringify(msg.form_offers);
-  if (JSON.stringify(gameState?.form_offers) !== offers) claim = msg.form_offers[0]?.field ?? null;
-  gameState = msg;
-  learnForms((msg.move_history || []).flatMap((move) => move.words || []));
-  refusal = null;
-  /* Update player index — may change after shuffle at game start */
-  if (msg.your_player_index !== undefined) {
-    myPlayerIndex = msg.your_player_index;
-  }
+  const offers = JSON.stringify(game?.state.form_offers);
+  game ??= _newGame(msg);
+  game.state = msg;
+  if (offers !== JSON.stringify(msg.form_offers)) game.claim = msg.form_offers[0]?.field ?? null;
+  game.refusal = null;
+  learnForms(msg.move_history.flatMap((move) => move.words ?? []));
   if (gameView.classList.contains("hidden")) showView(gameView);
   /* Only here: the values are those of the moment when the server sent them,
      and drawing the same state again must not set the clocks back */
@@ -792,7 +784,7 @@ function _onGameState(msg) {
 }
 
 function _onMoveRefused(msg) {
-  refusal = msg;
+  game.refusal = msg;
   _renderGame();
 }
 
@@ -807,7 +799,7 @@ function _onGameOver(msg) {
 
 /** The question to the challenged player; it stays until this player or the state answers it. */
 function _renderChallenge() {
-  const { challenge } = gameState;
+  const { challenge } = game.state;
   if (challenge?.yours) {
     challengeText.textContent = `${challenge.challenger} vaidlustab sinu käigu. Kas võtad tagasi?`;
   }
@@ -830,7 +822,7 @@ function _onChat(msg) {
   const seen = _chatIsVisible();
   if (seen) _forgetNewMarks();
 
-  const isMine = !msg.system && msg.seat === myPlayerIndex;
+  const isMine = !msg.system && msg.seat === room.me;
   const follow = isMine || atEnd(chatMessages);
   const item = addMessage(chatMessages, msg.system ? null : msg.player_name, msg.text);
   if (!seen && !msg.system && !isMine) {
@@ -859,17 +851,17 @@ function _showWaitingRoom() {
   _clearLobbyErrors();
   showView(waitingView);
   /* The code lies there in letter tiles; its text is still the plain code */
-  waitingRoomCode.replaceChildren(...[...roomCode].map(_letterTile));
-  startGameBtn.classList.toggle("hidden", !isHost);
+  waitingRoomCode.replaceChildren(...[...room.code].map(_letterTile));
+  startGameBtn.classList.toggle("hidden", !room.isHost);
   _renderVisibility();
   _renderWaitingPlayers();
 }
 
 /** Whether strangers see this game on the first page; only its creator can change that. */
 function _renderVisibility() {
-  waitingPublicToggle.checked = isPublic;
-  document.getElementById("waiting-public").classList.toggle("hidden", !isHost);
-  document.getElementById("waiting-public-note").classList.toggle("hidden", isHost || !isPublic);
+  waitingPublicToggle.checked = room.isPublic;
+  document.getElementById("waiting-public").classList.toggle("hidden", !room.isHost);
+  document.getElementById("waiting-public-note").classList.toggle("hidden", room.isHost || !room.isPublic);
 }
 
 const SEATS = 4;
@@ -886,33 +878,33 @@ function _seat(name, i) {
     seat.setAttribute("aria-label", TEXT.freeSeat);
     return seat;
   }
-  const isComputer = aiPlayerNames.has(name);
+  const isComputer = room.computers.has(name);
   seat.classList.toggle("seat--computer", isComputer);
-  seat.classList.toggle("seat--you", i === myPlayerIndex);
+  seat.classList.toggle("seat--you", i === room.me);
   seat.append(_span("seat__name", name));
-  const roles = [...(i === 0 && !isComputer ? [TEXT.creator] : []), ...(i === myPlayerIndex ? [TEXT.you] : [])];
+  const roles = [...(i === 0 && !isComputer ? [TEXT.creator] : []), ...(i === room.me ? [TEXT.you] : [])];
   if (roles.length > 0) seat.append(_span("seat__role", roles.join(" · ")));
   return seat;
 }
 
 function _renderWaitingPlayers() {
-  waitingPlayerList.replaceChildren(...Array.from({ length: SEATS }, (_, i) => _seat(waitingPlayers[i], i)));
-  waitingComputers.classList.toggle("hidden", !isHost || waitingPlayers.length >= SEATS);
+  waitingPlayerList.replaceChildren(...Array.from({ length: SEATS }, (_, i) => _seat(room.players[i], i)));
+  waitingComputers.classList.toggle("hidden", !room.isHost || room.players.length >= SEATS);
 
   /* Enable start if host and 2+ players */
-  if (isHost) {
-    startGameBtn.disabled = waitingPlayers.length < 2;
+  if (room.isHost) {
+    startGameBtn.disabled = room.players.length < 2;
     /* One button stands out: first the invitation, then the start */
-    inviteBtn.classList.toggle("key--main", waitingPlayers.length < 2);
+    inviteBtn.classList.toggle("key--main", room.players.length < 2);
     /* Explain why the start button is disabled */
     waitingStatus.textContent =
-      waitingPlayers.length < 2 ? TEXT.tooFew(isPublic) : "";
+      room.players.length < 2 ? TEXT.tooFew(room.isPublic) : "";
   } else {
     inviteBtn.classList.remove("key--main");
     waitingStatus.textContent = "Mängu alustab toa looja.";
   }
-  if (rematchMissing.length > 0) {
-    waitingStatus.textContent = TEXT.rematchWaiting(rematchMissing);
+  if (room.missing.length > 0) {
+    waitingStatus.textContent = TEXT.rematchWaiting(room.missing);
   }
 }
 
@@ -927,29 +919,6 @@ function _updateTabTitle(isMyTurn) {
     : DEFAULT_TITLE;
 }
 
-/**
- * Follow whose turn it is.
- * @param {boolean} isMyTurn
- * @returns {boolean} whether the turn has just come to this player
- */
-function _handleTurnChange(isMyTurn) {
-  const currentIdx = gameState.current_player_index;
-
-  if (!gameHasStarted) {
-    /* First state after game start — don't notify */
-    gameHasStarted = true;
-    prevCurrentPlayerIdx = currentIdx;
-    _updateTabTitle(isMyTurn);
-    return false;
-  }
-
-  const turnChanged = prevCurrentPlayerIdx !== null && prevCurrentPlayerIdx !== currentIdx;
-  prevCurrentPlayerIdx = currentIdx;
-
-  _updateTabTitle(isMyTurn);
-  return turnChanged && isMyTurn;
-}
-
 /* ------------------------------------------------------------------ */
 /*  Game rendering                                                     */
 /* ------------------------------------------------------------------ */
@@ -958,8 +927,6 @@ let boardInitialized = false;
 let rackInitialized = false;
 
 function _renderGame() {
-  if (!gameState) return;
-
   /* Initialize board and rack once */
   if (!boardInitialized) {
     initBoard(boardContainer, {
@@ -985,37 +952,39 @@ function _renderGame() {
     rackInitialized = true;
   }
 
-  const isMyTurn =
-    gameState.current_player_index === myPlayerIndex && !gameState.game_over;
+  const isMyTurn = _isMyTurn();
+  _updateTabTitle(isMyTurn);
 
-  if (!isMyTurn) noHint = false;
+  if (!isMyTurn) game.noHint = false;
   /* The time can run out while the player chooses tiles to exchange */
   if (!isMyTurn && isExchangeMode()) setExchangeMode(false);
 
-  const isNewGame = !gameHasStarted;
-  const turnStarts = _handleTurnChange(isMyTurn);
-  const { theyLay, exchanged, played } = _noticeMoves();
+  const isFirstLook = game.shown === null;
+  const { turnStarts, exchanged, played, lay, stopLaying, added, takenBack } = newsOf(game.shown, game.state, room.me);
+  game.shown = game.state;
 
+  if (stopLaying) finishLaying();
+  lay.forEach(({ index, tiles }) => layMove(index, _pieces(tiles)));
   _drawBoard();
-  const firstLook = ownTiles === null && !isNewGame;
-  _dropOwnTiles();
+  _dropOwnTiles(added);
+  if (takenBack.length > 0) playTile(0, 0.45);
 
-  const fromRack = (gameState.current_turn_tiles || []).filter((tile) => !_isSupplyTile(tile));
+  const fromRack = (game.state.current_turn_tiles || []).filter((tile) => !_isSupplyTile(tile));
   gameView.classList.toggle("table--domino", _isDomino());
   setRackOfPairs(_isDomino());
   /* A pair is one tile on two squares */
-  const drawn = updateRack(gameState.rack || [], fromRack.length - gameState.current_pairs.length, played);
+  const drawn = updateRack(game.state.rack || [], fromRack.length - game.state.current_pairs.length, played);
 
   /* One after another, in milliseconds: the bag is shaken, for the first tiles
      and when somebody exchanges some; the new tiles come to the rack; and then
      the others knock on the table */
   let time = 0;
-  if (isNewGame || exchanged) {
+  if ((isFirstLook && game.isNew) || exchanged) {
     playBag();
     time = BAG_TIME;
   }
-  if (drawn.length > 0 && !firstLook) time = dropRackTiles(drawn, time + 100) + 200;
-  if (theyLay) startLaying(time);
+  if (drawn.length > 0 && (!isFirstLook || game.isNew)) time = dropRackTiles(drawn, time + 100) + 200;
+  if (lay.length > 0) startLaying(time);
   else if (turnStarts) playSignal(time / 1000);
   _renderNews();
   _renderChallenge();
@@ -1024,13 +993,13 @@ function _renderGame() {
 
 /** Whether this tile of the current turn came from beside the board. */
 function _isSupplyTile({ row, col }) {
-  const isBlank = gameState.blanks.some((blank) => blank.row === row && blank.col === col);
-  return gameState.kind === "forms" && isFromSupply(gameState.board[row][col], isBlank);
+  const isBlank = game.state.blanks.some((blank) => blank.row === row && blank.col === col);
+  return game.state.kind === "forms" && isFromSupply(game.state.board[row][col], isBlank);
 }
 
 /** The pairs of letters on the board, with those of this turn. */
 function _pairs() {
-  return [...gameState.laid_pairs, ...gameState.current_pairs];
+  return [...game.state.laid_pairs, ...game.state.current_pairs];
 }
 
 /** For the board: which squares belong to a pair, and to which half of it. */
@@ -1041,59 +1010,59 @@ function _pairSquares() {
 
 /** The card and the supply of a form game; the classic game has neither. */
 function _renderCard() {
-  const isShown = gameState.kind === "forms";
+  const isShown = game.state.kind === "forms";
   gameView.classList.toggle("table--forms", isShown);
   cardArea.classList.toggle("hidden", !isShown);
   if (!isShown) return;
   const canAct = _canAct();
   updateCard({
-    supply: gameState.supply,
+    supply: game.state.supply,
     taken: _takenFields(),
-    offers: refusal ? [] : gameState.form_offers,
-    chosen: claim,
-    canTake: canAct && !isExchangeMode() && !gameState.current_turn_tiles.some(_isSupplyTile),
+    offers: game.refusal ? [] : game.state.form_offers,
+    chosen: game.claim,
+    canTake: canAct && !isExchangeMode() && !game.state.current_turn_tiles.some(_isSupplyTile),
   });
 }
 
 /** The claimed fields, but not yet that of a move whose tiles are still on their way. */
 function _takenFields() {
   const untold = _untoldMoves().map((move) => move.claim?.field);
-  return Object.fromEntries(Object.entries(gameState.form_card)
+  return Object.fromEntries(Object.entries(game.state.form_card)
     .filter(([code]) => !untold.includes(code))
     .map(([code, { player, word }]) => {
-      const { name } = gameState.players[player];
-      return [code, { name, word, mine: player === myPlayerIndex, colour: colourClass(name) }];
+      const { name } = game.state.players[player];
+      return [code, { name, word, mine: player === room.me, colour: colourClass(name) }];
     }));
 }
 
 /** A tap on an offered field: claim this one, or none when it was chosen already. */
 function _chooseClaim(code) {
-  if (!gameState.form_offers.some((offer) => offer.field === code)) return;
-  claim = claim === code ? null : code;
+  if (!game.state.form_offers.some((offer) => offer.field === code)) return;
+  game.claim = game.claim === code ? null : code;
   if (gameView.classList.contains("table--open")) _closeSheets();  /* chosen on the open cards of a phone */
   _renderActions();
 }
 
 /** The offer that will be claimed with this move. */
 function _chosenOffer() {
-  return gameState.form_offers.find((offer) => offer.field === claim);
+  return game.state.form_offers.find((offer) => offer.field === game.claim);
 }
 
 /** Draw the board without the tiles that the others are still laying. */
 function _drawBoard() {
   /* Highlight what the others did since this player's own last move; right
      after that move, the move itself */
-  const movesToShow = gameState.recent_moves.length > 0
-    ? gameState.recent_moves
-    : [gameState.last_move];
+  const movesToShow = game.state.recent_moves.length > 0
+    ? game.state.recent_moves
+    : [game.state.last_move];
   const lastMoveTiles = movesToShow.flatMap((move) => move?.tiles || []);
 
   updateBoard({
-    board: gameState.board,
-    currentTurnTiles: gameState.current_turn_tiles || [],
+    board: game.state.board,
+    currentTurnTiles: game.state.current_turn_tiles || [],
     lastMoveTiles,
-    blanks: gameState.blanks,
-    placement: refusal ? "refused" : gameState.score_preview.length > 0 ? "valid" : "open",
+    blanks: game.state.blanks,
+    placement: game.refusal ? "refused" : game.state.score_preview.length > 0 ? "valid" : "open",
     onTheWay: squaresOnTheWay(),
     pairs: _pairSquares(),
     isMyTurn: _isMyTurn(),
@@ -1101,15 +1070,10 @@ function _drawBoard() {
 }
 
 function _isMyTurn() {
-  return gameState.current_player_index === myPlayerIndex && !gameState.game_over;
+  return game.state.current_player_index === room.me && !game.state.game_over;
 }
 
 /* ---- Tiles on their way to the board ---- */
-
-/** @type {number|null} How many moves the page knows; null before the first state. */
-let knownMoves = null;
-/** @type {{row: number, col: number}[]|null} The player's own tiles of this turn; null before the first state. */
-let ownTiles = null;
 
 initLaying({
   onPiece: (squares, fall) => {
@@ -1118,32 +1082,6 @@ initLaying({
   },
   onMove: _renderNews,
 });
-
-/**
- * See what is new in the history, and start to lay the new moves of the others.
- * @returns {{theyLay: boolean, exchanged: boolean, played: boolean}} whether others
- *   lay tiles now, somebody exchanged tiles, and this player has played a word
- */
-function _noticeMoves() {
-  const history = gameState.move_history || [];
-  const before = knownMoves ?? history.length;
-  knownMoves = history.length;
-  const mine = (move) => move.seat === myPlayerIndex;
-  const fresh = history.slice(before);
-  const exchanged = fresh.some((move) => move.action === "exchange");
-
-  /* What the player does must not wait, and a move that was taken back is gone */
-  if (
-    history.length < before || gameState.game_over || _hasTilesPlaced() ||
-    fresh.some((move) => mine(move) || move.action === "challenge_accepted")
-  ) {
-    finishLaying();
-    return { theyLay: false, exchanged, played: fresh.some((move) => mine(move) && move.action === "word") };
-  }
-  const theirs = fresh.filter((move) => move.action === "word");
-  theirs.forEach((move) => layMove(history.indexOf(move), _pieces(move.tiles)));
-  return { theyLay: theirs.length > 0, exchanged, played: false };
-}
 
 /** The squares of these tiles in the order of reading; a pair is one piece of two squares. */
 function _pieces(squares) {
@@ -1161,34 +1099,26 @@ function _pieces(squares) {
 }
 
 /** The player's own tiles fall one by one too; there are several after a hint. */
-function _dropOwnTiles() {
-  const tiles = gameState.current_turn_tiles || [];
-  const before = ownTiles ?? tiles;
-  ownTiles = tiles;
-  const isIn = (list, tile) => list.some((other) => other.row === tile.row && other.col === tile.col);
-  const added = tiles.filter((tile) => !isIn(before, tile));
+function _dropOwnTiles(added) {
   _pieces(added).forEach((squares, i) => {
     dropTile(squares, 110, i * 130);
     playTile((i * 130 + 90) / 1000);
   });
-  /* Taken back; after a move the tiles stay on the board and only change their owner */
-  const takenBack = before.filter((tile) => !isIn(tiles, tile) && !gameState.board[tile.row][tile.col]);
-  if (takenBack.length > 0) playTile(0, 0.45);
 }
 
 /** The history without the moves whose tiles are still on their way. */
 function _toldMoves() {
-  return (gameState.move_history || []).slice(0, firstMoveOnTheWay());
+  return (game.state.move_history || []).slice(0, firstMoveOnTheWay());
 }
 
 /** The moves whose tiles are still on their way. */
 function _untoldMoves() {
-  return (gameState.move_history || []).slice(_toldMoves().length);
+  return (game.state.move_history || []).slice(_toldMoves().length);
 }
 
 /** What the others did: the list, the scores and the line tell it when the tiles lie on the board. */
 function _renderNews() {
-  _tellMoves(gameState.move_history || []);
+  _tellMoves(game.state.move_history || []);
   _renderScores(_isMyTurn());
   _renderCard();
   _renderLine(_isMyTurn());
@@ -1206,7 +1136,7 @@ function _renderControlsNow() {
 
 /** Whether I may move: not while the last move waits for somebody's answer. */
 function _canAct() {
-  return _isMyTurn() && !gameState.must_wait;
+  return _isMyTurn() && !game.state.must_wait;
 }
 
 function _span(className, text) {
@@ -1218,17 +1148,17 @@ function _span(className, text) {
 
 /** A cell for each player: name, score, clock and last move. */
 function _renderScores(isMyTurn) {
-  const computers = new Set(gameState.ai_players || []);
+  const computers = new Set(game.state.ai_players || []);
   const latest = lastMoves(_toldMoves());
   const untold = _untoldMoves();
-  const cells = gameState.players.map((player, i) => {
+  const cells = game.state.players.map((player, i) => {
     const cell = document.createElement("div");
     cell.className = "player";
-    cell.classList.toggle("player--turn", i === gameState.current_player_index);
-    cell.classList.toggle("player--me", i === myPlayerIndex);
+    cell.classList.toggle("player--turn", i === game.state.current_player_index);
+    cell.classList.toggle("player--me", i === room.me);
 
     const name = _span("player__name", player.name);
-    if (i === myPlayerIndex && isMyTurn) {
+    if (i === room.me && isMyTurn) {
       name.textContent = TEXT.yourTurn;
     } else if (computers.has(i)) {
       name.replaceChildren(
@@ -1248,21 +1178,21 @@ function _renderScores(isMyTurn) {
     nums.append(clock);
 
     const move = latest.get(i);
-    cell.append(name, nums, _span("player__last", move ? shortMoveText(move, gameState.kind) : ""));
+    cell.append(name, nums, _span("player__last", move ? shortMoveText(move, game.state.kind) : ""));
     return cell;
   });
   /* The line below stays in its place, or a button in it would lose the focus */
   scorePanel.querySelectorAll(".player").forEach((cell) => cell.remove());
   scorePanel.prepend(...cells);
   /* Against computers alone nobody would read a message */
-  gameView.classList.toggle("table--solo", gameState.players.every((_, i) => i === myPlayerIndex || computers.has(i)));
+  gameView.classList.toggle("table--solo", game.state.players.every((_, i) => i === room.me || computers.has(i)));
 
-  const count = TEXT.bag(gameState.tiles_remaining);
+  const count = TEXT.bag(game.state.tiles_remaining);
   bag.setAttribute("aria-label", count);
-  bag.querySelector(".bag__count").textContent = String(gameState.tiles_remaining);
+  bag.querySelector(".bag__count").textContent = String(game.state.tiles_remaining);
   bag.querySelector(".bag__label").textContent = count;
-  document.getElementById("table-room").textContent = TEXT.room(roomCode);
-  document.getElementById("menu-room").textContent = TEXT.room(roomCode);
+  document.getElementById("table-room").textContent = TEXT.room(room.code);
+  document.getElementById("menu-room").textContent = TEXT.room(room.code);
   _renderClocks();
 }
 
@@ -1287,7 +1217,7 @@ function _secondsLeft(i) {
   if (clocks.game) {
     return clocks.game.remaining[i] - (clocks.game.running_for === i ? passed : 0);
   }
-  if (clocks.turn === null || i !== gameState.current_player_index) return null;
+  if (clocks.turn === null || i !== game.state.current_player_index) return null;
   return Math.max(0, Math.round(clocks.turn) - passed);
 }
 
@@ -1298,7 +1228,7 @@ function _formatClock(seconds) {
 }
 
 function _renderClocks() {
-  if (!gameState) return;
+  if (!game) return;
   scorePanel.querySelectorAll(".player__clock").forEach((el) => {
     const i = Number(el.dataset.player);
     const left = _secondsLeft(i);
@@ -1318,7 +1248,7 @@ function _renderClocks() {
  *   *moves* are those whose words the text names
  */
 function _lineContent(isMyTurn) {
-  const { approval, challenge, last_move: lastMove, recent_moves: recent } = gameState;
+  const { approval, challenge, last_move: lastMove, recent_moves: recent } = game.state;
   if (isExchangeMode()) return { text: TEXT.chooseTiles() };
   if (request?.about === "hint") return { text: TEXT.hintPending };
 
@@ -1332,13 +1262,13 @@ function _lineContent(isMyTurn) {
   }
   if (challenge) return { text: TEXT.challenged(challenge) };
 
-  if (refusal) {
-    const { reason, words } = refusal;
+  if (game.refusal) {
+    const { reason, words } = game.refusal;
     /* An approval can only help a word that the dictionary lacks, and only a
        person can give it: against computers alone the server refuses it too */
-    const computers = new Set(gameState.ai_players || []);
+    const computers = new Set(game.state.ai_players || []);
     const canAsk = reason === "words" &&
-      gameState.players.some((p, i) => i !== myPlayerIndex && !computers.has(i));
+      game.state.players.some((p, i) => i !== room.me && !computers.has(i));
     return {
       kind: "refused",
       text: reason === "words" ? TEXT.refused.words(words) : TEXT.refused[reason],
@@ -1346,18 +1276,18 @@ function _lineContent(isMyTurn) {
     };
   }
 
-  if (gameState.score_preview?.length > 0) return { kind: "good", text: _previewText() };
+  if (game.state.score_preview?.length > 0) return { kind: "good", text: _previewText() };
   if (_hasTilesPlaced()) return { text: "" };
-  if (noHint) return { text: _canExchange() ? TEXT.noHint() : TEXT.noHintNoExchange() };
+  if (game.noHint) return { text: _canExchange() ? TEXT.noHint() : TEXT.noHintNoExchange() };
 
   /* Placing a tile accepts the last move, so the button goes with it */
   const buttons = lastMove?.challengeable ? [challengeBtn] : [];
   if (isMyTurn && recent.length === 0) return { text: TEXT.yourTurn, buttons };
-  if (isMyTurn && recent.length === 1) return { text: moveText(recent[0], gameState.kind), buttons, moves: recent };
+  if (isMyTurn && recent.length === 1) return { text: moveText(recent[0], game.state.kind), buttons, moves: recent };
 
-  const parts = recent.map((move) => `${move.player_name}: ${shortMoveText(move, gameState.kind)}`);
+  const parts = recent.map((move) => `${move.player_name}: ${shortMoveText(move, game.state.kind)}`);
   if (!isMyTurn) {
-    parts.unshift(TEXT.waiting(gameState.players[gameState.current_player_index].name));
+    parts.unshift(TEXT.waiting(game.state.players[game.state.current_player_index].name));
   }
   return { text: parts.join(" · "), buttons, moves: recent };
 }
@@ -1382,11 +1312,11 @@ function _renderLine(isMyTurn) {
 
 /** The score of the tiles on the board, word by word. */
 function _previewText() {
-  const parts = gameState.score_preview.map((e) => `${e.word.toUpperCase()}: ${e.score}`);
-  let total = gameState.score_preview.reduce((sum, e) => sum + e.score, 0);
-  if (gameState.turn_bonus) {
-    parts.push(`${gameState.turn_bonus} lisapunkti`);
-    total += gameState.turn_bonus;
+  const parts = game.state.score_preview.map((e) => `${e.word.toUpperCase()}: ${e.score}`);
+  let total = game.state.score_preview.reduce((sum, e) => sum + e.score, 0);
+  if (game.state.turn_bonus) {
+    parts.push(`${game.state.turn_bonus} lisapunkti`);
+    total += game.state.turn_bonus;
   }
   const offer = _chosenOffer();
   if (offer) {
@@ -1400,27 +1330,27 @@ function _previewText() {
 
 /** The bag must hold a full rack for an exchange, as in the rules. */
 function _canExchange() {
-  return gameState.tiles_remaining >= 7;
+  return game.state.tiles_remaining >= 7;
 }
 
 /** Whether tiles of this turn lie on the board; the server tells only their owner. */
 function _hasTilesPlaced() {
-  return (gameState.current_turn_tiles || []).length > 0;
+  return (game.state.current_turn_tiles || []).length > 0;
 }
 
 function _renderControls(canAct) {
   const hasTilesPlaced = _hasTilesPlaced();
   _renderCard();
-  _showKindHelp(gameState.kind);
+  _showKindHelp(game.state.kind);
 
   /* Open also for a move that will be refused, because the answer says what is
      wrong; the same tiles need no second answer */
-  submitBtn.disabled = !canAct || !hasTilesPlaced || refusal !== null;
+  submitBtn.disabled = !canAct || !hasTilesPlaced || game.refusal !== null;
   arrangeBtn.textContent = hasTilesPlaced ? TEXT.recall : TEXT.shuffle;
   passBtn.disabled = !canAct;
   exchangeBtn.disabled = !canAct || !_canExchange() || hasTilesPlaced;
-  hintBtn.classList.toggle("hidden", !gameState.hints);
-  hintBtn.disabled = !canAct || request?.about === "hint" || noHint;
+  hintBtn.classList.toggle("hidden", !game.state.hints);
+  hintBtn.disabled = !canAct || request?.about === "hint" || game.noHint;
 
   controls.classList.toggle("controls--exchange", isExchangeMode());
   const chosen = getExchangeSelection().length;
@@ -1569,17 +1499,17 @@ function _renderGameOver(scores) {
  * Uses what the tile says about itself (not the selection state).
  */
 function _handleBoardTileDrop(row, col, dragged) {
-  if (!gameState || gameState.current_player_index !== myPlayerIndex) return;
+  if (!game || game.state.current_player_index !== room.me) return;
   if (isExchangeMode()) return;
 
   const supplyLetter = draggedSupplyLetter(dragged);
   if (supplyLetter) {
-    if (gameState.board[row][col] === null) ws.placeSupplyTile(row, col, supplyLetter);
+    if (game.state.board[row][col] === null) ws.placeSupplyTile(row, col, supplyLetter);
     return;
   }
   /* The place on the rack, and which letter of a pair the player holds */
   const [localIdx, half] = dragged.split("/").map(Number);
-  const serverRack = gameState.rack || [];
+  const serverRack = game.state.rack || [];
   const serverIdx = localToServerIdx(localIdx, serverRack);
   if (!(serverIdx >= 0 && serverIdx < serverRack.length)) return;
 
@@ -1588,7 +1518,7 @@ function _handleBoardTileDrop(row, col, dragged) {
     if (stands(letter)) row -= 1;
     else col -= 1;
   }
-  if (row < 0 || col < 0 || gameState.board[row][col] !== null) return;
+  if (row < 0 || col < 0 || game.state.board[row][col] !== null) return;
   if (letter === "_") {
     showBlankPicker((chosenLetter) => {
       ws.placeTile(row, col, serverIdx, chosenLetter);
@@ -1601,11 +1531,11 @@ function _handleBoardTileDrop(row, col, dragged) {
 }
 
 function _handleBoardCellClick(row, col) {
-  if (!gameState || gameState.current_player_index !== myPlayerIndex) return;
+  if (!game || game.state.current_player_index !== room.me) return;
   if (isExchangeMode()) return;
 
   /* If the cell has a tile placed this turn, remove it */
-  const turnTiles = gameState.current_turn_tiles || [];
+  const turnTiles = game.state.current_turn_tiles || [];
   const isCurrentTurnTile = turnTiles.some((t) => t.row === row && t.col === col);
   if (isCurrentTurnTile) {
     ws.removeTile(row, col);
@@ -1613,7 +1543,7 @@ function _handleBoardCellClick(row, col) {
   }
 
   /* If the board cell is already occupied, ignore */
-  if (gameState.board[row][col] !== null) return;
+  if (game.state.board[row][col] !== null) return;
 
   const supplyLetter = getSelectedSupplyLetter();
   if (supplyLetter) {
@@ -1626,7 +1556,7 @@ function _handleBoardCellClick(row, col) {
   const localIdx = getSelectedTileIdx();
   if (localIdx === null) return;
 
-  const serverRack = gameState.rack || [];
+  const serverRack = game.state.rack || [];
   const serverIdx = localToServerIdx(localIdx, serverRack);
   const letter = getSelectedTileLetter();
   if (letter === "_") {
@@ -1647,9 +1577,9 @@ function _handleBoardCellClick(row, col) {
  * @param {number} col
  */
 function _handleBoardCellRightClick(row, col) {
-  if (!gameState || gameState.current_player_index !== myPlayerIndex) return;
+  if (!game || game.state.current_player_index !== room.me) return;
 
-  const turnTiles = gameState.current_turn_tiles || [];
+  const turnTiles = game.state.current_turn_tiles || [];
   const isCurrentTurnTile = turnTiles.some((t) => t.row === row && t.col === col);
   if (isCurrentTurnTile) {
     ws.removeTile(row, col);
@@ -1949,8 +1879,8 @@ const canShare = Boolean(navigator.share) && matchMedia("(pointer: coarse)").mat
 inviteBtn.textContent = canShare ? TEXT.invite : TEXT.copyLink;
 
 inviteBtn.addEventListener("click", async () => {
-  if (!roomCode) return;
-  const url = `${location.origin}${location.pathname}?join=${roomCode}`;
+  if (!room) return;
+  const url = `${location.origin}${location.pathname}?join=${room.code}`;
   if (canShare) {
     try {
       await navigator.share({ text: TEXT.inviteMessage, url });
@@ -1989,7 +1919,7 @@ forceSubmitBtn.addEventListener("click", () => {
 });
 
 passBtn.addEventListener("click", async () => {
-  if (gameState.pass_ends_game) {
+  if (game.state.pass_ends_game) {
     if (!(await _ask(TEXT.passEndsGame, TEXT.passEndsGameYes, TEXT.passEndsGameNo))) return;
   } else if (!_isPhone()) {
     /* On a phone the button is in the menu, where nobody touches it by accident */
@@ -2007,7 +1937,7 @@ exchangeBtn.addEventListener("click", () => _toggleExchange(true));
 exchangeCancelBtn.addEventListener("click", () => _toggleExchange(false));
 exchangeOkBtn.addEventListener("click", () => {
   /* The player may have shuffled the rack, and the server knows its own order */
-  ws.exchangeTiles(getExchangeSelection().map((idx) => localToServerIdx(idx, gameState.rack)));
+  ws.exchangeTiles(getExchangeSelection().map((idx) => localToServerIdx(idx, game.state.rack)));
   _toggleExchange(false);
 });
 
@@ -2043,7 +1973,7 @@ leaveBtn.addEventListener("click", _backToLobby);
 
 leaveWaitingBtn.addEventListener("click", _backToLobby);
 async function _askToLeave() {
-  if (await _ask(TEXT.leaveGame(roomCode), TEXT.leaveGameYes, TEXT.leaveGameNo)) _backToLobby();
+  if (await _ask(TEXT.leaveGame(room.code), TEXT.leaveGameYes, TEXT.leaveGameNo)) _backToLobby();
 }
 document.getElementById("table-leave-btn").addEventListener("click", _askToLeave);
 document.getElementById("menu-leave-btn").addEventListener("click", _askToLeave);
@@ -2300,9 +2230,6 @@ window.addEventListener("resize", _showNewest);
 
 /* ---- Moves ---- */
 
-/** @type {number} How many moves of this game the list holds already. */
-let toldMoves = 0;
-
 /**
  * Add the new moves to the messages. They arrive in the same order as the
  * messages, so each stands where it happened; after a reload the server sends
@@ -2311,31 +2238,20 @@ let toldMoves = 0;
  */
 function _tellMoves(history) {
   const follow = atEnd(chatMessages);
-  if (history.length < toldMoves) {
-    chatMessages.querySelectorAll(".story-move").forEach((item) => item.remove());  /* a new game */
-    toldMoves = 0;
-  }
-  history.slice(toldMoves).forEach((move) => addStoryMove(chatMessages, storyOf(move, gameState.kind)));
-  toldMoves = history.length;
+  history.slice(game.told).forEach((move) => addStoryMove(chatMessages, storyOf(move, game.state.kind)));
+  game.told = history.length;
   chatMessages.querySelectorAll(".story-move").forEach((item, i) => { item.hidden = i >= firstMoveOnTheWay(); });
   if (follow) chatMessages.scrollTop = chatMessages.scrollHeight;
 }
 
 function _resetClientState() {
   hideSlip();
-  myPlayerIndex = null;
-  roomCode = null;
-  isHost = false;
-  gameState = null;
-  waitingPlayers = [];
-  aiPlayerNames = new Set();
+  room = null;
+  game = null;
   boardInitialized = false;
   rackInitialized = false;
   resetRackOrder();
   _dropRequest();
-  noHint = false;
-  prevCurrentPlayerIdx = null;
-  gameHasStarted = false;
   document.title = DEFAULT_TITLE;
   ws = null;
 
@@ -2351,10 +2267,7 @@ function _resetClientState() {
   /* Reset chat, sheets and clocks */
   finishTyping();
   chatMessages.replaceChildren();
-  toldMoves = 0;
   finishLaying();
-  knownMoves = null;
-  ownTiles = null;
   unread = 0;
   _renderUnread();
   _closeSheets();
