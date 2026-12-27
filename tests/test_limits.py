@@ -1,7 +1,9 @@
 """What one visitor can take from the server, so that enough is left for the others."""
 
 import asyncio
+import re
 import unittest
+from pathlib import Path
 from unittest.mock import AsyncMock, MagicMock, patch
 
 from fastapi import HTTPException, Request
@@ -202,6 +204,135 @@ class TestConnections(_OneConnection):
             with self.subTest(status=status, body=body[:3]), self.assertRaises(HTTPException) as e:
                 self._run(read(request(body)))
             self.assertEqual(e.exception.status_code, status)
+
+
+class TestRoomCodes(_RoomScenario):
+    """A code has four letters, so a script could try all of them."""
+
+    def setUp(self):
+        self._patch("_guesses", limits.Guesses())
+        self.now = 0
+        self._patch("_now", lambda: self.now)
+
+    def _patch(self, name, value):
+        patcher = patch.object(app_module, name, value)
+        patcher.start()
+        self.addCleanup(patcher.stop)
+
+    def _try(self, code, host="8.8.8.8", **data):
+        ws = _make_ws()
+        ws.client.host = host
+        self._run(
+            app_module._dispatch(
+                ws, None, {"action": "join_room", "room_code": code, "player_name": "Mari", **data}
+            )
+        )
+        return ws.send_json.call_args[0][0].get("code")
+
+    def test_a_person_may_mistype_the_code(self):
+        room, _ws = self._waiting("Jüri")
+        for _ in range(5):
+            self.assertEqual(self._try("ZZZZ"), "room_not_found")
+        self.assertNotIn(self._try(room.code), ("room_not_found", "too_many_codes"))
+
+    def test_after_many_wrong_codes_the_right_one_does_not_open_either(self):
+        """Otherwise the difference would tell a script which code is right."""
+        room, _ws = self._waiting("Jüri")
+        self._use_up_the_codes()
+        self.assertEqual(self._try("ZZZZ"), "too_many_codes")
+        self.assertEqual(self._try(room.code), "too_many_codes")
+        self.assertNotEqual(self._try(room.code, host="8.8.4.4"), "too_many_codes")
+        self.now = 60
+        self.assertNotEqual(self._try(room.code), "too_many_codes")
+
+    def _use_up_the_codes(self):
+        for _ in range(limits.CONNECTIONS_PER_ADDRESS + 1):
+            self._try("ZZZZ")
+
+    def test_a_player_returns_to_the_own_seat_while_a_neighbour_guesses(self):
+        """A school or a mobile operator puts many people behind one address."""
+        room, ws = self._waiting("Mari")
+        token = room.players[0]["token"]
+        self._use_up_the_codes()
+        self.assertEqual(self._try(room.code, seat_token="false"), "too_many_codes")
+        self.assertNotEqual(self._try(room.code, seat_token=token), "too_many_codes")
+
+    def test_a_restart_of_the_server_does_not_use_up_the_codes_of_a_class(self):
+        """Each open page then asks by itself for a room that is gone."""
+        for _ in range(limits.CONNECTIONS_PER_ADDRESS - 2):
+            self._try("ZZZZ")
+        room, _ws = self._waiting("Jüri")
+        self.assertNotEqual(self._try(room.code), "too_many_codes")
+
+    def test_the_count_forgets_an_address_that_has_rested(self):
+        guesses = limits.Guesses()
+        for i in range(5000):
+            guesses.count(f"8.8.{i // 250}.{i % 250}", now=i)
+        self.assertLess(len(guesses), 1200)
+
+
+class TestAnswersToTheBrowser(_RoomScenario):
+    def _get(self, path):
+        """Ask the whole application, with everything that stands before the routes."""
+        answer = {}
+
+        async def receive():
+            return {"type": "http.request", "body": b""}
+
+        async def send(message):
+            if message["type"] == "http.response.start":
+                answer["status"] = message["status"]
+                answer["headers"] = {k.decode(): v.decode() for k, v in message["headers"]}
+
+        scope = {"type": "http", "method": "GET", "path": path, "raw_path": path.encode()}
+        scope |= {"query_string": b"", "headers": [], "scheme": "http", "root_path": ""}
+        self._run(app_module.app(scope | {"client": None, "server": None}, receive, send))
+        return answer
+
+    def test_every_answer_tells_the_browser_what_the_page_may_do(self):
+        for path in ("/", "/js/app.js", "/lobby", "/admin", "/no-such-page"):
+            with self.subTest(path=path):
+                headers = self._get(path)["headers"]
+                policy = headers["content-security-policy"]
+                self.assertIn("default-src 'self'", policy)
+                self.assertIn("frame-ancestors 'none'", policy)
+                self.assertNotIn("unsafe", policy)
+                self.assertEqual(headers["x-content-type-options"], "nosniff")
+
+    def test_the_server_does_not_describe_itself(self):
+        for path in ("/docs", "/redoc", "/openapi.json"):
+            self.assertEqual(self._get(path)["status"], 404)
+
+    def test_each_letter_of_a_name_has_a_font(self):
+        """The browser takes a letter from the last file whose rule names it.
+
+        The second rule names Œ, but its file does not hold it, so without the
+        first rule that letter would come from another font.
+        """
+        css = (app_module._WEB_DIR / "css" / "fonts.css").read_text(encoding="utf-8")
+        latin, extended = css.split("@font-face")[1:3]
+        for letters, rule in (("aõäöüŒœı–„“", latin), ("šžŠŽāł", extended)):
+            ranges = re.findall(r"U\+([0-9A-F]+)(?:-([0-9A-F]+))?", rule)
+            for letter in letters:
+                with self.subTest(letter=letter):
+                    self.assertTrue(
+                        any(int(a, 16) <= ord(letter) <= int(b or a, 16) for a, b in ranges)
+                    )
+
+    def test_a_font_has_its_type(self):
+        self.assertEqual(
+            self._get("/fonts/noto-sans-latin.woff2")["headers"]["content-type"], "font/woff2"
+        )
+
+    def test_the_pages_load_nothing_from_elsewhere(self):
+        """The browser would refuse it, and another company would see who plays."""
+        root = Path(app_module.__file__).parent.parent
+        for name in ("web/index.html", "server/admin.html"):
+            text = (root / name).read_text(encoding="utf-8")
+            loaded = re.findall(r"<(?:script|link|img)[^>]*?(?:src|href)=\"([^\"]+)\"", text)
+            self.assertTrue(loaded)
+            self.assertEqual([x for x in loaded if x.startswith(("http", "//"))], [])
+            self.assertEqual(re.findall(r"<style|<script>|\son[a-z]+=\"|\sstyle=\"", text), [])
 
 
 class TestSearchOfTheComputer(_RoomScenario):

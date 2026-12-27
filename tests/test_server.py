@@ -1588,8 +1588,11 @@ class TestAdmin(_RoomScenario):
             return 200
 
         self.assertEqual(status("küünal"), 200)
-        self.assertEqual(status("vale"), 401)
-        self.assertEqual(status(None), 401)
+        with self.assertLogs("server.admin", "WARNING") as log:
+            self.assertEqual(status("vale"), 401)
+        self.assertNotIn("vale", log.output[0].removeprefix("WARNING:server.admin:"))
+        with self.assertNoLogs("server.admin"):  # the browser has not asked for it yet
+            self.assertEqual(status(None), 401)
         self.assertEqual(status(None, password=""), 404, "without a password there is no page")
 
     def test_every_admin_route_asks_for_the_password(self):
@@ -1597,7 +1600,8 @@ class TestAdmin(_RoomScenario):
 
         router = create_router(RoomManager(), WordLog(None), known=lambda word: False)
         self.assertEqual(
-            {r.path for r in router.routes}, {"/admin", "/admin/games", "/admin/words"}
+            {r.path for r in router.routes},
+            {"/admin", "/admin/page.js", "/admin/page.css", "/admin/games", "/admin/words"},
         )
         for route in router.routes:
             self.assertIn(check_password, [d.dependency for d in route.dependencies])
