@@ -1,7 +1,8 @@
 /* ================================================================
    The game table: one layout for all screens
-   Phone: scores, board, line, rack and one row of buttons. The messages,
-   the moves and the rare actions open over the board.
+   Phone: scores, board, line, rack and one row of buttons. What the board
+   leaves free below it shows the newest moves and messages. All of them and
+   the rare actions open over the board.
    Wide windows: the board and beside it one column with everything else; the
    messages and the moves share a place there, with two tabs.
    Still wider: the messages have a column of their own beyond the edge of the
@@ -172,23 +173,60 @@
 /* ---- Phone (and every window that is not wide) ---- */
 
 @media not all and (min-aspect-ratio: 5/4) and (min-width: 560px) {
+  /* Two lines of the list need this height. With less the board stands in the
+     middle, and the list opens only as a sheet */
+  .table {
+    --two-lines: 54px;
+    --free: calc(var(--screen) - var(--around) - 15 * var(--cell-size));
+    --board-top: clamp(0px, calc((var(--two-lines) - var(--free)) * 999), calc(var(--free) / 2));
+  }
+  .table__board { grid-area: 2 / 1; align-items: flex-start; padding-top: var(--board-top); }
+  .line { grid-row: 3; }
+  .table__rack { grid-row: 4; }
+  .controls { grid-row: 5; }
+
+  /* The end of the list, between the board and the line above the rack */
   .talk {
+    grid-area: 2 / 1;
+    position: relative;
+    z-index: 1;  /* above the shadow of the board */
+    margin-top: calc(15 * var(--cell-size) + 20px);
+    container: talk / size;
+    cursor: pointer;
+  }
+  .talk:not(.talk--open) :is(.talk__head, .talk__write) { display: none; }
+  .talk:not(.talk--open) .talk__part {
+    flex: 0 1 auto;
+    max-height: calc(round(down, 100cqh - 4px, 24px) + 4px);  /* whole lines; what is left shows the rug */
+    padding: 0;
+    border-radius: 6px;
+    background: var(--ground, rgba(17, 26, 36, 0.8));
+  }
+  .talk:not(.talk--open) .talk__list { padding: 2px 6px; }
+  .talk:not(.talk--open) #chat-messages li { padding-block: 2px; line-height: 20px; }
+  /* Not "hidden": the first message will be seen here, so it is not an unread one (app.js) */
+  .talk:not(.talk--open) .talk__part:has(#chat-messages:empty) { opacity: 0; }
+  @container talk (max-height: 49px) {
+    .talk__part { visibility: hidden; }
+  }
+
+  .talk--open {
     position: fixed;
     left: 0;
     right: 0;
     bottom: 0;
     z-index: 30;
     height: min(calc(var(--screen) * 0.64), 440px);
+    margin: 0;
     padding: 4px 8px 8px;
     border-top: 1px solid var(--panel-border);
     border-radius: 12px 12px 0 0;
     background: var(--panel-bg);
     box-shadow: 0 -10px 30px rgba(0, 0, 0, 0.45);
-    visibility: hidden;
-    transform: translateY(100%);
-    transition: transform 0.18s ease-out, visibility 0s 0.18s;
+    cursor: auto;
+    animation: talkRises 0.18s ease-out;
   }
-  .talk--open { visibility: visible; transform: none; transition: transform 0.18s ease-out; }
+  @keyframes talkRises { from { transform: translateY(100%); } }
 
   .more {
     position: absolute;
