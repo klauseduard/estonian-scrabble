@@ -27,7 +27,6 @@ A fresh clone plays with the Hunspell dictionary and without Vormimäng. The pub
 - The repository is public. A security hole that is not repaired, the address of a server or a password must not stand in a file, a commit message, an issue or a pull request. Working material goes into `sketches/`, which git ignores.
 - Games live only in memory, so a restart of the server ends them. Before a deployment, wait until `/stats` shows `players_connected` 0.
 - `tests/classic_game.json` holds recorded games of classic Scrabble. If its test fails after a change for another kind of game, the change is wrong and not the file.
-- `docs/architecture.md`, `docs/web-ui-design.md` and `DEVELOPMENT.md` describe the first versions of the game. Trust the code instead.
 - Many functions lack type hints. Add them to new code, and leave the old code as it is.
 
 ## Design rules

@@ -39,8 +39,6 @@ Thumbs.db
 
 # Project specific
 # (gitignore does not support inline comments — keep them on their own lines)
-# Legacy word list
-estonian_words.txt
 # Downloaded Hunspell dictionary files
 dict/
 # Python crash course HTML files

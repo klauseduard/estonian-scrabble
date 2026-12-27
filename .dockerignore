@@ -7,5 +7,4 @@ tests/
 .claude/
 main.py
 ui/
-estonian_words.txt
 *.pyc
