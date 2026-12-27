@@ -15,6 +15,7 @@ from typing import Any, Dict, List, Optional, Sequence
 from fastapi import FastAPI, WebSocket, WebSocketDisconnect
 from fastapi.responses import HTMLResponse
 from fastapi.staticfiles import StaticFiles
+from fastapi.websockets import WebSocketState
 
 from game.ai_player import Move, select_move
 from game.constants import LETTER_DISTRIBUTION, RACK_SIZE
@@ -1621,18 +1622,21 @@ async def websocket_endpoint(ws: WebSocket):
     A malformed or malicious message must never take down the connection
     loop with the player slot still attached: handler errors are caught and
     answered with an error frame, and slot cleanup runs on every exit path.
+
+    The loop itself has to notice when the connection is closed. A handler
+    does not tell it, because ``send`` hides that error, and each later read
+    would fail at once: the loop would go round without ever waiting, and no
+    other player would get a turn.
     """
     await ws.accept()
     room: Room | None = None
 
     try:
-        while True:
+        while ws.application_state is WebSocketState.CONNECTED:
             try:
                 data = await ws.receive_json()
-            except WebSocketDisconnect:
-                raise
-            except Exception:
-                # Not JSON / binary frame
+            except (ValueError, KeyError, TypeError, RecursionError):
+                # Not JSON, a binary frame, or lists in lists without end
                 await _send_bad_request(ws, "Message must be a JSON object")
                 continue
 

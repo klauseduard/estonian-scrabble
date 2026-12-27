@@ -103,6 +103,10 @@ the branch point.
   `finally`. `tools/build_dawg.py` used `except OSError: pass`, which could not
   distinguish an absent blocklist (fine) from an unreadable one (a real
   problem); it now tests for absence first and warns on the rest.
+  The loop in `websocket_endpoint` read every exception as "not JSON". When
+  `send` began to hide the error of a closed connection, the loop lost its only
+  exit and stopped the server for all players. So before a function hides an
+  error, look for callers that need it as a signal.
 
 ## Writing Style
 
