@@ -46,13 +46,13 @@ uv run uvicorn server.app:app
 
 Then open http://localhost:8000. The first start downloads the Hunspell dictionary and builds the word graph, which takes about 40 seconds. Later starts take a few seconds.
 
-Vormimäng needs the file `dict/forms.marshal`, which is not in this repository. Without it the first page does not offer Vormimäng. [CLAUDE.md](CLAUDE.md) tells how to build the file, under "What a word is a form of".
+Vormimäng needs the file `dict/forms.marshal`, which is not in this repository. Without it the first page does not offer Vormimäng. [docs/lexicon.md](docs/lexicon.md) tells how to build the file.
 
 To play with others in the same network, start the server with `--host 0.0.0.0`. Then open the game yourself at the network address of your computer and not at `localhost`, because the invitation link repeats the address in your browser. For players elsewhere the server needs a public address with HTTPS, for example behind a reverse proxy.
 
 ### Docker
 
-The image uses the generated word list, which is not in this repository. `docker build` therefore stops at a fresh clone. First build `generated_forms.txt`, `generated_no_clitic.txt`, `attested_forms.txt` and `forms.marshal` in `dict/`; the steps are in [CLAUDE.md](CLAUDE.md) under "Generated lexicon", and for `forms.marshal` under "What a word is a form of". Then:
+The image uses the generated word list, which is not in this repository. `docker build` therefore stops at a fresh clone. First build `generated_forms.txt`, `generated_no_clitic.txt`, `attested_forms.txt` and `forms.marshal` in `dict/`; [docs/lexicon.md](docs/lexicon.md) lists the steps. Then:
 
 ```bash
 docker compose up --build
@@ -117,7 +117,7 @@ Run the tests with:
 uv run python -m unittest discover tests
 ```
 
-`ruff` and `black` keep the code in shape, and `tools/hooks/install.sh` installs the check before each commit. [CLAUDE.md](CLAUDE.md) describes the architecture and the rules of the project in detail.
+`ruff` and `black` keep the code in shape, and `tools/hooks/install.sh` installs the check before each commit. [CLAUDE.md](CLAUDE.md) holds the commands and the design rules of the project.
 
 Report bugs and ideas in [GitHub Issues](https://github.com/klauseduard/estonian-scrabble/issues), or write to klaus.eduard@gmail.com.
 

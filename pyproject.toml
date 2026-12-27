@@ -35,17 +35,16 @@ package = false
 
 # Style configuration for Estonian Scrabble.
 #
-# The conventions in CLAUDE.md ("PEP 8 with 100-char line length, Black
-# formatter") lived only as prose until 2026-08-22, and 20 of 25 source files
-# had drifted out of compliance. This file makes them machine-checkable.
+# The conventions (PEP 8 with 100 characters, Black) lived only as prose until
+# 2026-08-22, and 20 of 25 source files had drifted out of compliance. This
+# file is now the only place that holds them.
 
 [tool.ruff]
 line-length = 100
 target-version = "py312"
 
 [tool.ruff.lint]
-# pycodestyle (PEP 8 proper), pyflakes, isort, pep8-naming — the rules
-# CLAUDE.md's "Code Style" section already describes.
+# pycodestyle (PEP 8 proper), pyflakes, isort, pep8-naming
 select = ["E", "W", "F", "I", "N"]
 
 [tool.ruff.lint.per-file-ignores]
@@ -57,7 +56,7 @@ select = ["E", "W", "F", "I", "N"]
 "tests/*" = ["N806", "N803"]
 
 [tool.ruff.lint.isort]
-# stdlib → third-party → local, alphabetical within groups (CLAUDE.md).
+# stdlib → third-party → local, alphabetical within groups
 known-first-party = ["game", "server", "tools", "ui", "wordlist"]
 
 [tool.black]

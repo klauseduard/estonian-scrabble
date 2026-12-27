@@ -30,7 +30,7 @@ RUN python -c "from wordlist import WordList; WordList()"
 
 # The generated word list serves humans and the AI. Its sources need EstNLTK
 # and the Wikipedia dump, so they are built outside the image and copied into
-# dict/ before `docker build` (see CLAUDE.md); a missing file fails the build
+# dict/ before `docker build` (see docs/lexicon.md); a missing file fails the build
 # here instead of the server failing at the first game.
 COPY dict/generated_forms.txt dict/generated_no_clitic.txt dict/attested_forms.txt \
      dict/forms.marshal dict/

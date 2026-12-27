@@ -42,7 +42,7 @@ uv run uvicorn server.app:app
 
 Seejärel ava brauseris http://localhost:8000. Esimesel korral võtab käivitamine umbes 40 sekundit, sest server laadib alla Hunspelli sõnastiku ja koostab sõnagraafi, mille järgi arvuti käike otsib. Edaspidi kulub selleks mõni sekund.
 
-Pärast allalaadimist saab esialgu mängida ainult tavalist mängu ja Doominot. Vormimängu jaoks on vaja faili `dict/forms.marshal`, mida siin hoidlas ei ole. Ilma selle failita ei näe sa ka sedelit: kui vajutad käikude loendis sõnale, avaneb kohe Sõnaveeb. Juhised selle koostamiseks leiad failist [CLAUDE.md](CLAUDE.md), lõigust „What a word is a form of“ (inglise keeles).
+Pärast allalaadimist saab esialgu mängida ainult tavalist mängu ja Doominot. Vormimängu jaoks on vaja faili `dict/forms.marshal`, mida siin hoidlas ei ole. Ilma selle failita ei näe sa ka sedelit: kui vajutad käikude loendis sõnale, avaneb kohe Sõnaveeb. Juhised selle koostamiseks leiad failist [docs/lexicon.md](docs/lexicon.md) (inglise keeles).
 
 Kui tahad mängida teistega samas võrgus, lisa viimasele käsule `--host 0.0.0.0`. Ava siis ka ise mäng oma arvuti võrguaadressil (näiteks `http://192.168.1.10:8000`), mitte aadressil localhost, sest kutselink võtab aadressi sinu brauseri aadressiribalt.
 
@@ -50,7 +50,7 @@ Kui mõni mängija ei ole sinuga samas võrgus, peab serveril olema avalik HTTPS
 
 ### Docker
 
-Dockeris kasutab mäng sõnastikku `generated`, mida siin hoidlas ei ole. Seepärast katkeb `docker build` värskelt alla laaditud koopias. Koosta kõigepealt failid `generated_forms.txt`, `generated_no_clitic.txt`, `attested_forms.txt` ja `forms.marshal`; need peavad olema kaustas `dict/`. Juhised on failis [CLAUDE.md](CLAUDE.md) (inglise keeles): kolme esimese faili kohta lõigus „Generated lexicon“, viimase kohta lõigus „What a word is a form of“. Seejärel käivita:
+Dockeris kasutab mäng sõnastikku `generated`, mida siin hoidlas ei ole. Seepärast katkeb `docker build` värskelt alla laaditud koopias. Koosta kõigepealt failid `generated_forms.txt`, `generated_no_clitic.txt`, `attested_forms.txt` ja `forms.marshal`; need peavad olema kaustas `dict/`. Juhised on failis [docs/lexicon.md](docs/lexicon.md) (inglise keeles). Seejärel käivita:
 
 ```bash
 docker compose up --build
@@ -119,7 +119,7 @@ Testid käivitab käsk:
 uv run python -m unittest discover tests
 ```
 
-Koodi ülesehitust ja projekti reegleid kirjeldab põhjalikult [CLAUDE.md](CLAUDE.md) (inglise keeles).
+Projekti käsud ja reeglid on failis [CLAUDE.md](CLAUDE.md) (inglise keeles).
 
 Kui leiad vea või tahad midagi ette panna, kirjuta sellest [GitHubis](https://github.com/klauseduard/estonian-scrabble/issues) või aadressil klaus.eduard@gmail.com.
 
