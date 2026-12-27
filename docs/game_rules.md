@@ -1,6 +1,6 @@
 # Rules of the game
 
-This page is for whoever changes the code. Players find the rules in Estonian behind the button **?** of the game, and both must say the same.
+This page is for whoever changes the code. Players find the rules in Estonian behind the button **Abi** of the game, and both must say the same.
 
 There are three kinds of games. The first part holds for all of them, and the last two parts tell only what Vormimäng and Doomino do differently. A test compares the numbers on this page with the code.
 
