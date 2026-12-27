@@ -37,6 +37,13 @@ COPY dict/generated_forms.txt dict/generated_no_clitic.txt dict/attested_forms.t
 RUN python -m tools.build_dawg --source generated
 ENV SCRABBLE_LEXICON=generated
 
+# The game runs as a user without rights. The code stays with root, so that the
+# game cannot change it; only /data, the place of the word log, is its own. The
+# number is fixed, because a folder of the host has to belong to the same one.
+RUN useradd --uid 10001 --no-create-home --shell /usr/sbin/nologin scrabble \
+    && mkdir /data && chown scrabble /data
+USER scrabble
+
 EXPOSE 8080
 
 # Use $PORT env var if set (Heroku), otherwise default to 8080

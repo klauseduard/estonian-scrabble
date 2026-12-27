@@ -58,7 +58,9 @@ The image uses the generated word list, which is not in this repository. `docker
 docker compose up --build
 ```
 
-The game is at http://localhost:8080.
+The game is at http://localhost:8080, for this computer only. Put a web server with HTTPS in front of it for players elsewhere.
+
+`docker-compose.yml` limits what the container can do and use: 1 GB of memory, a user without rights, and 30 MB of logs. The container keeps its data in a volume. If you set `SCRABBLE_DATA` to a folder of your own, give this folder to the user of the container first: `chown 10001 <folder>`.
 
 ### Settings of the server
 
@@ -67,7 +69,7 @@ The game is at http://localhost:8080.
 | `SCRABBLE_LEXICON` | `hunspell` (default) or `generated` |
 | `SCRABBLE_PUBLIC_URL` | the public address of the game, such as `https://example.org/scrabble/`; networks need it to show the picture of a shared link |
 | `SCRABBLE_ADMIN_PASSWORD` | turns on the page `/admin`, which shows who plays and since when |
-| `SCRABBLE_WORD_LOG` | a file that collects the words that the game refused, without names |
+| `SCRABBLE_WORD_LOG` | a file that collects the words that the game refused, without names; in Docker for example `/data/words.tsv` |
 
 ## How to play
 

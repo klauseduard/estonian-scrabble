@@ -1,5 +1,9 @@
+# Everything that the container may do and use stands here, so that no start
+# forgets a part of it. Set the variables in a file: docker compose --env-file FILE up -d
 services:
   scrabble:
+    container_name: scrabble
+    image: scrabble:${TAG:-latest}
     build: .
     # Only for this computer. A web server such as Caddy stands in front of the
     # game and adds HTTPS; without 127.0.0.1 Docker opens the port to everybody.
@@ -9,4 +13,19 @@ services:
       - SCRABBLE_PUBLIC_URL
       - SCRABBLE_ADMIN_PASSWORD
       - SCRABBLE_WORD_LOG
+    volumes:
+      - "${SCRABBLE_DATA:-scrabble-data}:/data"
+    # The game needs 150 MB, and 0.4 MB more for each game. If it ever takes all
+    # of this, only the game stops and starts again, and not another program.
+    mem_limit: 1g
+    memswap_limit: 1g
+    pids_limit: 200
+    cap_drop: [ALL]
+    security_opt: ["no-new-privileges:true"]
+    logging:
+      driver: json-file
+      options: {max-size: 10m, max-file: "3"}
     restart: unless-stopped
+
+volumes:
+  scrabble-data:

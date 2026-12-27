@@ -56,7 +56,9 @@ Dockeris kasutab mäng sõnastikku `generated`, mida siin hoidlas ei ole. Seepä
 docker compose up --build
 ```
 
-Mäng on aadressil http://localhost:8080.
+Mäng on aadressil http://localhost:8080 ja avaneb ainult selles arvutis. Kui mängijad on mujal, pane selle ette HTTPS-iga veebiserver.
+
+`docker-compose.yml` piirab seda, mida konteiner teha ja kasutada saab: 1 GB mälu, tavakasutaja õigused ja 30 MB logisid. Andmed on Dockeri köites (ingl *volume*). Kui määrad muutujaga `SCRABBLE_DATA` andmete jaoks oma kausta, anna see enne konteineri kasutajale: `chown 10001 <kaust>`.
 
 ### Serveri seaded
 
@@ -67,7 +69,7 @@ Serverit saab seadistada keskkonnamuutujatega.
 | `SCRABBLE_LEXICON` | sõnastik: `hunspell` (vaikimisi) või `generated` |
 | `SCRABBLE_PUBLIC_URL` | mängu avalik aadress, näiteks `https://example.org/scrabble/`; seda on vaja, et suhtlusvõrgustikud näitaksid jagatud lingi juures pilti (ilma selleta mäng töötab, aga pilt võib eelvaatest puududa) |
 | `SCRABBLE_ADMIN_PASSWORD` | lehe `/admin` parool (ilma selleta on leht välja lülitatud); lehel on näha, kes mängib ja mis ajast saadik |
-| `SCRABBLE_WORD_LOG` | fail, kuhu server kogub sõnad, mida mäng ei tundnud (ilma mängijate nimedeta) |
+| `SCRABBLE_WORD_LOG` | fail, kuhu server kogub sõnad, mida mäng ei tundnud (ilma mängijate nimedeta); Dockeris näiteks `/data/words.tsv` |
 
 ## Kuidas mängida
 
