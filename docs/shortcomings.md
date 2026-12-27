@@ -6,7 +6,8 @@ What the game does not do, or does less well than it could. Some of it is a deci
 
 - **The computer uses at most one blank tile in a move.** Each blank on the rack makes its search about ten times longer: 0.1 seconds without one, 1 to 2 seconds with one, and 4 to 5 seconds with two. All searches of the server take turns, so everybody would wait for the long one. The computer therefore sometimes misses its best move when it holds both blanks. It searches with both only if it would have to pass otherwise. (2026-12-27)
 - **A word that waits for approval waits for a lost connection too.** Most players come back. Whoever leaves with the button is no longer waited for. (2026-12-27)
-- **Games live only in memory.** A restart of the server ends them. A game that everybody has left can be continued for six hours. When the server has 500 rooms, or one address has 60, an empty one goes earlier.
+- **A crash ends the games.** The server writes them to a file only when it stops as planned, and the next start deletes the file. So the names of the players are on the disk for a few seconds, and not for the whole game. A challenge that is open at that moment is dropped, and the word stays. (2026-12-27)
+- **Empty games do not stay for good.** A game that everybody has left can be continued for six hours. When the server has 500 rooms, or one address has 60, an empty one goes earlier.
 - **There are no accounts.** A name must differ from the others in the room, but nobody proves who they are, and a letter of another alphabet can look the same.
 
 ## Gaps

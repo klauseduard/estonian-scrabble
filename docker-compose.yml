@@ -13,6 +13,8 @@ services:
       - SCRABBLE_PUBLIC_URL
       - SCRABBLE_ADMIN_PASSWORD
       - SCRABBLE_WORD_LOG
+      # Here the games wait while a new container takes the place of the old one
+      - SCRABBLE_GAMES=/data/games.json
     volumes:
       - "${SCRABBLE_DATA:-scrabble-data}:/data"
     # The game needs 150 MB, and 0.4 MB more for each game. If it ever takes all
@@ -26,6 +28,7 @@ services:
       driver: json-file
       options: {max-size: 10m, max-file: "3"}
     restart: unless-stopped
+    stop_grace_period: 30s  # the server ends in less than a second, unless a computer searches
 
 volumes:
   scrabble-data:
