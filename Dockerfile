@@ -14,15 +14,16 @@ ENV UV_LINK_MODE=copy \
 COPY pyproject.toml uv.lock ./
 RUN uv sync --locked --no-dev --group server
 
-# Copy game logic, server, web frontend, and wordlist
-COPY game/ game/
-COPY server/ server/
-COPY web/ web/
-COPY tools/ tools/
-COPY data/ data/
-COPY wordlist.py .
-
 ENV PATH="/app/.venv/bin:$PATH"
+
+# The word lists take most of the time of a build. They stand before the
+# code of the game, so that a change of the server or the page takes them from
+# the build before. Each file here is copied once: the server compares its date
+# with the word lists, and a newer copy further down would make them look old.
+COPY tools/__init__.py tools/patch_dictionary.py tools/build_dawg.py tools/word_forms.py tools/
+COPY data/ data/
+COPY game/constants.py game/dawg.py game/
+COPY wordlist.py .
 
 # Pre-download and patch the Estonian Hunspell dictionary, so that
 # SCRABBLE_LEXICON=hunspell at `docker run` still starts without a download.
@@ -36,6 +37,16 @@ COPY dict/generated_forms.txt dict/generated_no_clitic.txt dict/attested_forms.t
      dict/forms.marshal dict/
 RUN python -m tools.build_dawg --source generated
 ENV SCRABBLE_LEXICON=generated
+
+COPY game/ game/
+COPY server/ server/
+COPY web/ web/
+
+# Stop here if a word list is missing or older than its sources. The server
+# would build it again at the start, and it has no right to write there.
+RUN python -c "from tools.build_dawg import dawg_stale as old; \
+from tools.patch_dictionary import patched_dictionary_stale as patch_old; \
+assert not (patch_old() or old() or old(source='generated')), 'a word list is old'"
 
 # The game runs as a user without rights. The code stays with root, so that the
 # game cannot change it; only /data, the place of the word log, is its own. The
