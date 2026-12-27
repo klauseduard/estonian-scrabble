@@ -2105,6 +2105,14 @@ class TestSystemMessages(_RoomScenario):
         self._run(_handle_chat(ws["Alice"], room, {"text": "Tere"}))
         self.assertNotIn("system", self._frames(ws["Bob"], "chat")[-1])
 
+    def test_a_message_bears_the_name_of_its_author(self):
+        from server.app import _handle_chat
+
+        room, ws = self._start("Alice", "Bob")
+        for name in ws:  # one of them has the turn, the other has not
+            self._run(_handle_chat(ws[name], room, {"text": "Tere"}))
+            self.assertEqual(self._frames(ws["Bob"], "chat")[-1]["player_name"], name)
+
 
 class TestChallengeWindow(_RoomScenario):
     def test_first_tile_of_the_next_player_closes_it_for_everybody(self):
@@ -2456,7 +2464,7 @@ class TestErrorMessages(unittest.TestCase):
 
     def test_every_error_is_in_estonian(self):
         texts = list(self._sent_texts())
-        self.assertGreater(len(texts), 40)
+        self.assertGreater(len(texts), 20)  # the search finds them at all
         english = [(line, text) for line, text in texts if self._ENGLISH.search(text)]
         self.assertEqual(english, [])
 
