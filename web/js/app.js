@@ -25,7 +25,6 @@ import {
   updateRack,
   dropRackTiles,
   getSelectedTileIdx,
-  getSelectedTileLetter,
   clearSelection,
   setExchangeMode,
   isExchangeMode,
@@ -1489,101 +1488,71 @@ function _renderGameOver(scores) {
 /*  User interactions                                                  */
 /* ------------------------------------------------------------------ */
 
-/**
- * Handle click on a board cell.
- * @param {number} row
- * @param {number} col
- */
-/**
- * Handle a tile dragged from the rack or the supply and dropped on a board cell.
- * Uses what the tile says about itself (not the selection state).
- */
-function _handleBoardTileDrop(row, col, dragged) {
-  if (!game || game.state.current_player_index !== room.me) return;
-  if (isExchangeMode()) return;
+/** Whether the board takes a tile of this player now, or gives one back. */
+function _mayLay() {
+  return game !== null && _canAct() && !isExchangeMode();
+}
 
-  const supplyLetter = draggedSupplyLetter(dragged);
-  if (supplyLetter) {
-    if (game.state.board[row][col] === null) ws.placeSupplyTile(row, col, supplyLetter);
-    return;
-  }
-  /* The place on the rack, and which letter of a pair the player holds */
-  const [localIdx, half] = dragged.split("/").map(Number);
-  const serverRack = game.state.rack || [];
-  const serverIdx = localToServerIdx(localIdx, serverRack);
-  if (!(serverIdx >= 0 && serverIdx < serverRack.length)) return;
+/** Take the tile of this turn back from this square, if there is one. */
+function _takeBack(row, col) {
+  const isThere = game.state.current_turn_tiles.some((tile) => tile.row === row && tile.col === col);
+  if (isThere) ws.removeTile(row, col);
+  return isThere;
+}
 
-  const letter = serverRack[serverIdx];
+/* A player drags a tile to the board, or chooses it and then clicks on a
+   square. Both ways end in one of the next two functions. */
+
+function _laySupplyTile(row, col, letter) {
+  if (game.state.board[row][col] !== null) return;
+  ws.placeSupplyTile(row, col, letter);
+  clearSupplySelection();
+}
+
+/**
+ * @param {number} localIdx - the place of the tile on the rack, as the player sees it
+ * @param {number} [half] - which letter of a pair belongs on this square: 0 or 1
+ */
+function _layRackTile(row, col, localIdx, half = 0) {
+  const { board, rack } = game.state;
+  const serverIdx = localToServerIdx(localIdx, rack);
+  const letter = rack[serverIdx];
+  if (letter === undefined) return;
   if (sortOf(letter) && half === 1) {
     if (stands(letter)) row -= 1;
     else col -= 1;
   }
-  if (row < 0 || col < 0 || game.state.board[row][col] !== null) return;
-  if (letter === "_") {
-    showBlankPicker((chosenLetter) => {
-      ws.placeTile(row, col, serverIdx, chosenLetter);
-      clearSelection();
-    });
-  } else {
-    ws.placeTile(row, col, serverIdx);
+  if (row < 0 || col < 0 || board[row][col] !== null) return;
+  const lay = (chosenLetter) => {
+    ws.placeTile(row, col, serverIdx, chosenLetter);
     clearSelection();
+  };
+  if (letter === "_") showBlankPicker(lay);
+  else lay();
+}
+
+/** @param {string} dragged - what the tile says about itself, see rack.js and card.js */
+function _handleBoardTileDrop(row, col, dragged) {
+  if (!_mayLay()) return;
+  const supplyLetter = draggedSupplyLetter(dragged);
+  if (supplyLetter) {
+    _laySupplyTile(row, col, supplyLetter);
+  } else {
+    const [localIdx, half] = dragged.split("/").map(Number);
+    _layRackTile(row, col, localIdx, half);
   }
 }
 
 function _handleBoardCellClick(row, col) {
-  if (!game || game.state.current_player_index !== room.me) return;
-  if (isExchangeMode()) return;
-
-  /* If the cell has a tile placed this turn, remove it */
-  const turnTiles = game.state.current_turn_tiles || [];
-  const isCurrentTurnTile = turnTiles.some((t) => t.row === row && t.col === col);
-  if (isCurrentTurnTile) {
-    ws.removeTile(row, col);
-    return;
-  }
-
-  /* If the board cell is already occupied, ignore */
-  if (game.state.board[row][col] !== null) return;
-
+  if (!_mayLay() || _takeBack(row, col)) return;
   const supplyLetter = getSelectedSupplyLetter();
-  if (supplyLetter) {
-    ws.placeSupplyTile(row, col, supplyLetter);
-    clearSupplySelection();
-    return;
-  }
-
-  /* If a tile is selected in the rack, place it */
   const localIdx = getSelectedTileIdx();
-  if (localIdx === null) return;
-
-  const serverRack = game.state.rack || [];
-  const serverIdx = localToServerIdx(localIdx, serverRack);
-  const letter = getSelectedTileLetter();
-  if (letter === "_") {
-    /* Blank tile — show picker */
-    showBlankPicker((chosenLetter) => {
-      ws.placeTile(row, col, serverIdx, chosenLetter);
-      clearSelection();
-    });
-  } else {
-    ws.placeTile(row, col, serverIdx);
-    clearSelection();
-  }
+  if (supplyLetter) _laySupplyTile(row, col, supplyLetter);
+  else if (localIdx !== null) _layRackTile(row, col, localIdx);
 }
 
-/**
- * Handle right-click on a board cell (remove tile placed this turn).
- * @param {number} row
- * @param {number} col
- */
 function _handleBoardCellRightClick(row, col) {
-  if (!game || game.state.current_player_index !== room.me) return;
-
-  const turnTiles = game.state.current_turn_tiles || [];
-  const isCurrentTurnTile = turnTiles.some((t) => t.row === row && t.col === col);
-  if (isCurrentTurnTile) {
-    ws.removeTile(row, col);
-  }
+  if (_mayLay()) _takeBack(row, col);
 }
 
 /* The words stand in the list of moves and in the line above the rack. With a

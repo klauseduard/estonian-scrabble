@@ -405,12 +405,6 @@ export function getSelectedTileIdx() {
   return selectedTileIdx;
 }
 
-/** Get the letter at the selected tile index. */
-export function getSelectedTileLetter() {
-  if (selectedTileIdx === null || selectedTileIdx >= currentRack.length) return null;
-  return currentRack[selectedTileIdx];
-}
-
 /** Clear tile selection. */
 export function clearSelection() {
   selectedTileIdx = null;
