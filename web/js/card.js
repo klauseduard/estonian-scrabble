@@ -9,7 +9,8 @@
  * bar over the rack shows only the forms that fit.
  */
 
-import { CASE_PARTS, VERB_PARTS, getLetterPoints } from "./constants.js?v=20261227t";
+import { CASE_PARTS, VERB_PARTS, getLetterPoints } from "./constants.js?v=20261227u";
+import { tileFace } from "./tile.js?v=20261227u";
 
 /** The four letters in the order of their places. */
 const FOREIGN_LETTERS = ["f", "š", "z", "ž"];
@@ -243,18 +244,13 @@ function _supplyTile(letter, canTake) {
   const points = getLetterPoints(letter);
   const tile = document.createElement("button");
   tile.type = "button";
-  tile.className = "rack-tile";
+  tile.className = "tile rack-tile";
   tile.classList.toggle("rack-tile--selected", letter === selected);
   tile.dataset.letter = letter;
   tile.disabled = !canTake;
   tile.draggable = canTake;
   tile.setAttribute("aria-label", TEXT.tile(letter, points));
-  for (const [part, text] of [["letter", letter.toUpperCase()], ["points", String(points)]]) {
-    const span = document.createElement("span");
-    span.className = `rack-tile__${part}`;
-    span.textContent = text;
-    tile.append(span);
-  }
+  tile.append(...tileFace(letter, points));
   tile.addEventListener("click", () => {
     _select(selected === letter ? null : letter);
     if (selected) onSelect();

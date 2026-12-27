@@ -8,7 +8,8 @@ import {
   ESTONIAN_LETTERS,
   PREMIUM_LABELS,
   PREMIUM_DESCRIPTIONS,
-} from "./constants.js?v=20261227t";
+} from "./constants.js?v=20261227u";
+import { tileFace } from "./tile.js?v=20261227u";
 
 /**
  * @typedef {object} BoardState
@@ -62,21 +63,9 @@ function _buildCell(row, col) {
 /** A tile with its value. A blank shows none, as on a real tile: it scores nothing. */
 function _buildTile(letter, isBlank = false) {
   const tile = document.createElement("div");
-  tile.className = "board-tile";
-
-  const letterSpan = document.createElement("span");
-  letterSpan.className = "board-tile__letter";
-  letterSpan.textContent = letter.toUpperCase();
-  tile.appendChild(letterSpan);
-
-  if (isBlank) {
-    tile.classList.add("board-tile--blank");
-  } else {
-    const pointsSpan = document.createElement("span");
-    pointsSpan.className = "board-tile__points";
-    pointsSpan.textContent = String(getLetterPoints(letter));
-    tile.appendChild(pointsSpan);
-  }
+  tile.className = "tile board-tile";
+  tile.classList.toggle("tile--blank", isBlank);
+  tile.append(...tileFace(letter, isBlank ? undefined : getLetterPoints(letter)));
   return tile;
 }
 
@@ -192,7 +181,7 @@ export function updateBoard(state) {
         tile.classList.add("board-tile--last-move");
       }
       if (ofPair) {
-        tile.classList.add("board-tile--of-pair", ofPair.down ? "board-tile--down" : "board-tile--across");
+        tile.classList.add("tile--pair", "board-tile--of-pair", ofPair.down ? "board-tile--down" : "board-tile--across");
         tile.classList.add(ofPair.isFirst ? "board-tile--first" : "board-tile--last");
         if (ofPair.isFirst) {
           /* It covers the line between this square and the next one */
@@ -268,7 +257,7 @@ export function showBlankPicker(callback) {
 
   for (const letter of ESTONIAN_LETTERS) {
     const btn = document.createElement("button");
-    btn.className = "blank-picker__letter";
+    btn.className = "tile blank-picker__letter";
     btn.textContent = letter;
     btn.setAttribute("aria-label", `Vali täht ${letter}`);
     btn.addEventListener("click", () => {

@@ -15,10 +15,6 @@
   --dw-color: #D98A8B;
   --tl-color: #17566A;
   --dl-color: #86A6AE;
-  --tile-face: #F4E2BC;
-  --tile-border: #CDB07C;
-  --tile-points: #453B2E;
-  --blank-letter: #5E5140;
 
   --panel-bg: #2B211A;
   --panel-border: rgba(255, 220, 170, 0.22);
@@ -52,34 +48,6 @@
 }
 #game-view[data-board="candle"] .cell--dw .cell__label { color: #5A1526; }
 #game-view[data-board="candle"] .cell--dl .cell__label { color: #17394A; }
-
-/* ---- Thick tiles; what a tile is about is told by a ring inside its edge ---- */
-
-#game-view[data-board="candle"] .board-tile {
-  border-width: 0;
-  border-radius: calc(var(--cell-size) * 0.1);
-  background: linear-gradient(160deg, #FBEFD2, #EFD9AC);
-  box-shadow:
-    inset 0 1px 0 rgba(255, 255, 255, 0.75),
-    inset 0 calc(var(--cell-size) * -0.07) 0 #CDAF79,
-    1px calc(var(--cell-size) * 0.05) 0 #8C6E42,
-    calc(var(--cell-size) * 0.07) calc(var(--cell-size) * 0.15) calc(var(--cell-size) * 0.14) rgba(30, 14, 4, 0.55);
-}
-#game-view[data-board="candle"] .rack-tile:not(.rack-tile--blank) { background: linear-gradient(160deg, #FBEFD2, #EFD9AC); }
-#game-view[data-board="candle"] .board-tile--blank { background: linear-gradient(160deg, #EDE4D2, #DCCFB6); }
-#game-view[data-board="candle"] .board-tile__letter { transform: translateY(-3%); }
-#game-view[data-board="candle"] .board-tile--current-turn,
-#game-view[data-board="candle"] .board-tile--last-move {
-  --ring: max(2px, calc(var(--cell-size) * 0.055));
-  outline: var(--ring) solid var(--current-turn-border);
-  outline-offset: calc(var(--ring) * -1);
-}
-#game-view[data-board="candle"] .board-tile--last-move { outline-color: #E08A1C; animation: candleNew 2s ease-out; }
-#game-view[data-board="candle"] .board-tile--valid { outline-color: #2F8A3A; }
-#game-view[data-board="candle"] .board-tile--refused { outline-color: var(--invalid-border); }
-@keyframes candleNew {
-  from { filter: brightness(1.12) drop-shadow(0 0 6px #E8A030); }
-}
 
 /* ---- Panels, lines and buttons ---- */
 

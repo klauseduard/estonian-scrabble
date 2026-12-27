@@ -12,42 +12,34 @@
   grid-template-columns: repeat(7, var(--rack-tile-size));
   grid-template-rows: repeat(2, var(--rack-tile-size));
 }
-.rack-pair { padding: 0; }
+.rack-pair { display: flex; padding: 0; }
 .rack-pair--lies { width: calc(2 * var(--rack-tile-size) + var(--rack-gap)); }
 .rack-pair--stands { height: calc(2 * var(--rack-tile-size) + var(--rack-gap)); flex-direction: column; }
-.rack-pair__half { position: relative; flex: 1; align-self: stretch; display: grid; place-items: center; }
-.rack-pair--lies .rack-pair__half + .rack-pair__half { box-shadow: -1px 0 0 rgba(90, 55, 15, 0.3); }
-.rack-pair--stands .rack-pair__half + .rack-pair__half { box-shadow: 0 -1px 0 rgba(90, 55, 15, 0.3); }
-/* A darker wood than the single letters, so that a pair is known at a glance */
-#game-view[data-board] .rack .rack-tile.rack-pair { background: linear-gradient(160deg, #F0CF97, #D9AF6E); }
-/* Only the lower row stands behind the front edge of the rack */
-.table .rack-pair--lies .rack-tile__letter,
-.table .rack-pair--stands .rack-pair__half:first-child .rack-tile__letter { transform: none; }
-.table .rack-pair--lies .rack-tile__points,
-.table .rack-pair--stands .rack-pair__half:first-child .rack-tile__points { bottom: 2px; }
+.rack-pair--lies .tile__half + .tile__half { box-shadow: -1px 0 0 rgba(90, 55, 15, 0.3); }
+.rack-pair--stands .tile__half + .tile__half { box-shadow: 0 -1px 0 rgba(90, 55, 15, 0.3); }
 
 /* ---- On the board ---- */
 
 /* The shade runs across the pair, so that two squares meet in the same colour */
-#game-view[data-board] .board-tile.board-tile--of-pair {
-  --round: calc(var(--cell-size) * 0.1);
+.board-tile--of-pair {
+  --round: calc(var(--tile-size) * 0.11);
   --edge: 0px;           /* the ring of this turn or of the last move */
   --reach: 3px;          /* the line between two squares */
-  background: linear-gradient(var(--shade), #EFCF99, #DCB377);
 }
-#game-view[data-board] .board-tile.board-tile--of-pair:is(.board-tile--current-turn, .board-tile--last-move) { --edge: max(2px, calc(var(--cell-size) * 0.055)); }
-#game-view[data-board] .board-tile.board-tile--across { --shade: 180deg; border-radius: 0; }
-#game-view[data-board] .board-tile.board-tile--down { --shade: 90deg; border-radius: 0; }
-#game-view[data-board] .board-tile.board-tile--across.board-tile--first { border-radius: var(--round) 0 0 var(--round); }
-#game-view[data-board] .board-tile.board-tile--across.board-tile--last { border-radius: 0 var(--round) var(--round) 0; }
-#game-view[data-board] .board-tile.board-tile--down.board-tile--first { border-radius: var(--round) var(--round) 0 0; }
-#game-view[data-board] .board-tile.board-tile--down.board-tile--last { border-radius: 0 0 var(--round) var(--round); }
-.board-tile__joint { position: absolute; z-index: 1; transform: translateZ(1px); background: linear-gradient(var(--shade), #EFCF99, #DCB377); }
-.board-tile--across .board-tile__joint { top: var(--inside, 0px); bottom: var(--inside, 0px); right: calc(-1 * var(--reach) - 2 * var(--edge)); width: calc(var(--reach) + 3 * var(--edge)); }
-.board-tile--down .board-tile__joint { left: var(--inside, 0px); right: var(--inside, 0px); bottom: calc(-1 * var(--reach) - 2 * var(--edge)); height: calc(var(--reach) + 3 * var(--edge)); }
-/* Here the ring is an outline within the tile, and not its border */
-#game-view[data-board="candle"] .board-tile.board-tile--of-pair { --inside: var(--edge); }
-.board-tile--of-pair .board-tile__points { z-index: 2; transform: translateZ(2px); }
+.board-tile--of-pair:is(.board-tile--current-turn, .board-tile--last-move) { --edge: max(2px, calc(var(--tile-size) * 0.055)); }
+.board-tile--across { --shade: 180deg; border-radius: 0; }
+.board-tile--down { --shade: 90deg; border-radius: 0; }
+/* The two squares are one tile: no lower side and no light where they meet */
+.board-tile--down.board-tile--first { --tile-side: transparent; }
+.board-tile--down.board-tile--last { --tile-light: inset 0 0 transparent; }
+.board-tile--across.board-tile--first { border-radius: var(--round) 0 0 var(--round); }
+.board-tile--across.board-tile--last { border-radius: 0 var(--round) var(--round) 0; }
+.board-tile--down.board-tile--first { border-radius: var(--round) var(--round) 0 0; }
+.board-tile--down.board-tile--last { border-radius: 0 0 var(--round) var(--round); }
+.board-tile__joint { position: absolute; z-index: 1; transform: translateZ(1px); background: var(--tile-face); }
+.board-tile--across .board-tile__joint { top: var(--edge); bottom: var(--edge); right: calc(-1 * var(--reach) - 2 * var(--edge)); width: calc(var(--reach) + 3 * var(--edge)); }
+.board-tile--down .board-tile__joint { left: var(--edge); right: var(--edge); bottom: calc(-1 * var(--reach) - 2 * var(--edge)); height: calc(var(--reach) + 3 * var(--edge)); }
+.board-tile--of-pair .tile__points { z-index: 2; transform: translateZ(2px); }
 /* The light under the pointer would put the next square over the joint */
 #game-view .cell:hover:has(.board-tile__joint) { filter: none; }
 

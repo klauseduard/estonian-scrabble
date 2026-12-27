@@ -2,9 +2,10 @@
  * Tile rack rendering, drag-and-drop, and tap-to-select interaction.
  */
 
-import { getLetterPoints } from "./constants.js?v=20261227t";
-import { lettersOf, sortOf, stands } from "./pairs.js?v=20261227t";
-import { playRackTiles } from "./sound.js?v=20261227t";
+import { getLetterPoints } from "./constants.js?v=20261227u";
+import { lettersOf, sortOf, stands } from "./pairs.js?v=20261227u";
+import { playRackTiles } from "./sound.js?v=20261227u";
+import { tileFace } from "./tile.js?v=20261227u";
 
 /** How long a tile slides to its new place on the rack, in milliseconds. */
 const SLIDE = 200;
@@ -198,14 +199,14 @@ function _drawRack() {
     }
     const sort = sortOf(letter);
     const tile = document.createElement("div");
-    tile.className = "rack-tile";
+    tile.className = "tile rack-tile";
     tile.dataset.idx = String(idx);
     tile.setAttribute("role", "listitem");
     tile.setAttribute("draggable", "true");
     tile.setAttribute("tabindex", "0");
 
     if (letter === "_") {
-      tile.classList.add("rack-tile--blank");
+      tile.classList.add("tile--blank");
     }
 
     if (exchangeMode && exchangeSelection.has(idx)) {
@@ -216,15 +217,15 @@ function _drawRack() {
 
     const points = [...lettersOf(letter)].map(getLetterPoints);
     if (sort) {
-      tile.classList.add("rack-pair");
+      tile.classList.add("tile--pair", "rack-pair");
       tile.append(...[...lettersOf(letter)].map((part, i) => {
         const half = document.createElement("span");
-        half.className = "rack-pair__half";
-        half.append(..._face(part, points[i]));
+        half.className = "tile__half";
+        half.append(...tileFace(part, points[i]));
         return half;
       }));
     } else {
-      tile.append(..._face(letter, points[0]));
+      tile.append(...tileFace(letter === "_" ? " " : letter, points[0]));
     }
 
     tile.addEventListener("click", () => {
@@ -329,16 +330,6 @@ function _drawRack() {
 
     tile.setAttribute("aria-label", _nameOf(letter, points));
     add(tile, sort);
-  });
-}
-
-/** The letter and its points, as they stand on a tile or on half of a pair. */
-function _face(letter, points) {
-  return [["letter", letter === "_" ? " " : letter.toUpperCase()], ["points", String(points)]].map(([part, text]) => {
-    const span = document.createElement("span");
-    span.className = `rack-tile__${part}`;
-    span.textContent = text;
-    return span;
   });
 }
 

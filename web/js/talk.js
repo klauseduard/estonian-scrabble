@@ -6,8 +6,8 @@
  * attribute of the table, so changing it does not touch the items.
  */
 
-import { getLetterPoints } from "./constants.js?v=20261227t";
-import { wordLink } from "./slip.js?v=20261227t";
+import { getLetterPoints } from "./constants.js?v=20261227u";
+import { wordLink } from "./slip.js?v=20261227u";
 
 /** @type {Map<string, number>} The colour of each player, 1 to 4, by the order of appearance. */
 const colours = new Map();
@@ -26,7 +26,7 @@ function _element(tag, className, text) {
 }
 
 function _tile(letter) {
-  const tile = _element("span", "mini-tile", letter.toUpperCase());
+  const tile = _element("span", "tile mini-tile", letter.toUpperCase());
   tile.setAttribute("aria-hidden", "true");
   return tile;
 }

@@ -105,68 +105,16 @@
 
 /* ---- Board tiles ---- */
 
-.board-tile {
-  width: calc(var(--cell-size) - 2px);
-  height: calc(var(--cell-size) - 2px);
-  background: var(--tile-face);
-  border: 1px solid var(--tile-border);
-  border-radius: 3px;
-  display: flex;
-  align-items: center;
-  justify-content: center;
-  position: relative;
-  box-shadow: 0 2px 4px rgba(0, 0, 0, 0.15);
-}
+.board-tile { --tile-size: calc(var(--cell-size) - 2px); }
 
 /* This turn's tiles: grey until the word is complete, green when the move is
    allowed, red after the server refused it */
-.board-tile--current-turn {
-  border-color: var(--current-turn-border);
-  border-width: 2px;
-}
-
-.board-tile--valid {
-  border-color: #3E9C46;
-}
-
-.board-tile--refused {
-  border-color: var(--invalid-border);
-}
-
-.board-tile--last-move {
-  border-color: #E8A030;
-  border-width: 2px;
-  animation: lastMoveGlow 2s ease-out;
-}
-
+.board-tile--current-turn { --ring: var(--current-turn-border); }
+.board-tile--valid { --ring: #2F8A3A; }
+.board-tile--refused { --ring: var(--invalid-border); }
+.board-tile--last-move { --ring: #E08A1C; animation: lastMoveGlow 2s ease-out; }
 @keyframes lastMoveGlow {
-  0% { box-shadow: 0 0 8px 3px rgba(232, 160, 48, 0.7); }
-  100% { box-shadow: none; }
-}
-
-.board-tile--blank {
-  background: var(--blank-face);
-}
-
-.board-tile--blank .board-tile__letter {
-  color: var(--blank-letter);
-}
-
-.board-tile__letter {
-  font-size: calc(var(--cell-size) * 0.52);
-  font-weight: 700;
-  color: var(--tile-letter);
-  line-height: 1;
-}
-
-.board-tile__points {
-  position: absolute;
-  bottom: 1px;
-  right: 2px;
-  font-size: calc(var(--cell-size) * 0.28);
-  font-weight: 400;
-  color: var(--tile-points);
-  line-height: 1;
+  from { filter: brightness(1.12) drop-shadow(0 0 6px #E8A030); }
 }
 
 /* ---- Rack tiles ---- */
@@ -194,82 +142,29 @@
 }
 
 .rack-tile {
-  flex: none;
-  width: var(--rack-tile-size);
-  height: var(--rack-tile-size);
-  background: var(--tile-face);
-  border: 2px solid var(--tile-border);
-  border-radius: 4px;
-  display: flex;
-  align-items: center;
-  justify-content: center;
-  position: relative;
+  --tile-size: var(--rack-tile-size);
   cursor: grab;
-  transition: transform 0.1s ease, box-shadow 0.1s ease, border-color 0.15s ease;
-  box-shadow: 0 3px 6px rgba(0, 0, 0, 0.2);
+  transition: transform 0.1s ease, box-shadow 0.1s ease;
   user-select: none;
 }
-
-.rack-tile:hover {
-  transform: translateY(-3px);
-  box-shadow: 0 5px 10px rgba(0, 0, 0, 0.25);
-}
-
+.rack-tile:hover { transform: translateY(-3px); }
 .rack-tile:focus-visible {
   outline: 2px solid var(--btn-primary);
   outline-offset: 2px;
 }
-
-.rack-tile--blank {
-  background: var(--blank-face);
+.rack-tile:is(.rack-tile--selected, .rack-tile--exchange-selected) {
+  --ring: #F2B01E;
+  box-shadow: 0 0 0 3px rgba(255, 215, 0, 0.4), var(--tile-shadow);
 }
-
-.rack-tile--selected {
-  border-color: var(--selected-ring);
-  box-shadow: 0 0 0 3px rgba(255, 215, 0, 0.4), 0 3px 6px rgba(0, 0, 0, 0.2);
-  animation: selectedPulse 1.5s ease-in-out infinite;
-}
-
-.rack-tile--exchange-selected {
-  border-color: var(--selected-ring);
-  box-shadow: 0 0 0 3px rgba(255, 215, 0, 0.4), 0 3px 6px rgba(0, 0, 0, 0.2);
-}
-
-.rack-tile--dragging {
-  opacity: 0.5;
-  cursor: grabbing;
-}
-
-.rack-tile--drop-target {
-  border-color: var(--btn-primary);
-  box-shadow: 0 0 0 3px rgba(74, 144, 217, 0.4), 0 3px 6px rgba(0, 0, 0, 0.2);
-  transform: translateY(-3px);
-}
-
-.rack-tile__letter {
-  font-size: calc(var(--rack-tile-size) * 0.44);
-  font-weight: 700;
-  color: var(--tile-letter);
-  line-height: 1;
-}
-
-.rack-tile__points {
-  position: absolute;
-  bottom: 2px;
-  right: 3px;
-  font-size: calc(var(--rack-tile-size) * 0.22);
-  font-weight: 400;
-  color: var(--tile-points);
-  line-height: 1;
-}
-
+.rack-tile--selected { animation: selectedPulse 1.5s ease-in-out infinite; }
 @keyframes selectedPulse {
-  0%, 100% {
-    box-shadow: 0 0 0 3px rgba(255, 215, 0, 0.4), 0 3px 6px rgba(0, 0, 0, 0.2);
-  }
-  50% {
-    box-shadow: 0 0 0 5px rgba(255, 215, 0, 0.6), 0 3px 6px rgba(0, 0, 0, 0.2);
-  }
+  50% { box-shadow: 0 0 0 5px rgba(255, 215, 0, 0.6), var(--tile-shadow); }
+}
+.rack-tile--dragging { opacity: 0.5; cursor: grabbing; }
+.rack-tile--drop-target {
+  --ring: var(--btn-primary);
+  box-shadow: 0 0 0 3px rgba(74, 144, 217, 0.4), var(--tile-shadow);
+  transform: translateY(-3px);
 }
 
 /* ---- The rack: a wooden stand, and the tiles stand behind its front edge ---- */
@@ -305,8 +200,10 @@
   box-shadow: 0 -1px 2px rgba(20, 10, 4, 0.5);
   pointer-events: none;
 }
-.table .rack-tile__letter { transform: translateY(-6%); }
-.table .rack-tile__points { bottom: calc(var(--lip) - 3px); }
+/* The front edge hides the lower side of the tiles, so their face ends above it */
+.table .rack > .rack-tile { --strip: 0px; }
+.table .rack > .rack-tile:not(.tile--pair),
+.table .rack-pair--stands > .tile__half:last-child { padding-bottom: calc(var(--lip) - 5px); }
 .table .rack-gap { border-color: transparent; background: none; opacity: 1; }
 /* A chosen tile is lifted out of the stand */
 .table .rack-tile--selected,

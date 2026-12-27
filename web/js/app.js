@@ -3,8 +3,8 @@
  * Handles view routing (lobby <-> game) and orchestrates all modules.
  */
 
-import ScrabbleWebSocket from "./websocket.js?v=20261227t";
-import { closeBlankPicker, initBoard, updateBoard, dropTile, showBlankPicker } from "./board.js?v=20261227t";
+import ScrabbleWebSocket from "./websocket.js?v=20261227u";
+import { closeBlankPicker, initBoard, updateBoard, dropTile, showBlankPicker } from "./board.js?v=20261227u";
 import {
   clearSupplySelection,
   draggedSupplyLetter,
@@ -14,11 +14,11 @@ import {
   isFromSupply,
   showCards,
   updateCard,
-} from "./card.js?v=20261227t";
-import { newsOf } from "./news.js?v=20261227t";
-import { finishLaying, firstMoveOnTheWay, initLaying, layMove, squaresOnTheWay, startLaying } from "./laying.js?v=20261227t";
-import { BAG_TIME, playArrival, playBag, playSignal, playTile, playTyping, setSound } from "./sound.js?v=20261227t";
-import { sortOf, squaresOf, stands } from "./pairs.js?v=20261227t";
+} from "./card.js?v=20261227u";
+import { newsOf } from "./news.js?v=20261227u";
+import { finishLaying, firstMoveOnTheWay, initLaying, layMove, squaresOnTheWay, startLaying } from "./laying.js?v=20261227u";
+import { BAG_TIME, playArrival, playBag, playSignal, playTile, playTyping, setSound } from "./sound.js?v=20261227u";
+import { sortOf, squaresOf, stands } from "./pairs.js?v=20261227u";
 import {
   initRack,
   setRackOfPairs,
@@ -32,10 +32,11 @@ import {
   resetRackOrder,
   shuffleRack,
   localToServerIdx,
-} from "./rack.js?v=20261227t";
-import { hideSlip, isSlipOpen, learnForms, toggleSlip } from "./slip.js?v=20261227t";
-import { EVENTS, fieldText, listOf, moveText, shortMoveText, storyOf } from "./story.js?v=20261227t";
-import { addMessage, addStoryMove, atEnd, colourClass, linkWords, typeMessage, typingTimes } from "./talk.js?v=20261227t";
+} from "./rack.js?v=20261227u";
+import { hideSlip, isSlipOpen, learnForms, toggleSlip } from "./slip.js?v=20261227u";
+import { EVENTS, fieldText, listOf, moveText, shortMoveText, storyOf } from "./story.js?v=20261227u";
+import { addMessage, addStoryMove, atEnd, colourClass, linkWords, typeMessage, typingTimes } from "./talk.js?v=20261227u";
+import { tileFace } from "./tile.js?v=20261227u";
 
 /* ------------------------------------------------------------------ */
 /*  State                                                              */
@@ -464,8 +465,8 @@ openGameBtn.addEventListener("click", () => {
 /** A letter on a tile, or a tile without one. */
 function _letterTile(letter) {
   const tile = document.createElement("i");
-  tile.className = "piece";
-  if (letter) tile.append(Object.assign(document.createElement("b"), { textContent: letter }));
+  tile.className = "tile piece";
+  if (letter) tile.append(...tileFace(letter));
   return tile;
 }
 
