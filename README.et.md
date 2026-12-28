@@ -83,6 +83,12 @@ Mäng käib tavaliste Scrabble'i reeglite järgi, ainult tähed on eesti omad. K
 
 Vormimäng käib samade reeglite järgi, aga lisaks on mängijatel kaks ühist kaarti: ühel on 14 käände, teisel 14 tegusõnavormi lahtrid. Kui paned lauale sõna mõnes neist vormidest, võid selle vormi lahtri märkida ja saad 5, 10 või 15 lisapunkti. Iga lahtrit saab mängu jooksul märkida ainult ühe korra ja punktid lähevad sellele, kes teeb seda esimesena. Tähed F, Š, Z ja Ž ei ole kotis, vaid laua kõrval. Oma käigul võid neist ühe sõnas kasutada.
 
+### Kas tugevat arvutivastast saab võita?
+
+Saab küll: pildil on mäng, mille inimene võitis 385 : 343. Sõna LUGEJAT, millega ta pani korraga lauale kõik seitse tähte, tõi talle 100 punkti. Arvuti kaalub kõiki käike, mida ta oma tähtedega leiab, kuid ei tea teiste tähti ega mõtle nende järgmisele käigule.
+
+![Lõppenud mäng: laual on ka sõna LUGEJAT, inimene on võitnud tugevat arvutivastast 385 : 343](screenshots/web_win.webp)
+
 ## Sõnastik
 
 Sõnastikke on kaks ja mõlemad tunnevad sõnade muutevorme.
