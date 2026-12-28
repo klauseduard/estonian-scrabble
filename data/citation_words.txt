@@ -1,0 +1,26 @@
+# Citation words: foreign words in their foreign spelling, which are not in the
+# game. Sõnaveeb marks each of them as "tsitaatsõna", in all its meanings
+# (December 2026). Most have an Estonian form that is in the game: džäss,
+# bluus, triller, suši, tortilja, šott. Compounds that begin with one of them
+# stay out as well (jazzmuusik).
+#
+# Look in Sõnaveeb before adding one. A word with an Estonian namesake does not
+# belong here (alla, tutti), and neither does an adapted loan (punk, pesto).
+# "latte" and "forte" are not here, because they are also forms of latt and fort.
+allegro
+andante
+blues
+farfalle
+jazz
+kamikaze
+legato
+padre
+piano
+reggae
+shot
+sushi
+thriller
+top
+tortilla
+voodoo
+zen

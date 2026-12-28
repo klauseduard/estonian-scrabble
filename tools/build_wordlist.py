@@ -66,6 +66,7 @@ NO_CLITIC_FILE = os.path.join(DICT_DIR, "generated_no_clitic.txt")
 _DATA_DIR = os.path.join(os.path.dirname(os.path.dirname(os.path.abspath(__file__))), "data")
 MODEL_WORDS_FILE = os.path.join(_DATA_DIR, "model_words.txt")
 NAME_ATTRIBUTES_FILE = os.path.join(_DATA_DIR, "name_attributes.txt")
+CITATION_WORDS_FILE = os.path.join(_DATA_DIR, "citation_words.txt")
 REVIEWED_DERIVATIONS_FILE = os.path.join(_DATA_DIR, "reviewed_derivations.txt")
 
 # A format change upstream would show up as lines the parser rejects; above
@@ -153,6 +154,16 @@ def without_names(entries: Iterable[Entry], names: Set[str]) -> List[Entry]:
     return [e for e in entries if not (is_attribute(e) and e.lemma in names)]
 
 
+def listed_entries(lines: Iterable[str]) -> List[Entry]:
+    """The entries of fs_lex that the list holds: without names and citation words.
+
+    The word list and the index of forms both begin here, so they agree.
+    """
+    citation_words = read_citation_words()
+    entries = without_names(parse_fs_lex(lines), _load_names())
+    return [e for e in entries if e.lemma not in citation_words]
+
+
 Synthesize = Callable[[str, str, str], List[str]]
 
 
@@ -199,9 +210,18 @@ def _checked_guess(entry: Entry, guess: Synthesize) -> Set[str]:
     return _inflect(entry, guess)
 
 
-def _load_names(path: str = NAME_ATTRIBUTES_FILE) -> Set[str]:
+def _read_words(path: str) -> Set[str]:
     with open(path, encoding="utf-8") as f:
         return {line.strip() for line in f if line.strip() and not line.startswith("#")}
+
+
+def _load_names(path: str = NAME_ATTRIBUTES_FILE) -> Set[str]:
+    return _read_words(path)
+
+
+def read_citation_words(path: str = CITATION_WORDS_FILE) -> Set[str]:
+    """Foreign words in their foreign spelling; see the head of the file."""
+    return _read_words(path)
 
 
 def read_model_words(path: str = MODEL_WORDS_FILE) -> List[Tuple[str, Optional[str]]]:
@@ -286,7 +306,7 @@ def build_wordlist() -> str:
 
     t0 = time.monotonic()
     with open(fetch_fs_lex(), encoding="utf-8") as f:
-        entries = without_names(parse_fs_lex(f), _load_names())
+        entries = listed_entries(f)
     model_words = read_model_words()
     check_models(model_words, entries)
     paradigms = generate_forms(entries, synthesize, guess)

@@ -9,6 +9,8 @@ from tools.build_wordlist import (
     check_models,
     clone_paradigm,
     generate_forms,
+    listed_entries,
+    read_citation_words,
     read_model_words,
 )
 from tools.fs_lex import parse_line
@@ -67,6 +69,18 @@ class TestGuessedParadigms(unittest.TestCase):
         guess = _Synthesizer({("burks", "sg g"): ["burksi"], ("burks", "sg p"): ["burksi"]})
         generate_forms([BURKS], known, guess)
         self.assertEqual(guess.asked, [])
+
+
+class TestCitationWords(unittest.TestCase):
+    def test_a_citation_word_is_not_listed(self):
+        lines = [
+            "nosp:1019|sh<ot sh<otti shoti!\\Sn\\.22^E^!\n",
+            "nosp:1020|st<eik st<eiki steigi!\\Sn\\.22^E^!\n",
+        ]
+        self.assertEqual([e.lemma for e in listed_entries(lines)], ["steik"])
+
+    def test_no_file_adds_what_the_other_one_leaves_out(self):
+        self.assertEqual({word for word, _ in read_model_words()} & read_citation_words(), set())
 
 
 class TestModelWords(unittest.TestCase):

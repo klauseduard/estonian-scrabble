@@ -76,6 +76,7 @@ from tools.build_wordlist import (
     REVIEWED_DERIVATIONS_FILE,
     VERB_CODES,
     _load_names,
+    read_citation_words,
 )
 from tools.fs_lex import Entry, FsLexParseError, parse_line, proper_noun
 from tools.measure_lexicons import (
@@ -292,6 +293,11 @@ def choose_lemma(analyses: Sequence[dict]) -> Optional[Tuple[str, str, str]]:
     return lemma, pos, kind
 
 
+def has_citation_word(root: str, citation_words: AbstractSet[str]) -> bool:
+    """Whether a part of a compound is a citation word, as in jazz_muusik."""
+    return any(part.replace("=", "") in citation_words for part in root.split("_"))
+
+
 def _without_clitic(form: str) -> str:
     """The form without a final -gi/-ki, or the form itself when it has none."""
     return form[:-2] if len(form) > 3 and with_clitic(form[:-2]) == form else form
@@ -367,6 +373,7 @@ def analyse(types_path: str = TYPES_FILE, out_path: str = LEMMAS_FILE) -> str:
 
     vm = Vabamorf.instance()
     names = read_names()
+    citation_words = read_citation_words()
     lemmas: Dict[str, Lemma] = {}
     roots: Dict[str, str] = {}
     reasons: collections.Counter = collections.Counter()
@@ -385,6 +392,9 @@ def analyse(types_path: str = TYPES_FILE, out_path: str = LEMMAS_FILE) -> str:
                 reasons["ambiguous lemma" if len(lemma_names) > 1 else "plain or excluded"] += 1
                 continue
             lemma, pos, kind = chosen
+            if any(has_citation_word(a["root"], citation_words) for a in analyses):
+                reasons["citation word"] += 1
+                continue
             reasons[kind] += 1
             entry = lemmas.setdefault(lemma, Lemma(lemma, kind, pos, {}, set()))
             entry.attested[word] = counts[word]

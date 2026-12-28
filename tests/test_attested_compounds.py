@@ -15,6 +15,7 @@ from tools.attested_compounds import (
     export,
     exported,
     forms_with_clitics,
+    has_citation_word,
     merge_paradigms,
     paradigm_from_head,
     read_names,
@@ -303,6 +304,17 @@ class TestReviewSample(unittest.TestCase):
     def test_lemma_that_is_no_longer_admitted_leaves_the_sheet(self):
         sheet = [{"form": "sõna7"}, {"form": "kookosk"}]
         self.assertEqual(review_sample(self.ADMITTED, sheet), ["sõna7"])
+
+
+class TestCitationWords(unittest.TestCase):
+    def test_a_compound_with_a_citation_word_is_no_word(self):
+        self.assertTrue(has_citation_word("jazz_muusik", {"jazz"}))
+        self.assertTrue(has_citation_word("reggae_laul=ja", {"reggae"}))
+
+    def test_letters_that_only_look_alike_do_not_count(self):
+        """tops_müts is a hat with a tops, and topelt_toll has no top either."""
+        self.assertFalse(has_citation_word("tops_müts", {"top"}))
+        self.assertFalse(has_citation_word("topelt_toll", {"top"}))
 
 
 class TestReadNames(unittest.TestCase):
