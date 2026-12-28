@@ -84,6 +84,12 @@ The full rules of all three kinds of games are in [docs/game_rules.md](docs/game
 
 The rules are those of ordinary Scrabble with the Estonian letters. All seven tiles in one move give 50 extra points.
 
+### Can a person beat the strong computer?
+
+Yes. In the picture a person has won with 385 to 343 points. The word LUGEJAT, with all seven tiles in one move, brought 100 of them. The computer considers every move that it finds for its letters. But it does not know the letters of the others, and it does not think about their next move.
+
+![A finished game: the board holds the word LUGEJAT, and a person has beaten the strong computer 385 to 343](screenshots/web_win.webp)
+
 ## The word list
 
 There are two, and both accept inflected forms:
