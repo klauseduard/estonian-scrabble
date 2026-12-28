@@ -3,7 +3,7 @@
  * Handles view routing (lobby <-> game) and orchestrates all modules.
  */
 
-import ScrabbleWebSocket from "./websocket.js?v=20261228o";
+import ScrabbleWebSocket from "./websocket.js?v=20261228p";
 import {
   draggedSquare,
   dropTile,
@@ -15,7 +15,7 @@ import {
   showDirection,
   slideTile,
   updateBoard,
-} from "./board.js?v=20261228o";
+} from "./board.js?v=20261228p";
 import {
   chooseReturningLetter,
   clearSupplySelection,
@@ -26,12 +26,12 @@ import {
   isFromSupply,
   showCards,
   updateCard,
-} from "./card.js?v=20261228o";
-import { stepFor } from "./typing.js?v=20261228o";
-import { newsOf } from "./news.js?v=20261228o";
-import { finishLaying, firstMoveOnTheWay, initLaying, layMove, squaresOnTheWay, startLaying } from "./laying.js?v=20261228o";
-import { BAG_TIME, playArrival, playBag, playSignal, playTile, playTyping, setSound } from "./sound.js?v=20261228o";
-import { sortOf, squaresOf, stands } from "./pairs.js?v=20261228o";
+} from "./card.js?v=20261228p";
+import { stepFor } from "./typing.js?v=20261228p";
+import { newsOf } from "./news.js?v=20261228p";
+import { finishLaying, firstMoveOnTheWay, initLaying, layMove, squaresOnTheWay, startLaying } from "./laying.js?v=20261228p";
+import { BAG_TIME, playArrival, playBag, playSignal, playTile, playTyping, setSound } from "./sound.js?v=20261228p";
+import { sortOf, squaresOf, stands } from "./pairs.js?v=20261228p";
 import {
   initRack,
   setRackOfPairs,
@@ -49,11 +49,11 @@ import {
   resetRackOrder,
   shuffleRack,
   localToServerIdx,
-} from "./rack.js?v=20261228o";
-import { hideSlip, isSlipOpen, learnForms, toggleSlip } from "./slip.js?v=20261228o";
-import { EVENTS, fieldText, listOf, moveText, shortMoveText, storyOf } from "./story.js?v=20261228o";
-import { addMessage, addStoryMove, atEnd, colourClass, linkWords, typeMessage, typingTimes } from "./talk.js?v=20261228o";
-import { tileFace } from "./tile.js?v=20261228o";
+} from "./rack.js?v=20261228p";
+import { hideSlip, isSlipOpen, learnForms, toggleSlip } from "./slip.js?v=20261228p";
+import { EVENTS, fieldText, listOf, moveText, shortMoveText, storyOf } from "./story.js?v=20261228p";
+import { addMessage, addStoryMove, atEnd, colourClass, linkWords, typeMessage, typingTimes } from "./talk.js?v=20261228p";
+import { tileFace } from "./tile.js?v=20261228p";
 
 /* ------------------------------------------------------------------ */
 /*  State                                                              */
@@ -204,7 +204,8 @@ const TEXT = {
   exchangeSome: (n) => (_isDomino() ? `Vaheta ${n} klots${n === 1 ? "" : "i"}` : `Vaheta ${n} täh${n === 1 ? "t" : "te"}`),
   kinds: { forms: "vormimäng", domino: "doomino" },
   hintPending: "Mäng otsib sõna...",
-  noTile: (letter) => `Sul ei ole tähte ${letter}.`,
+  noTile: (letter) => (_isDomino() ? `Sul ei ole klotsi, millel oleks ainult ${letter}.` : `Sul ei ole tähte ${letter}.`),
+  oneForeign: "Ühe käiguga saad laua kõrvalt võtta ainult ühe võõrtähe",
   keyboardHelp: "Küsimärgiklahv (?) avab klaviatuuriga mängimise juhised.",
   noHint: () => `Sobivat sõna ei leidunud. Vaheta ${_isDomino() ? "klotse" : "tähti"} või jäta käik vahele.`,
   noHintNoExchange: () =>
@@ -1691,7 +1692,11 @@ function _typingTable() {
 
 /** @param {import("./typing.js").Step} step */
 function _doStep({ lay, tile, ofSupply, takeBack, next, missing }, letter) {
-  if (missing === "tile") toast.show(TEXT.noTile(letter.toUpperCase()));
+  if (missing === "tile") {
+    /* It lies beside the board, but this move has taken one already */
+    const isBeside = game.state.kind === "forms" && game.state.supply.includes(letter);
+    toast.show(isBeside ? TEXT.oneForeign : TEXT.noTile(letter.toUpperCase()));
+  }
   if (takeBack) ws.removeTile(takeBack.row, takeBack.col);
   if (lay && ofSupply) ws.placeSupplyTile(lay.row, lay.col, tile);
   if (lay && !ofSupply) {

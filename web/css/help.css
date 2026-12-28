@@ -121,6 +121,8 @@
 .help__square--dl { background: #86A6AE; color: #10303F; }
 
 /* The names of the buttons, ringed with the blue pen */
+#help-keyboard { scroll-margin-top: 12px; }   /* the key ? opens the help here */
+.help__part p + .help__keys { margin-top: calc(var(--square) / 2); }
 .help__keys { display: grid; grid-template-columns: max-content minmax(0, 1fr); gap: 0 var(--square); }
 .help__keys dt { justify-self: start; align-self: start; padding: 0 9px; border-radius: 5px; box-shadow: inset 0 0 0 1.5px var(--blue); color: var(--blue); font-weight: 700; }
 .help__keys dd + dt, .help__keys dt + dd ~ dd { margin-top: calc(var(--square) / 2); }
