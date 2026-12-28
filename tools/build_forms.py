@@ -48,12 +48,10 @@ from tools.build_wordlist import (
     FS_LEX_COMMIT,
     BuildError,
     Synthesize,
-    _load_names,
     clone_paradigm,
     fetch_fs_lex,
-    parse_fs_lex,
+    listed_entries,
     read_model_words,
-    without_names,
 )
 from tools.fs_lex import Entry, Kind
 
@@ -201,7 +199,7 @@ def build_forms(lemmas_path: str = LEMMAS_FILE, out: str = FORMS_FILE) -> str:
 
     t0 = time.monotonic()
     with open(fetch_fs_lex(), encoding="utf-8") as f:
-        entries = without_names(parse_fs_lex(f), _load_names())
+        entries = listed_entries(f)
     verbs = {entry.lemma for entry in entries if entry.kind is Kind.VERB}
     attested, _meta = read_lemmas(lemmas_path)
     chosen = served(attested, _read_lines(GENERATED_FORMS_FILE), read_adjectives())

@@ -138,8 +138,7 @@ väljaspoole -
 
 # Words with a z that the dictionaries of the Institute of the Estonian
 # Language list and fs_lex lacks. The model has the type that they state:
-# zoo <26> as büroo, zen <-i, -i> as pan, dzeeta <16> as beeta.
-zen pan
+# zoo <26> as büroo, dzeeta <16> as beeta.
 zoo büroo
 zurnaa hurmaa
 dzeeta beeta
@@ -148,7 +147,7 @@ organza agenda
 protozoa boa
 vuvuzela tarantella
 aškenazi safari
-kamikadze kamikaze
+kamikadze kõne
 jeziid invaliid
 zodiaak sodiaak
 zoofaag fütofaag
@@ -635,3 +634,33 @@ fa -
 sol -
 la -
 si -
+
+# Wikipedia writes these mostly before a hyphen, which attests no word
+# (koldnokk-soopart). Sõnaveeb lists them (December 2026).
+arusaam ilm
+harustandard standard
+hoburaud raud
+juuksehooldus hooldus
+kalasilm silm
+kuldlauk lauk
+malmisulatus sulatus
+nahahooldus hooldus
+pisisuu suu
+punajalg jalg
+punapõsk põsk
+põdrajuur juur
+põistang tang
+sarvjalg jalg
+sinipea pea
+sisenõristus eritus
+tömpnina nina
+töölissöökla söökla
+villjalg jalg
+
+# The Estonian forms of shot and latte (data/citation_words.txt), from Sõnaveeb.
+šott grott
+late kõne
+
+# Mostly before a hyphen in Wikipedia, and not in Sõnaveeb.
+lastemood mood
+teravatt vatt
