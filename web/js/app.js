@@ -3,8 +3,8 @@
  * Handles view routing (lobby <-> game) and orchestrates all modules.
  */
 
-import ScrabbleWebSocket from "./websocket.js?v=20261227y";
-import { closeBlankPicker, draggedSquare, initBoard, updateBoard, dropTile, showBlankPicker } from "./board.js?v=20261227y";
+import ScrabbleWebSocket from "./websocket.js?v=20261228d";
+import { closeBlankPicker, draggedSquare, initBoard, updateBoard, dropTile, showBlankPicker } from "./board.js?v=20261228d";
 import {
   chooseReturningLetter,
   clearSupplySelection,
@@ -15,11 +15,11 @@ import {
   isFromSupply,
   showCards,
   updateCard,
-} from "./card.js?v=20261227y";
-import { newsOf } from "./news.js?v=20261227y";
-import { finishLaying, firstMoveOnTheWay, initLaying, layMove, squaresOnTheWay, startLaying } from "./laying.js?v=20261227y";
-import { BAG_TIME, playArrival, playBag, playSignal, playTile, playTyping, setSound } from "./sound.js?v=20261227y";
-import { sortOf, squaresOf, stands } from "./pairs.js?v=20261227y";
+} from "./card.js?v=20261228d";
+import { newsOf } from "./news.js?v=20261228d";
+import { finishLaying, firstMoveOnTheWay, initLaying, layMove, squaresOnTheWay, startLaying } from "./laying.js?v=20261228d";
+import { BAG_TIME, playArrival, playBag, playSignal, playTile, playTyping, setSound } from "./sound.js?v=20261228d";
+import { sortOf, squaresOf, stands } from "./pairs.js?v=20261228d";
 import {
   initRack,
   setRackOfPairs,
@@ -34,11 +34,11 @@ import {
   resetRackOrder,
   shuffleRack,
   localToServerIdx,
-} from "./rack.js?v=20261227y";
-import { hideSlip, isSlipOpen, learnForms, toggleSlip } from "./slip.js?v=20261227y";
-import { EVENTS, fieldText, listOf, moveText, shortMoveText, storyOf } from "./story.js?v=20261227y";
-import { addMessage, addStoryMove, atEnd, colourClass, linkWords, typeMessage, typingTimes } from "./talk.js?v=20261227y";
-import { tileFace } from "./tile.js?v=20261227y";
+} from "./rack.js?v=20261228d";
+import { hideSlip, isSlipOpen, learnForms, toggleSlip } from "./slip.js?v=20261228d";
+import { EVENTS, fieldText, listOf, moveText, shortMoveText, storyOf } from "./story.js?v=20261228d";
+import { addMessage, addStoryMove, atEnd, colourClass, linkWords, typeMessage, typingTimes } from "./talk.js?v=20261228d";
+import { tileFace } from "./tile.js?v=20261228d";
 
 /* ------------------------------------------------------------------ */
 /*  State                                                              */

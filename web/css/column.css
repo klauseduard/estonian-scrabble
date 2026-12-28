@@ -31,10 +31,10 @@
   #game-view[data-board="candle"] {
     --hair: rgba(255, 226, 180, 0.15);
     --soft: #BFB09A;
-    --inside: #211710;
-    --plate: linear-gradient(rgba(255, 214, 160, 0.12), rgba(0, 0, 0, 0.3)), #6B4326 url("../img/wood.webp") center / 520px;
-    --box-frame: #5E3B20;
-    --box-line: #2A190D;
+    --inside: var(--wood-inside);
+    --plate: var(--wood-plate);
+    --box-frame: var(--wood-frame);
+    --box-line: var(--wood-line);
     --engraved: 0 1px 1px rgba(0, 0, 0, 0.8);
     --counter: #1B110A;
   }

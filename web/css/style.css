@@ -3,6 +3,12 @@
    ================================================================ */
 
 :root {
+  /* The wooden box: the column beside the board (column.css), and in the evening the form of the first page */
+  --wood-inside: #211710;
+  --wood-plate: linear-gradient(rgba(255, 214, 160, 0.12), rgba(0, 0, 0, 0.3)), #6B4326 url("../img/wood.webp") center / 520px;
+  --wood-frame: #5E3B20;
+  --wood-line: #2A190D;
+
   /* Board & background */
   --board-bg: #D4C4A8;
   --cell-empty: #E8DCC8;

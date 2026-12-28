@@ -1,10 +1,13 @@
 /* ================================================================
    The first page and the waiting room
-   A board by candlelight says what game this is, and what one can do stands on
-   its dark side. There are two shapes to press: a light tile starts a game, and
-   everything else has a fine line around it. A kind of game is shown by the
-   piece that it is played with, and the letters of a code lie down as tiles.
-   img/first.webp is 3:2; first-phone.webp is its left part, for phones.
+   A rack in front of a board says what game this is, and what one can do stands
+   beside it. By day the sun shines in, and the evening has the light of a candle
+   (js/daylight.js). There are two shapes to press: one that stands out starts a
+   game, and everything else has a fine line around it. A kind of game is shown by
+   the piece that it is played with, and the letters of a code lie down as tiles.
+   The pictures are renders of the game's own board, tiles and rug, and both lights
+   have the same view. Those for wide windows are 3:2 and leave their right third
+   to the form.
    ================================================================ */
 
 .first {
@@ -17,12 +20,25 @@
   --muted: #C9BEAE;
   --gold: #EFC57F;
   --ink: #1F1710;
+  --well: rgba(0, 0, 0, 0.35);           /* where something can be written or ticked */
+  --key: linear-gradient(#F3E1BB, #E6CB98);
+  --key-lit: linear-gradient(#F8E9C9, #ECD4A6);
+  --key-text: var(--ink);
+  --key-side: #B4945F;
+  --key-shade: rgba(0, 0, 0, 0.5);
+  --chosen: rgba(239, 197, 127, 0.75);   /* the line around what is chosen */
+  --focus: #FFD98F;
   --tile: linear-gradient(165deg, #FBF0D6, #EFDBB1);
   --control: 50px;
   --round: 8px;
 
+  --photo: url("../img/first-evening.webp");
+  --photo-phone: url("../img/first-evening-phone.webp");
+  --title: #FBF1DE;
+  --title-shadow: 0 1px 8px rgba(0, 0, 0, 0.7);
   --picture: 132vw;                      /* the width of the whole photo */
-  --shift: -3vw;
+  --shift: -1.5vw;
+  --drop: 0px;
 
   position: relative;
   min-height: var(--screen);
@@ -34,56 +50,55 @@
   -webkit-font-smoothing: antialiased;
 }
 
+/* By day: the sun on a wooden table, and the page is as pale as paper */
+[data-light="day"] .first {
+  --floor: #EFE3CD;
+  --line: #9A7F58;
+  --hair: rgba(90, 60, 25, 0.22);
+  --veil: rgba(120, 82, 36, 0.1);
+  --lit: rgba(196, 140, 60, 0.28);
+  --light: #2B1F13;
+  --muted: #5C4933;
+  --gold: #7A4E16;
+  --refused: #92201A;
+  --well: rgba(255, 252, 244, 0.75);
+  --key: linear-gradient(#8A4B24, #6F3917);
+  --key-lit: linear-gradient(#97552B, #7B401B);
+  --key-text: #FFF4E0;
+  --key-side: #4A250E;
+  --key-shade: rgba(60, 30, 10, 0.35);
+  --chosen: rgba(138, 84, 30, 0.7);
+  --focus: #9A4F14;
+  --title: #4A2A15;
+  --title-shadow: none;
+  --wordmark: brightness(0) invert(0.17) sepia(1) saturate(3) hue-rotate(-14deg);  /* the cream drawing in --title */
+  --photo: url("../img/first-day.webp");
+  --photo-phone: url("../img/first-day-phone.webp");
+  color-scheme: light;
+}
+
 /* ---- The photo ---- */
 
 .first__picture {
   position: absolute;
   inset: 0 0 auto;
-  height: 67vw;                          /* the flame, EESTI and SÕNAMÄNG */
+  height: 67vw;                          /* the board and the rack */
   overflow: hidden;
-  background: url("../img/first-phone.webp") var(--shift) 0 / calc(var(--picture) * 0.78125) auto no-repeat;
+  background: var(--photo-phone) var(--shift) var(--drop) / calc(var(--picture) * 0.78125) auto no-repeat;
 }
 .first__picture::after {
   content: "";
   position: absolute;
   inset: 0;
-  background: linear-gradient(transparent 72%, rgba(13, 11, 10, 0.65) 87%, var(--floor) 94%);
+  background: linear-gradient(transparent 72%, color-mix(in srgb, var(--floor) 65%, transparent) 87%, var(--floor) 94%);
 }
-/* Over the flame; it moves with the steps of the candle in surface.css */
-.first__glow {
-  position: absolute;
-  left: calc(var(--picture) * 0.2885 + var(--shift));
-  top: calc(var(--picture) * 0.038);
-  width: calc(var(--picture) * 0.36);
-  aspect-ratio: 1;
-  border-radius: 50%;
-  background: radial-gradient(closest-side, rgba(255, 196, 110, 0.34), rgba(255, 160, 70, 0.1) 45%, transparent);
-  transform: translate(-50%, -50%);
-  animation: glow 7.3s steps(3) infinite;
-}
-@keyframes glow {
-  0%, 100% { opacity: 0.8; }
-  7% { opacity: 0.95; }
-  13% { opacity: 0.66; }
-  19% { opacity: 0.9; }
-  31% { opacity: 0.82; }
-  38% { opacity: 1; }
-  44% { opacity: 0.7; }
-  47% { opacity: 0.55; }
-  52% { opacity: 0.86; }
-  66% { opacity: 0.93; }
-  74% { opacity: 0.74; }
-  81% { opacity: 0.97; }
-  90% { opacity: 0.8; }
-}
-
 /* ---- The column ---- */
 
 .first__page { position: relative; max-width: 480px; margin: 0 auto; padding: 64vw 20px 24px; }
-.first__title { font-size: 30px; font-weight: 600; line-height: 1.15; letter-spacing: -0.015em; color: #FBF1DE; text-shadow: 0 1px 12px #000000; }
+.first__title { font-size: 30px; font-weight: 600; line-height: 1.15; letter-spacing: -0.015em; color: var(--title); text-shadow: var(--title-shadow); }
 .first__sub { margin-top: 3px; color: var(--muted); }
 .wordmark { display: block; width: 9.45em; height: auto; }
-.first__title--name .wordmark { filter: drop-shadow(0 1px 8px rgba(0, 0, 0, 0.7)); }
+.first__title--name .wordmark { filter: var(--wordmark, drop-shadow(0 1px 8px rgba(0, 0, 0, 0.7))); }
 .first__title--name + .first__sub { margin-top: 8px; }
 .first h2 { margin-bottom: 10px; font-size: 1.2em; font-weight: 600; line-height: 1.3; }
 /* Four sizes: the title, a group, the text, and this one for whatever explains */
@@ -108,28 +123,28 @@
   line-height: 1.25;
   transition: background-color 0.15s, transform 0.1s;
 }
-.first .key:hover:not(:disabled) { filter: none; background-color: rgba(255, 236, 206, 0.13); }
+.first .key:hover:not(:disabled) { filter: none; background-color: var(--lit); }
 .first .key:active:not(:disabled) { transform: translateY(1px); }
 .first .key--main:not(:disabled) {
   border: 0;
-  /* As in the game (candle.css): darker than a letter tile, or it would outshine the flame */
-  background: linear-gradient(#F3E1BB, #E6CB98);
-  color: var(--ink);
-  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.6), 0 3px 0 #B4945F, 0 7px 12px rgba(0, 0, 0, 0.5);
+  /* As in the game (candle.css): darker than a letter tile */
+  background: var(--key);
+  color: var(--key-text);
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.6), 0 3px 0 var(--key-side), 0 7px 12px var(--key-shade);
 }
-.first .key--main:hover:not(:disabled) { background: linear-gradient(#F8E9C9, #ECD4A6); }
-.first .key--main:active:not(:disabled) { transform: translateY(2px); box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.6), 0 1px 0 #B4945F; }
+.first .key--main:hover:not(:disabled) { background: var(--key-lit); }
+.first .key--main:active:not(:disabled) { transform: translateY(2px); box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.6), 0 1px 0 var(--key-side); }
 .first .key:disabled { border-color: var(--hair); background: none; color: var(--muted); opacity: 1; }
 .first .key--wide { width: 100%; }
 .first__pair { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; }
 
-.first .field { height: var(--control); font-size: max(16px, 1em); border-color: var(--line); border-radius: var(--round); background: rgba(0, 0, 0, 0.35); }
+.first .field { height: var(--control); color: var(--light); font-size: max(16px, 1em); border-color: var(--line); border-radius: var(--round); background: var(--well); }
 .first .field::placeholder { color: var(--muted); }
 .first .field[aria-invalid="true"] { border-color: var(--refused); }
 
 .first :is(.key, summary, .kind):focus-visible,
-.first .check:has(input:focus-visible) { outline: 2px solid #FFD98F; outline-offset: 2px; }
-.first .field:focus { border-color: #FFD98F; box-shadow: 0 0 0 1px #FFD98F; }
+.first .check:has(input:focus-visible) { outline: 2px solid var(--focus); outline-offset: 2px; }
+.first .field:focus { border-color: var(--focus); box-shadow: 0 0 0 1px var(--focus); }
 
 /* ---- Letter tiles (tile.css), and the sign of Vormimäng beside them ---- */
 
@@ -161,7 +176,7 @@
   transition: background-color 0.15s, color 0.15s;
 }
 .kind:hover { color: var(--light); }
-.kind[aria-checked="true"] { background: var(--lit); box-shadow: inset 0 0 0 1px rgba(239, 197, 127, 0.75); color: var(--light); }
+.kind[aria-checked="true"] { background: var(--lit); box-shadow: inset 0 0 0 1px var(--chosen); color: var(--light); }
 /* One short line for each, so that a choice never moves the buttons below it */
 .kinds .kind-note { min-height: 1.4em; margin-top: 10px; }
 .first .kind-note { color: var(--muted); }
@@ -192,7 +207,7 @@
   border: 1px solid var(--line);
   border-radius: 5px;
   outline: 0;
-  background: rgba(0, 0, 0, 0.35);
+  background: var(--well);
   cursor: pointer;
 }
 .first .check input:checked { border-color: transparent; background: var(--tile); }
@@ -210,15 +225,15 @@
 .first .choice { display: grid; grid-auto-flow: column; grid-auto-columns: 1fr; gap: 4px; padding: 4px; border-radius: calc(var(--round) + 4px); background: var(--veil); }
 .first .choice + .choice { margin-top: 8px; }
 .first .choice .key { min-width: 0; min-height: 44px; padding: 0 4px; border: 0; background: none; color: var(--muted); font-weight: 400; }
-.first .choice .key[aria-checked="true"] { background: var(--lit); box-shadow: inset 0 0 0 1px rgba(239, 197, 127, 0.75); color: var(--light); }
+.first .choice .key[aria-checked="true"] { background: var(--lit); box-shadow: inset 0 0 0 1px var(--chosen); color: var(--light); }
 
 .join { display: flex; align-items: center; gap: 12px; margin-top: 16px; }
 .join label { flex: 1; line-height: 1.25; }
 .code { --piece: 38px; position: relative; display: flex; gap: 5px; border-radius: 4px; }
-.code .piece:empty { --tile-shadow: inset 0 0 0 1px var(--line); background: rgba(0, 0, 0, 0.35); }
+.code .piece:empty { --tile-shadow: inset 0 0 0 1px var(--line); background: var(--well); }
 .code input { position: absolute; inset: -6px 0; width: 100%; border: 0; outline: 0; background: none; color: transparent; caret-color: transparent; font-size: 16px; text-transform: uppercase; cursor: text; }
 .code input::selection { background: none; }
-.code:focus-within .piece--next { --ring: #FFD98F; }
+.code:focus-within .piece--next { --ring: var(--focus); }
 
 /* A game is being set up: no other tap counts */
 .lobby--busy { cursor: progress; }
@@ -231,7 +246,7 @@
 /* ---- The waiting room ---- */
 
 .waiting .first__head { display: flex; align-items: center; justify-content: space-between; gap: 16px; }
-.waiting .first__head .key { min-height: 44px; font-weight: 400; background: rgba(13, 11, 10, 0.6); }
+.waiting .first__head .key { min-height: 44px; font-weight: 400; background: color-mix(in srgb, var(--floor) 60%, transparent); }
 .waiting #waiting-kind { margin-top: 12px; }
 .waiting__code { --piece: 46px; display: flex; align-items: center; justify-content: space-between; gap: 12px; margin: 16px 0 14px; color: var(--muted); }
 .waiting__tiles { display: flex; gap: 5px; }
@@ -249,8 +264,8 @@
 .seat__role { align-self: start; color: var(--muted); font-size: 0.87em; line-height: 1.3; }
 .seat--you { background: var(--lit); }
 .seat--computer .piece { --tile-face: linear-gradient(160deg, #2F7E97, #1C5A6E); --tile-side: #164855; --tile-rim: #0D3039; --tile-letter: #FFFFFF; --tile-light: inset 0 1px 0 rgba(255, 255, 255, 0.3); }
-.seat--free { background: rgba(255, 236, 206, 0.035); }
-.seat--free .piece { background: rgba(255, 236, 206, 0.05); box-shadow: none; }
+.seat--free { background: color-mix(in srgb, var(--veil) 55%, transparent); }
+.seat--free .piece { background: var(--veil); box-shadow: none; }
 .waiting__computers { margin-top: 10px; }
 .waiting__computers .key { padding: 4px 8px; font-weight: 400; }
 .waiting__start { margin-top: 24px; }
@@ -258,13 +273,11 @@
 /* ---- Phones: little stands on these two pages, or everything must fit ---- */
 
 @media (max-width: 559px) {
-  .lobby--invited { --picture: 152vw; --shift: -10vw; }
-  .lobby--invited .first__picture { height: 77vw; }
-  .lobby--invited .first__page { padding-top: 74vw; }
-  .waiting { --picture: 150vw; --shift: -9vw; }
-  .waiting .first__picture { height: 30vw; }
+  /* Only the rack, because the players need the height */
+  .waiting { --drop: -24vw; }
+  .waiting .first__picture { height: 34vw; }
   .waiting .first__picture::after { background: linear-gradient(transparent 80%, var(--floor) 96%); }
-  .waiting .first__page { padding-top: 27vw; }
+  .waiting .first__page { padding-top: 31vw; }
 }
 @media (max-width: 374px) {
   .first { --control: 48px; }
@@ -277,9 +290,9 @@
 /* ---- A tablet held upright ---- */
 
 @media (min-width: 560px) {
-  .first { --picture: 100vw; --shift: 0px; }
-  .first__picture { height: 51vw; background: url("../img/first.webp") 0 0 / 100% auto no-repeat; }
-  .first__page { padding-top: 49.5vw; }
+  .first { --picture: 128vw; --shift: 0px; }
+  .first__picture { height: 60vw; }
+  .first__page { padding-top: 57vw; }
 }
 
 /* ---- A wide window: the photo is the page, and the column stands on its dark side ---- */
@@ -287,17 +300,23 @@
 @media (min-aspect-ratio: 5/4) and (min-width: 560px) {
   .first {
     --picture: max(100vw, calc(var(--screen) * 1.5));
-    --shift: calc(var(--picture) * -0.03);
     --column: clamp(300px, 29vw, 520px);
     --margin: clamp(20px, 4.4vw, 110px);
     --edge: calc(100% - var(--column) - var(--margin));
     --control: clamp(44px, calc(var(--screen) * 0.056), 58px);
     font-size: clamp(14px, calc(var(--screen) * 0.0172), 19px);
   }
-  /* A layer of its own and not a fixed background: iPhones scroll those */
-  .first__picture { position: fixed; inset: 0; height: auto; background-position: var(--shift) 0; background-size: var(--picture) auto; }
+  /* A layer of its own and not a fixed background: iPhones scroll those. The board and
+     the rack lie in the middle of the height, so a low window cuts off only the table */
+  .first__picture { position: fixed; inset: 0; height: auto; background: var(--photo) 0 50% / var(--picture) auto no-repeat; }
   /* The table fades out of the light, without an edge between the photo and the column */
-  .first__picture::after { background: linear-gradient(90deg, transparent calc(var(--edge) - 20%), rgba(13, 11, 10, 0.5) calc(var(--edge) - 8%), rgba(13, 11, 10, 0.9) var(--edge), rgba(13, 11, 10, 0.96) calc(var(--edge) + 9%)); }
+  .first__picture::after {
+    background: linear-gradient(90deg,
+      transparent calc(var(--edge) - 20%),
+      color-mix(in srgb, var(--floor) 50%, transparent) calc(var(--edge) - 8%),
+      color-mix(in srgb, var(--floor) 90%, transparent) var(--edge),
+      var(--floor) calc(var(--edge) + 9%));
+  }
   /* It begins at the top and does not stand in the middle: opened settings must not move the buttons */
   .first__page { width: var(--column); max-width: none; margin: 0 var(--margin) 0 auto; padding: clamp(14px, calc(var(--screen) * 0.075), 110px) 0 20px; }
   .first__title { font-size: 2.35em; }
@@ -312,17 +331,49 @@
   .code { --piece: 2.6em; }
   .seats { --piece: 2.4em; }
 }
+/* In the evening the form lies on the rug in a wooden box, like the column beside the board (column.css) */
+@media (min-aspect-ratio: 5/4) and (min-width: 560px) and (min-height: 520px) {
+  [data-light="evening"] .first { --inset: clamp(14px, 1.4vw, 22px); }
+  /* Only a little shade towards the box */
+  [data-light="evening"] .first__picture::after { background: linear-gradient(90deg, transparent 45%, rgba(13, 9, 6, 0.42) 82%); }
+  [data-light="evening"] .first__page {
+    width: calc(var(--column) + 2 * var(--inset));
+    min-height: calc(var(--screen) - 38px);
+    margin: 0 calc(var(--margin) - var(--inset)) 0 auto;
+    padding: 0 var(--inset) var(--inset);
+    border-radius: 3px;
+    background: var(--wood-inside);
+    box-shadow:
+      0 0 0 8px var(--wood-frame),
+      0 0 0 9px var(--wood-line),
+      0 4px 0 8px var(--wood-line),
+      8px 16px 34px 8px rgba(0, 0, 0, 0.55),
+      inset 0 0 0 1px var(--wood-line),
+      inset 0 0 26px rgba(0, 0, 0, 0.45);
+  }
+  [data-light="evening"] .first { padding: 14px 0 24px; }
+  [data-light="evening"] .first__head {
+    margin: 0 calc(var(--inset) * -1);
+    padding: 0.95em var(--inset) 0.8em;
+    border-radius: 3px 3px 0 0;
+    background: var(--wood-plate);
+    background-blend-mode: normal, soft-light;
+    box-shadow: 0 1px 0 var(--wood-line), 0 5px 12px rgba(0, 0, 0, 0.45);
+  }
+  [data-light="evening"] .first__title--name { margin-top: 0; }
+  [data-light="evening"] .first__sub { color: #D9CBB4; text-shadow: 0 1px 1px rgba(0, 0, 0, 0.8); }
+  [data-light="evening"] .kinds { margin-top: 1.1em; }
+}
 /* With a mouse no browser zooms into a small field, as iPhones do */
 @media (min-aspect-ratio: 5/4) and (min-width: 560px) and (pointer: fine) {
   .first .field { font-size: 1em; }
 }
 /* A phone on its side */
 @media (min-aspect-ratio: 5/4) and (min-width: 560px) and (max-height: 519px) {
-  .first { --column: clamp(300px, 41vw, 420px); --shift: calc(var(--picture) * -0.055); }
+  .first { --column: clamp(300px, 41vw, 420px); }
 }
 
 @media (prefers-reduced-motion: reduce) {
-  .first__glow { animation: none; }
   .kind, .first .key { transition: none; }
 }
 /* The browser draws no backgrounds here, so the typed code must be seen itself */
