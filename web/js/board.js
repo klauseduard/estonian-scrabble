@@ -8,8 +8,8 @@ import {
   ESTONIAN_LETTERS,
   PREMIUM_LABELS,
   PREMIUM_DESCRIPTIONS,
-} from "./constants.js?v=20261228d";
-import { tileFace } from "./tile.js?v=20261228d";
+} from "./constants.js?v=20261228e";
+import { tileFace } from "./tile.js?v=20261228e";
 
 /**
  * @typedef {object} BoardState

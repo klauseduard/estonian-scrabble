@@ -6,7 +6,7 @@
  * nothing in the game waits for them. finishLaying() ends the show at any time.
  */
 
-import { playSignal, playTile } from "./sound.js?v=20261228d";
+import { playSignal, playTile } from "./sound.js?v=20261228e";
 
 /* In milliseconds */
 const AFTER_SIGNAL = 620;

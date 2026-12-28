@@ -10,7 +10,7 @@ Mäng tunneb eesti sõnade käände- ja pöördevorme. Tähtede valik ja arv, ka
 
 | Avaleht | Ootesaal | Telefonis |
 |---|---|---|
-| ![Avaleht: mängulaud ja küünal](screenshots/web_first_page.webp) | ![Ootesaal: toa kood ja neli mängijat](screenshots/web_waiting_room.webp) | ![Sama mäng telefonis](screenshots/web_phone.webp) |
+| ![Avaleht päeval: mängulaud ja riiul sõnaga MÄNGIME](screenshots/web_first_page.webp) | ![Ootesaal õhtul: toa kood ja neli mängijat](screenshots/web_waiting_room.webp) | ![Sama mäng telefonis](screenshots/web_phone.webp) |
 
 ## Võimalused
 
@@ -127,7 +127,7 @@ Kui leiad vea või tahad midagi ette panna, kirjuta sellest [GitHubis](https://g
 
 ## Päritolu ja litsents
 
-See on hobiprojekt ja ühtlasi katse programmeerida tehisaru abil. Töölauaversioon valmis 2025. aastal Cursoriga, veebiversioon 2026. aastal Claude Code'iga. Avalehe küünlapildi tegi OpenAI Codex.
+See on hobiprojekt ja ühtlasi katse programmeerida tehisaru abil. Töölauaversioon valmis 2025. aastal Cursoriga, veebiversioon 2026. aastal Claude Code'iga.
 
 Koodi võib kasutada MIT-litsentsi tingimustel.
 

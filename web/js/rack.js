@@ -2,10 +2,10 @@
  * Tile rack rendering, drag-and-drop, and tap-to-select interaction.
  */
 
-import { getLetterPoints } from "./constants.js?v=20261228d";
-import { lettersOf, sortOf, stands } from "./pairs.js?v=20261228d";
-import { playRackTiles } from "./sound.js?v=20261228d";
-import { tileFace } from "./tile.js?v=20261228d";
+import { getLetterPoints } from "./constants.js?v=20261228e";
+import { lettersOf, sortOf, stands } from "./pairs.js?v=20261228e";
+import { playRackTiles } from "./sound.js?v=20261228e";
+import { tileFace } from "./tile.js?v=20261228e";
 
 /** How long a tile slides to its new place on the rack, in milliseconds. */
 const SLIDE = 200;
