@@ -58,6 +58,10 @@ _NOT_IN_SNAPSHOT = frozenset(
 )
 
 
+# Beyond the limit of a chess clock, each started step of so many seconds costs a point
+SECONDS_PER_POINT = 6
+
+
 def lay_seconds(tiles: int) -> float:
     """So long the pages of the others need to lay a move tile by tile (web/js/laying.js)."""
     return 1.0 + 0.3 * (tiles - 1)
@@ -106,8 +110,8 @@ class Room:
         self._turn_deadline: Optional[float] = None  # of time.monotonic
         self._turn_time_left: Optional[int] = None  # of a turn that a challenge interrupted
         # Optional chess clock (issue #39): total seconds per player.
-        # clock_remaining may go negative — overtime is penalized 10 points
-        # per started minute at game end, per tournament rules.
+        # clock_remaining may go negative — overtime costs
+        # points at the end of the game (time_penalties).
         self.game_time_limit: Optional[int] = None
         self.clock_remaining: List[float] = []
         self._clock_running_for: Optional[int] = None
@@ -480,14 +484,18 @@ class Room:
         }
 
     def time_penalties(self) -> Optional[List[int]]:
-        """Overtime penalties at game end: 10 points per started minute."""
+        """What the overtime costs at the end of the game, for each player.
+
+        Tournaments take 10 points for each started minute, because people count
+        there. The rate is the same here, but in steps of one point, so a single
+        second does not cost ten. The page shows whole seconds and counts from
+        them (pointsLost in web/js/clock.js), so this does too.
+        """
         if not self.game_time_limit or not self.clock_remaining:
             return None
         self.stop_clock()
-        return [
-            int(-(-max(0.0, -r) // 60)) * 10  # ceil(overtime / 60) * 10
-            for r in self.clock_remaining
-        ]
+        overtime = (max(0, -int(round(left))) for left in self.clock_remaining)
+        return [-(-seconds // SECONDS_PER_POINT) for seconds in overtime]
 
     async def broadcast(self, message: Dict[str, Any], exclude: Optional[WebSocket] = None):
         """Send a JSON message to all connected players, optionally excluding one."""

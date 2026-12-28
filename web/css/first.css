@@ -142,7 +142,7 @@
 .first .field::placeholder { color: var(--muted); }
 .first .field[aria-invalid="true"] { border-color: var(--refused); }
 
-.first :is(.key, summary, .kind):focus-visible,
+.first :is(.key, .settings, .kind):focus-visible,
 .first .check:has(input:focus-visible) { outline: 2px solid var(--focus); outline-offset: 2px; }
 .first .field:focus { border-color: var(--focus); box-shadow: 0 0 0 1px var(--focus); }
 
@@ -214,14 +214,10 @@
 .first .check input:checked::before { content: ""; width: 6px; height: 11px; margin-top: -3px; border: solid var(--ink); border-width: 0 2px 2px 0; transform: rotate(45deg); }
 .first__create > .check { margin-top: 6px; }
 
-/* Most games need none of the settings, so they wait behind one line, which tells what holds */
-.settings { border-top: 1px solid var(--hair); border-bottom: 1px solid var(--hair); }
-.settings summary { display: flex; align-items: center; gap: 12px; min-height: 48px; border-radius: 4px; cursor: pointer; list-style: none; }
-.settings summary::-webkit-details-marker { display: none; }
-.settings summary::after { content: ""; flex: none; width: 8px; height: 8px; margin: -5px 3px 0 0; border: solid var(--muted); border-width: 0 1.5px 1.5px 0; transform: rotate(45deg); }
-.settings[open] summary::after { margin-top: 4px; transform: rotate(225deg); }
+/* Most games need none of the settings, so they wait in a window (time.css) behind one line, which tells what holds */
+.settings { display: flex; align-items: center; gap: 12px; width: 100%; min-height: 48px; padding: 0; border: solid var(--hair); border-width: 1px 0; background: none; color: inherit; font: inherit; text-align: left; cursor: pointer; }
+.settings::after { content: ""; flex: none; width: 8px; height: 8px; margin-right: 3px; border: solid var(--muted); border-width: 1.5px 1.5px 0 0; transform: rotate(45deg); }
 .settings__now { flex: 1; text-align: right; color: var(--muted); }
-.settings[open] { padding-bottom: 8px; }
 .first .choice { display: grid; grid-auto-flow: column; grid-auto-columns: 1fr; gap: 4px; padding: 4px; border-radius: calc(var(--round) + 4px); background: var(--veil); }
 .first .choice + .choice { margin-top: 8px; }
 .first .choice .key { min-width: 0; min-height: 44px; padding: 0 4px; border: 0; background: none; color: var(--muted); font-weight: 400; }
@@ -317,7 +313,7 @@
       color-mix(in srgb, var(--floor) 90%, transparent) var(--edge),
       var(--floor) calc(var(--edge) + 9%));
   }
-  /* It begins at the top and does not stand in the middle: opened settings must not move the buttons */
+  /* It begins at the top and does not stand in the middle: the buttons stay where they are on every page */
   .first__page { width: var(--column); max-width: none; margin: 0 var(--margin) 0 auto; padding: clamp(14px, calc(var(--screen) * 0.075), 110px) 0 20px; }
   .first__title { font-size: 2.35em; }
   /* Two lines are higher than the old name in one line, and the buttons below must stay on the screen */

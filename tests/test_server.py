@@ -18,7 +18,13 @@ from game.forms import FormIndexUnavailableError
 from game.state import GameState
 from server import app as app_module
 from server.open_move import OpenMove
-from server.room import Room, RoomManager, _generate_room_code, lay_seconds
+from server.room import (
+    SECONDS_PER_POINT,
+    Room,
+    RoomManager,
+    _generate_room_code,
+    lay_seconds,
+)
 from server.serialization import serialize_game_over, serialize_game_state
 from server.word_log import WordLog
 
@@ -570,14 +576,14 @@ class TestChessClock(unittest.TestCase):
         return room
 
     def test_create_room_accepts_allowed_budgets(self):
-        for limit in (600, 900, 1500):
+        for limit in (300, 600, 900, 1500):
             with self.subTest(limit=limit):
                 room = self._make_started_room(game_time_limit=limit)
                 self.assertEqual(room.game_time_limit, limit)
                 self.assertEqual(room.clock_remaining, [float(limit)] * 2)
 
     def test_create_room_rejects_invalid_budgets(self):
-        for limit in (300, 599, "900", True, -600):
+        for limit in (240, 599, "900", True, -600):
             with self.subTest(limit=limit):
                 room = self._make_started_room(game_time_limit=limit)
                 self.assertIsNone(room.game_time_limit)
@@ -611,12 +617,17 @@ class TestChessClock(unittest.TestCase):
         self.assertEqual(snap["running_for"], 1)
         self.assertEqual(len(snap["remaining"]), 2)
 
-    def test_time_penalties_ten_points_per_started_minute(self):
+    def test_each_started_six_seconds_of_overtime_cost_a_point(self):
         room = self._make_started_room(game_time_limit=600)
-        room.clock_remaining = [-1.0, 130.0]  # 1s overtime vs no overtime
-        self.assertEqual(room.time_penalties(), [10, 0])
-        room.clock_remaining = [-61.0, -120.0]  # 2nd minute started vs exactly 2 min
-        self.assertEqual(room.time_penalties(), [20, 20])
+        for left, points in ((130, 0), (0, 0), (-1, 1), (-6, 1), (-7, 2), (-60, 10), (-150, 25)):
+            with self.subTest(left=left):
+                room.clock_remaining = [float(left), 130.0]
+                self.assertEqual(room.time_penalties(), [points, 0])
+
+    def test_the_penalty_agrees_with_the_seconds_that_the_page_shows(self):
+        room = self._make_started_room(game_time_limit=600)
+        room.clock_remaining = [-6.4, -0.3]  # shown as 0:06 and 0:00
+        self.assertEqual(room.time_penalties(), [1, 0])
 
     def test_game_over_payload_applies_penalties(self):
         from server.serialization import serialize_game_over
@@ -678,6 +689,15 @@ class TestChessClock(unittest.TestCase):
         room._clock_started_at -= 10
         room.stop_clock()
         self.assertAlmostEqual(room.clock_remaining[0], 590, delta=1)
+
+    def test_the_page_counts_the_penalty_and_the_limits_as_the_server_does(self):
+        scripts = Path(__file__).parent.parent / "web" / "js"
+        step = re.search(r"SECONDS_PER_POINT = (\d+);", (scripts / "clock.js").read_text("utf-8"))
+        self.assertEqual(int(step.group(1)), SECONDS_PER_POINT)
+        offered = re.findall(r"values: \[([\d, ]+)\]", (scripts / "time.js").read_text("utf-8"))
+        turn, game = ({int(n) for n in values.split(",")} for values in offered)
+        self.assertEqual(turn, app_module._TURN_TIME_LIMITS)
+        self.assertEqual(game, app_module._GAME_TIME_LIMITS)
 
     def test_the_server_waits_as_long_as_the_page_lays_the_tiles(self):
         script = (Path(__file__).parent.parent / "web" / "js" / "laying.js").read_text("utf-8")

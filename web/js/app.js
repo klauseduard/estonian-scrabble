@@ -3,7 +3,7 @@
  * Handles view routing (lobby <-> game) and orchestrates all modules.
  */
 
-import ScrabbleWebSocket from "./websocket.js?v=20261229d";
+import ScrabbleWebSocket from "./websocket.js?v=20261229f";
 import {
   draggedSquare,
   dropTile,
@@ -15,7 +15,7 @@ import {
   showDirection,
   slideTile,
   updateBoard,
-} from "./board.js?v=20261229d";
+} from "./board.js?v=20261229f";
 import {
   chooseReturningLetter,
   clearSupplySelection,
@@ -26,13 +26,15 @@ import {
   isFromSupply,
   showCards,
   updateCard,
-} from "./card.js?v=20261229d";
-import { dial, formatTime, pointsLost, sandglass, secondsLeft } from "./clock.js?v=20261229d";
-import { stepFor } from "./typing.js?v=20261229d";
-import { newsOf } from "./news.js?v=20261229d";
-import { finishLaying, firstMoveOnTheWay, initLaying, layMove, squaresOnTheWay, startLaying } from "./laying.js?v=20261229d";
-import { BAG_TIME, playArrival, playBag, playSignal, playTile, playTyping, setSound } from "./sound.js?v=20261229d";
-import { sortOf, squaresOf, stands } from "./pairs.js?v=20261229d";
+} from "./card.js?v=20261229f";
+import { choose, chooseWithArrows } from "./choice.js?v=20261229f";
+import { initTimeWindow } from "./time.js?v=20261229f";
+import { dial, formatTime, pointsLost, sandglass, secondsLeft } from "./clock.js?v=20261229f";
+import { stepFor } from "./typing.js?v=20261229f";
+import { newsOf } from "./news.js?v=20261229f";
+import { finishLaying, firstMoveOnTheWay, initLaying, layMove, squaresOnTheWay, startLaying } from "./laying.js?v=20261229f";
+import { BAG_TIME, playArrival, playBag, playSignal, playTile, playTyping, setSound } from "./sound.js?v=20261229f";
+import { sortOf, squaresOf, stands } from "./pairs.js?v=20261229f";
 import {
   initRack,
   setRackOfPairs,
@@ -50,11 +52,11 @@ import {
   resetRackOrder,
   shuffleRack,
   localToServerIdx,
-} from "./rack.js?v=20261229d";
-import { hideSlip, isSlipOpen, learnForms, toggleSlip } from "./slip.js?v=20261229d";
-import { EVENTS, fieldText, listOf, moveText, shortMoveText, storyOf } from "./story.js?v=20261229d";
-import { addMessage, addStoryMove, atEnd, colourClass, linkWords, typeMessage, typingTimes } from "./talk.js?v=20261229d";
-import { tileFace } from "./tile.js?v=20261229d";
+} from "./rack.js?v=20261229f";
+import { hideSlip, isSlipOpen, learnForms, toggleSlip } from "./slip.js?v=20261229f";
+import { EVENTS, fieldText, listOf, moveText, shortMoveText, storyOf } from "./story.js?v=20261229f";
+import { addMessage, addStoryMove, atEnd, colourClass, linkWords, typeMessage, typingTimes } from "./talk.js?v=20261229f";
+import { tileFace } from "./tile.js?v=20261229f";
 
 /* ------------------------------------------------------------------ */
 /*  State                                                              */
@@ -144,7 +146,6 @@ const DEFAULT_TITLE = "Eesti Scrabble";
 
 /** Texts that code inserts in more than one place or chooses between. */
 const TEXT = {
-  settings: { none: "Ajapiiranguta", turn: "Käiguaeg", game: "Malekell" },
   withHints: "vihjetega",
   host: "mängujuht",
   you: "sina",
@@ -204,7 +205,7 @@ const TEXT = {
   chooseTiles: () => `Vali ${_isDomino() ? "klotsid" : "tähed"}, mille tahad vahetada.`,
   exchangeSome: (n) => (_isDomino() ? `Vaheta ${n} klots${n === 1 ? "" : "i"}` : `Vaheta ${n} täh${n === 1 ? "t" : "te"}`),
   kinds: { forms: "vormimäng", domino: "doomino" },
-  timeIsOver: "Su aeg sai otsa. Võid edasi mängida, aga iga alanud minuti eest läheb maha 10 punkti.",
+  timeIsOver: "Su aeg sai otsa. Võid edasi mängida, aga iga alanud 6 sekundi eest läheb maha 1 punkt.",
   gameOver: (winners) => `Mäng on läbi. ${winners.length === 1 ? "Võitis" : "Võitsid"} ${listOf(winners)}.`,
   hintPending: "Mäng otsib sõna...",
   noTile: (letter) => (_isDomino() ? `Sul ei ole klotsi, millel oleks ainult ${letter}.` : `Sul ei ole tähte ${letter}.`),
@@ -1541,7 +1542,7 @@ function _renderGameOver(scores) {
     notes.push("Tähed: allesjäänud tähtede väärtus lahutatakse skoorist. " +
       "Boonus: tühjaks mänginud mängija saab teiste allesjäänud tähtede väärtuse.");
   }
-  if (hasPenalty) notes.push("Aeg: pärast aja otsasaamist läheb iga alanud minuti eest maha 10 punkti.");
+  if (hasPenalty) notes.push("Aeg: kui mängija aeg saab otsa, läheb iga alanud 6 sekundi eest maha 1 punkt.");
   gameOverScores.replaceChildren(heading, table, ...notes.map((text) =>
     Object.assign(document.createElement("p"), { className: "game-over-note", textContent: text })));
   _showResult(true);
@@ -1882,86 +1883,21 @@ const waitingPublicToggle = document.getElementById("waiting-public-toggle");
 waitingPublicToggle.addEventListener("change", () => ws.setPublic(waitingPublicToggle.checked));
 const hintsToggle = document.getElementById("hints-toggle");
 
-/* --- Time control: the mode, then the value --- */
+/* --- The settings of a game: how time is counted, and the hints --- */
 
-const timerModeRow = document.getElementById("timer-mode-row");
-const timerValueRow = document.getElementById("timer-value-row");
+const timeDialog = document.getElementById("time-dialog");
+const timeLimit = initTimeWindow(timeDialog, () => _showSettings());
 
-/** Per-turn vs chess-clock options: [seconds, label] */
-const TIMER_VALUES = {
-  turn: [[60, "1 min"], [120, "2 min"], [300, "5 min"]],
-  game: [[600, "10 min"], [900, "15 min"], [1500, "25 min"]],
-};
-
-/** What holds, on the closed line of the settings: "Käiguaeg 2 min · vihjetega". */
+/** What holds, on the line that opens the settings: "Käiguaeg 2 min · vihjetega". */
 function _showSettings() {
-  const value = (TIMER_VALUES[timerMode] || []).find(([seconds]) => seconds === timerSeconds);
-  const time = value ? `${TEXT.settings[timerMode]} ${value[1]}` : TEXT.settings.none;
-  document.getElementById("settings-now").textContent = [time, ...(hintsToggle.checked ? [TEXT.withHints] : [])].join(" · ");
+  document.getElementById("settings-now").textContent =
+    [timeLimit.name(), ...(hintsToggle.checked ? [TEXT.withHints] : [])].join(" · ");
 }
 hintsToggle.addEventListener("change", _showSettings);
-
-let timerMode = "none";
-let timerSeconds = null;
-
-/** Mark one choice of a group; only that one is reached by Tab, and the arrow keys go on from there. */
-function _choose(row, chosen) {
-  row.querySelectorAll("[role=radio]").forEach((choice) => {
-    choice.setAttribute("aria-checked", String(choice === chosen));
-    choice.tabIndex = choice === chosen ? 0 : -1;
-  });
-}
-
-function _chooseWithArrows(row) {
-  row.addEventListener("keydown", (e) => {
-    const step = { ArrowRight: 1, ArrowDown: 1, ArrowLeft: -1, ArrowUp: -1 }[e.key];
-    if (!step) return;
-    e.preventDefault();
-    const choices = [...row.querySelectorAll("[role=radio]:not(.hidden)")];
-    const next = choices[(choices.indexOf(document.activeElement) + step + choices.length) % choices.length];
-    next.focus();
-    next.click();
-  });
-}
-
-function _renderTimerValueRow() {
-  while (timerValueRow.firstChild) timerValueRow.removeChild(timerValueRow.firstChild);
-  if (timerMode === "none") {
-    timerValueRow.classList.add("hidden");
-    timerSeconds = null;
-    return;
-  }
-  timerValueRow.classList.remove("hidden");
-  for (const [seconds, label] of TIMER_VALUES[timerMode]) {
-    const choice = document.createElement("button");
-    choice.type = "button";
-    choice.className = "key";
-    choice.setAttribute("role", "radio");
-    choice.setAttribute("aria-checked", String(seconds === timerSeconds));
-    choice.textContent = label;
-    choice.addEventListener("click", () => {
-      timerSeconds = seconds;
-      _choose(timerValueRow, choice);
-      _showSettings();
-    });
-    timerValueRow.appendChild(choice);
-  }
-  _choose(timerValueRow, timerValueRow.querySelector('[aria-checked="true"]'));
-}
-
-timerModeRow.querySelectorAll("[role=radio]").forEach((choice) => {
-  choice.addEventListener("click", () => {
-    timerMode = choice.dataset.mode;
-    /* Default to the first option of the newly chosen mode */
-    timerSeconds = timerMode === "none" ? null : TIMER_VALUES[timerMode][0][0];
-    _choose(timerModeRow, choice);
-    _renderTimerValueRow();
-    _showSettings();
-  });
-});
-_choose(timerModeRow, timerModeRow.querySelector('[aria-checked="true"]'));
-for (const row of [timerModeRow, timerValueRow]) _chooseWithArrows(row);
 _showSettings();
+
+document.getElementById("settings-btn").addEventListener("click", () => _openWindow(timeDialog));
+timeDialog.querySelectorAll("[data-close]").forEach((button) => button.addEventListener("click", () => timeDialog.close()));
 
 /* --- Classic or with the forms; the browser keeps the choice for the next game --- */
 
@@ -1973,11 +1909,11 @@ function _chooseKind(kind) {
   const chosen = kindRow.querySelector(`[data-kind="${kind}"]`);
   if (!chosen) return;  /* nothing saved yet */
   kindOfGame = kind;
-  _choose(kindRow, chosen);
+  choose(kindRow, chosen);
   _showNote(document.getElementById("kind-lines"), kind);
 }
 _chooseKind(kindOfGame);
-_chooseWithArrows(kindRow);
+chooseWithArrows(kindRow);
 
 kindRow.querySelectorAll("[role=radio]").forEach((choice) => {
   choice.addEventListener("click", () => {
@@ -2000,15 +1936,10 @@ function _offerKinds(kinds) {
   if (!kinds.includes(chosen.dataset.kind)) _chooseKind("classic");
 }
 
-/** The chosen time limits: [per turn, per game]; at most one is set. */
-function _timeLimits() {
-  return [timerMode === "turn" ? timerSeconds : null, timerMode === "game" ? timerSeconds : null];
-}
-
 async function _playAgainstComputer(difficulty) {
   _clearLobbyErrors();
   if (!(await _connectFromLobby(difficulty))) return;
-  ws.createRoom(nameInput.value.trim() || TEXT.soloName, false, ..._timeLimits(), true, kindOfGame);
+  ws.createRoom(nameInput.value.trim() || TEXT.soloName, false, ...timeLimit.limits(), true, kindOfGame);
 }
 
 document.getElementById("solo-easy-btn").addEventListener("click", () => {
@@ -2023,7 +1954,7 @@ createBtn.addEventListener("click", async () => {
   if (!name) return;
   _clearLobbyErrors();
   if (!(await _connectFromLobby())) return;
-  ws.createRoom(name, publicToggle.checked, ..._timeLimits(), hintsToggle.checked, kindOfGame);
+  ws.createRoom(name, publicToggle.checked, ...timeLimit.limits(), hintsToggle.checked, kindOfGame);
 });
 
 /* A friend who opened an invitation has only the name to enter */
@@ -2225,7 +2156,7 @@ looksPanel.addEventListener("close", () => looksBtn.setAttribute("aria-expanded"
 document.getElementById("looks-close").addEventListener("click", () => looksPanel.close());
 
 /* A tap beside the window closes it */
-for (const dialog of [infoModal, looksPanel]) {
+for (const dialog of [infoModal, looksPanel, timeDialog]) {
   dialog.addEventListener("click", (e) => {
     if (e.target === dialog) dialog.close();
   });

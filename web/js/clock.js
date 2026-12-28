@@ -27,9 +27,12 @@ export function secondsLeft(clocks, i, current, now) {
   return Math.max(0, Math.round(clocks.turn) - passed);
 }
 
-/** What a chess clock costs so far; the server counts the same at the end (Room.time_penalties). */
-export function pointsLost(seconds) {
-  return seconds < 0 ? Math.ceil(-seconds / 60) * 10 : 0;
+/** Beyond the limit, each started step of so many seconds costs a point; server/room.py has the same. */
+export const SECONDS_PER_POINT = 6;
+
+/** What a chess clock costs so far. @param {number} left - the seconds that are left, below zero beyond the limit */
+export function pointsLost(left) {
+  return left < 0 ? Math.ceil(-left / SECONDS_PER_POINT) : 0;
 }
 
 export function formatTime(seconds) {

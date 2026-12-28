@@ -27,8 +27,8 @@ test("without a limit there is no clock", () => {
   assert.equal(secondsLeft({ at: 0, waits: 0, turn: null, game: null }, 0, 0, 1000), null);
 });
 
-test("each started minute beyond the limit costs ten points, as the server counts them", () => {
-  assert.deepEqual([10, 0, -1, -60, -61, -120, -121].map(pointsLost), [0, 0, 10, 10, 20, 20, 30]);
+test("each started six seconds beyond the limit cost a point, as the server counts them", () => {
+  assert.deepEqual([130, 0, -1, -6, -7, -60, -150].map(pointsLost), [0, 0, 1, 1, 2, 10, 25]);
 });
 
 test("the time as text", () => {
