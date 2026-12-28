@@ -2,11 +2,11 @@
  * Tile rack rendering, drag-and-drop, and tap-to-select interaction.
  */
 
-import { getLetterPoints } from "./constants.js?v=20261228j";
-import { keyGroup } from "./keys.js?v=20261228j";
-import { lettersOf, sortOf, stands } from "./pairs.js?v=20261228j";
-import { playRackTiles } from "./sound.js?v=20261228j";
-import { tileFace } from "./tile.js?v=20261228j";
+import { getLetterPoints } from "./constants.js?v=20261228k";
+import { keyGroup } from "./keys.js?v=20261228k";
+import { lettersOf, sortOf, stands } from "./pairs.js?v=20261228k";
+import { playRackTiles } from "./sound.js?v=20261228k";
+import { tileFace } from "./tile.js?v=20261228k";
 
 /** How long a tile slides to its new place on the rack, in milliseconds. */
 const SLIDE = 200;
@@ -91,7 +91,7 @@ export function initRack(container, callbacks) {
   rackEl.setAttribute("aria-label", "Sinu täheriiul");
   /* The pairs of Doomino lie in two rows, and not in the order of the page */
   keys = keyGroup(rackEl, () => [...rackEl.querySelectorAll(".rack-tile")]
-    .sort((a, b) => a.offsetTop - b.offsetTop || a.offsetLeft - b.offsetLeft));
+    .sort((a, b) => a.offsetTop - b.offsetTop || a.offsetLeft - b.offsetLeft), { carry: _carryTile });
   container.appendChild(rackEl);
 }
 
@@ -386,6 +386,14 @@ function _reorderTile(fromIdx, toIdx) {
   order.splice(toIdx, 0, ...order.splice(fromIdx, 1));
   _rearrange(order);
   playRackTiles([SLIDE]);
+}
+
+/** The keyboard takes a tile to the place of its neighbour, as dragging it there does. */
+function _carryTile(tile, neighbour) {
+  const [from, to] = [tile, neighbour].map((el) => Number(el.dataset.idx));
+  if (exchangeMode || !_canSwap(from, to)) return false;
+  _reorderTile(from, to);
+  return true;
 }
 
 /**

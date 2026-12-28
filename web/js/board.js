@@ -8,9 +8,9 @@ import {
   ESTONIAN_LETTERS,
   PREMIUM_LABELS,
   PREMIUM_DESCRIPTIONS,
-} from "./constants.js?v=20261228j";
-import { keyGroup } from "./keys.js?v=20261228j";
-import { tileFace } from "./tile.js?v=20261228j";
+} from "./constants.js?v=20261228k";
+import { keyGroup } from "./keys.js?v=20261228k";
+import { tileFace } from "./tile.js?v=20261228k";
 
 /**
  * @typedef {object} BoardState
@@ -162,7 +162,7 @@ export function initBoard(container, callbacks) {
   }
 
   const cells = [...boardEl.querySelectorAll(".cell")];
-  keys = keyGroup(boardEl, () => cells, 15);
+  keys = keyGroup(boardEl, () => cells, { columns: 15 });
   keys.startAt(7 * 15 + 7);
   container.appendChild(boardEl);
 }
