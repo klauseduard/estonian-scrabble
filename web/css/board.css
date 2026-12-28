@@ -20,6 +20,8 @@
   filter: brightness(0.87) saturate(0.9);  /* not opacity: what lies under the board would show through */
 }
 
+.board__row { display: contents; }
+
 /* ---- Cells ---- */
 
 .cell {
@@ -37,6 +39,12 @@
 .cell:hover {
   filter: brightness(1.05);
 }
+
+/* Where the keyboard is: dark and light, because the squares and tiles are both */
+.cell:focus-visible { z-index: 2; outline: 3px solid #FFFFFF; box-shadow: 0 0 0 5px #1B120C; }
+/* A tile of the 3D view stands above its square and would hide the ring */
+.cell:focus-visible:has(.board-tile) { outline: none; box-shadow: none; }
+.cell:focus-visible .board-tile { outline: 3px solid #FFFFFF; box-shadow: 0 0 0 5px #1B120C, var(--tile-shadow); }
 
 .cell--drop-target {
   background: rgba(136, 204, 136, 0.3) !important;

@@ -2,16 +2,20 @@
  * Tile rack rendering, drag-and-drop, and tap-to-select interaction.
  */
 
-import { getLetterPoints } from "./constants.js?v=20261228i";
-import { lettersOf, sortOf, stands } from "./pairs.js?v=20261228i";
-import { playRackTiles } from "./sound.js?v=20261228i";
-import { tileFace } from "./tile.js?v=20261228i";
+import { getLetterPoints } from "./constants.js?v=20261228j";
+import { keyGroup } from "./keys.js?v=20261228j";
+import { lettersOf, sortOf, stands } from "./pairs.js?v=20261228j";
+import { playRackTiles } from "./sound.js?v=20261228j";
+import { tileFace } from "./tile.js?v=20261228j";
 
 /** How long a tile slides to its new place on the rack, in milliseconds. */
 const SLIDE = 200;
 
 /** @type {HTMLElement|null} */
 let rackEl = null;
+
+/** The tiles, for the keyboard. */
+let keys = null;
 
 /**
  * A letter, or the place that a tile on the board left empty. The other tiles
@@ -82,9 +86,18 @@ export function initRack(container, callbacks) {
 
   rackEl = document.createElement("div");
   rackEl.className = "rack";
-  rackEl.setAttribute("role", "list");
+  rackEl.setAttribute("role", "listbox");
+  rackEl.setAttribute("aria-orientation", "horizontal");
   rackEl.setAttribute("aria-label", "Sinu täheriiul");
+  /* The pairs of Doomino lie in two rows, and not in the order of the page */
+  keys = keyGroup(rackEl, () => [...rackEl.querySelectorAll(".rack-tile")]
+    .sort((a, b) => a.offsetTop - b.offsetTop || a.offsetLeft - b.offsetLeft));
   container.appendChild(rackEl);
+}
+
+/** Go to the tile where the player was last with the keyboard. */
+export function focusRack() {
+  keys.focus();
 }
 
 /**
@@ -172,7 +185,10 @@ export function dropRackTiles(places, delay) {
 }
 
 function _drawRack() {
-  if (!rackEl) return;
+  if (rackEl) keys.redraw(_drawPlaces);
+}
+
+function _drawPlaces() {
   currentRack = localRackOrder;
 
   /* Clear existing children safely */
@@ -208,19 +224,14 @@ function _drawRack() {
     const tile = document.createElement("div");
     tile.className = "tile rack-tile";
     tile.dataset.idx = String(idx);
-    tile.setAttribute("role", "listitem");
+    tile.setAttribute("role", "option");
     tile.setAttribute("draggable", "true");
-    tile.setAttribute("tabindex", "0");
 
     if (letter === "_") {
       tile.classList.add("tile--blank");
     }
 
-    if (exchangeMode && exchangeSelection.has(idx)) {
-      tile.classList.add("rack-tile--exchange-selected");
-    } else if (!exchangeMode && selectedTileIdx === idx) {
-      tile.classList.add("rack-tile--selected");
-    }
+    _showChoice(tile, idx);
 
     const points = [...lettersOf(letter)].map(getLetterPoints);
     if (sort) {
@@ -427,6 +438,7 @@ export function setExchangeMode(enabled) {
   selectedTileIdx = null;
   if (rackEl) {
     rackEl.classList.toggle("rack--exchange-mode", enabled);
+    rackEl.setAttribute("aria-multiselectable", String(enabled));
   }
   _drawRack();
 }
@@ -539,12 +551,13 @@ function _handleTileClick(idx) {
 /** Refresh the visual selection state without rebuilding DOM. */
 function _refreshSelection() {
   if (!rackEl) return;
-  rackEl.querySelectorAll(".rack-tile").forEach((tile) => {
-    const idx = parseInt(tile.dataset.idx, 10);
-    tile.classList.toggle("rack-tile--selected", !exchangeMode && selectedTileIdx === idx);
-    tile.classList.toggle(
-      "rack-tile--exchange-selected",
-      exchangeMode && exchangeSelection.has(idx)
-    );
-  });
+  rackEl.querySelectorAll(".rack-tile").forEach((tile) => _showChoice(tile, parseInt(tile.dataset.idx, 10)));
+}
+
+/** Show on a tile whether it is chosen, for the board or for an exchange. */
+function _showChoice(tile, idx) {
+  const isChosen = exchangeMode ? exchangeSelection.has(idx) : selectedTileIdx === idx;
+  tile.classList.toggle("rack-tile--selected", isChosen && !exchangeMode);
+  tile.classList.toggle("rack-tile--exchange-selected", isChosen && exchangeMode);
+  tile.setAttribute("aria-selected", String(isChosen));
 }
