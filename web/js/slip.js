@@ -5,7 +5,7 @@
  * *väi*, so the slip lists every reading and chooses none.
  */
 
-import { describeReadings } from "./forms.js?v=20261228m";
+import { describeReadings } from "./forms.js?v=20261228n";
 
 const TEXT = {
   slip: (word) => `Mis sõna on ${word}?`,
