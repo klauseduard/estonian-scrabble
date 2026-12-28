@@ -53,8 +53,18 @@ _NOT_IN_SNAPSHOT = frozenset(
         "_turn_deadline",
         "_clock_running_for",
         "_clock_started_at",
+        "_tiles_lie_at",
     }
 )
+
+
+# Beyond the limit of a chess clock, each started step of so many seconds costs a point
+SECONDS_PER_POINT = 6
+
+
+def lay_seconds(tiles: int) -> float:
+    """So long the pages of the others need to lay a move tile by tile (web/js/laying.js)."""
+    return 1.0 + 0.3 * (tiles - 1)
 
 
 class Room:
@@ -97,15 +107,18 @@ class Room:
         # Optional per-turn time limit in seconds (issue #38); None = untimed
         self.turn_time_limit: Optional[float] = None
         self._turn_timer_task: Optional[Any] = None  # asyncio.Task
-        self._turn_deadline: Optional[float] = None  # event-loop time
+        self._turn_deadline: Optional[float] = None  # of time.monotonic
         self._turn_time_left: Optional[int] = None  # of a turn that a challenge interrupted
         # Optional chess clock (issue #39): total seconds per player.
-        # clock_remaining may go negative — overtime is penalized 10 points
-        # per started minute at game end, per tournament rules.
+        # clock_remaining may go negative — overtime costs
+        # points at the end of the game (time_penalties).
         self.game_time_limit: Optional[int] = None
         self.clock_remaining: List[float] = []
         self._clock_running_for: Optional[int] = None
         self._clock_started_at: Optional[float] = None
+        # When the last tile of the last move lies on the boards of the others. The
+        # next player cannot think about it earlier, so their time begins then.
+        self._tiles_lie_at: float = 0.0
         # AI player tracking — indices of players controlled by the AI engine
         self.ai_players: Set[int] = set()
         # The last move, until the next player acts; None once it cannot be taken back
@@ -395,13 +408,23 @@ class Room:
         self.last_move = move
         self.last_move_at = time.time()
         self.move_history.append(move)
+        if move["action"] == "word":
+            # Several computers in a row: the pages lay one move after the other
+            begin = max(time.monotonic(), self._tiles_lie_at)
+            self._tiles_lie_at = begin + lay_seconds(len(move["tiles"]))
+
+    def seconds_until_start(self) -> float:
+        """How long the time of the current player still waits for the last tile to lie."""
+        if self.game is not None and self.game.current_player_idx in self.ai_players:
+            return 0.0  # the computer thinks at once
+        return max(0.0, self._tiles_lie_at - time.monotonic())
 
     def turn_time_remaining(self) -> Optional[int]:
         """Seconds left on the current turn's timer, or None if untimed."""
         if self._turn_deadline is None:
             return None
-        loop = asyncio.get_event_loop()
-        return max(0, int(round(self._turn_deadline - loop.time())))
+        left = self._turn_deadline - time.monotonic() - self.seconds_until_start()
+        return max(0, int(round(left)))
 
     def hold_turn_timer(self):
         """Stop the time of this turn, and remember what is left of it."""
@@ -433,14 +456,17 @@ class Room:
         """Start the given player's clock (stopping whichever was running)."""
         self.stop_clock()
         self._clock_running_for = player_idx
-        self._clock_started_at = asyncio.get_event_loop().time()
+        self._clock_started_at = time.monotonic() + self.seconds_until_start()
+
+    def _clock_elapsed(self) -> float:
+        """What the running clock has used; nothing while it waits for the last tile."""
+        return max(0.0, time.monotonic() - self._clock_started_at)
 
     def stop_clock(self):
         """Stop the running clock and deduct the elapsed time."""
         if self._clock_running_for is None:
             return
-        elapsed = asyncio.get_event_loop().time() - self._clock_started_at
-        self.clock_remaining[self._clock_running_for] -= elapsed
+        self.clock_remaining[self._clock_running_for] -= self._clock_elapsed()
         self._clock_running_for = None
         self._clock_started_at = None
 
@@ -450,22 +476,26 @@ class Room:
             return None
         remaining = list(self.clock_remaining)
         if self._clock_running_for is not None:
-            elapsed = asyncio.get_event_loop().time() - self._clock_started_at
-            remaining[self._clock_running_for] -= elapsed
+            remaining[self._clock_running_for] -= self._clock_elapsed()
         return {
             "remaining": [int(round(r)) for r in remaining],
             "running_for": self._clock_running_for,
+            "limit": self.game_time_limit,
         }
 
     def time_penalties(self) -> Optional[List[int]]:
-        """Overtime penalties at game end: 10 points per started minute."""
+        """What the overtime costs at the end of the game, for each player.
+
+        Tournaments take 10 points for each started minute, because people count
+        there. The rate is the same here, but in steps of one point, so a single
+        second does not cost ten. The page shows whole seconds and counts from
+        them (pointsLost in web/js/clock.js), so this does too.
+        """
         if not self.game_time_limit or not self.clock_remaining:
             return None
         self.stop_clock()
-        return [
-            int(-(-max(0.0, -r) // 60)) * 10  # ceil(overtime / 60) * 10
-            for r in self.clock_remaining
-        ]
+        overtime = (max(0, -int(round(left))) for left in self.clock_remaining)
+        return [-(-seconds // SECONDS_PER_POINT) for seconds in overtime]
 
     async def broadcast(self, message: Dict[str, Any], exclude: Optional[WebSocket] = None):
         """Send a JSON message to all connected players, optionally excluding one."""
@@ -501,6 +531,7 @@ class Room:
         state["turn_time_limit"] = self.turn_time_limit
         state["turn_time_remaining"] = self.turn_time_remaining()
         state["game_clock"] = self.clock_snapshot()
+        state["clock_waits"] = round(self.seconds_until_start(), 1)
         state["approval"] = self._approval_for(i)
         state["challenge"] = self._challenge_for(i)
         state["must_wait"] = self.must_wait(i)

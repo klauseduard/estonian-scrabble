@@ -1,0 +1,168 @@
+/* ================================================================
+   The clocks of a game with a time limit (clock.js)
+   One rule holds everywhere: the name, the score and the clock of a player stand
+   on one axis. In the column beside the board that is the middle of the player's
+   part, and the chess clock is one body below all of them. On the score sheet it
+   is the left edge, where the columns begin, and the clocks are drawn with a pen.
+   On a phone the clock has a column of its own at the right of the score.
+   ================================================================ */
+
+.player__clock {
+  --left: #BFB08C;       /* what is left on the dial */
+  --face: #D8CBAD;
+  --sand: #EDB13F;
+  display: grid;
+  justify-items: center;
+  color: var(--text-muted);
+  font-size: 11.5px;
+  font-weight: 700;
+  font-variant-numeric: tabular-nums lining-nums;
+  line-height: 1.15;
+  white-space: nowrap;
+}
+.player__clock:empty { display: none; }
+.player__clock--runs { --left: #DB9A33; --face: #FBF0D5; color: var(--text-gold); }
+.player__clock--urgent { --left: #C8382E; --sand: #E0523F; color: var(--refused); }
+
+.clock { display: block; width: auto; height: 23px; }
+.clock--glass { height: 25px; }
+.clock__drawing { display: none; }
+
+.clock__edge { fill: #3A2413; }
+.clock__ring { fill: #C0944F; }
+.clock__face { fill: var(--face); }
+.clock__left { fill: var(--left); opacity: 0.66; }
+.clock__ticks { fill: none; stroke: #5B4930; stroke-width: 0.9; }
+.clock__hand { fill: none; stroke: #21180F; stroke-width: 1.9; stroke-linecap: round; }
+.clock__hub { fill: #21180F; }
+
+/* Beyond the limit the dial tells what it costs */
+.clock__over { fill: #A3261E; }
+.clock__lost { fill: #FFFFFF; font-size: 15px; font-weight: 700; }
+.clock__lost--much { font-size: 12.5px; }
+
+.clock__glass { fill: rgba(226, 240, 248, 0.2); stroke: #F1E8D4; stroke-width: 1.2; }
+.clock__sand { fill: var(--sand); }
+.clock__stream { fill: none; stroke: var(--sand); stroke-width: 1.1; stroke-dasharray: 2 1; animation: sandRuns 0.5s linear infinite; }
+@keyframes sandRuns { to { stroke-dashoffset: -3; } }
+.clock__shine { fill: none; stroke: #FFFFFF; stroke-width: 1; stroke-linecap: round; opacity: 0.7; }
+.clock__caps { fill: #C9963C; stroke: #6E4A17; stroke-width: 0.6; }
+.clock__gleam { stroke: #FBE3A4; stroke-width: 0.9; stroke-linecap: round; }
+
+/* ---- A phone, and the bare column of a phone on its side ---- */
+
+.table:is(.table--clock-game, .table--clock-turn) .player {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  align-content: center;
+  align-items: center;
+  column-gap: 5px;
+}
+.table:is(.table--clock-game, .table--clock-turn) .player__name { grid-area: 1 / 1; }
+.table:is(.table--clock-game, .table--clock-turn) .player__nums { grid-area: 2 / 1; }
+.player__clock { grid-area: 1 / 2 / 3 / 3; }
+.table[data-players="4"] .player__clock { font-size: 10.5px; }
+.table[data-players="4"] .clock--dial { height: 20px; }
+
+/* ---- The column beside the board ---- */
+
+@media (min-aspect-ratio: 5/4) and (min-width: 560px) and (min-height: 520px) {
+  .table {
+    --clock-body: linear-gradient(#4A6076, #33475A);
+    --clock-light: rgba(255, 255, 255, 0.18);
+    --clock-button: #8FA3B5;
+  }
+  #game-view[data-board="candle"] {
+    --clock-body: linear-gradient(#7A4F2C, #4F3018);
+    --clock-light: rgba(255, 220, 170, 0.35);
+    --clock-button: #C9A05A;
+  }
+
+  .table:is(.table--clock-game, .table--clock-turn) .player { display: flex; flex-direction: column; align-items: stretch; justify-content: flex-start; }
+  .player__clock,
+  .table[data-players="4"] .player__clock { position: relative; gap: 2px; font-size: 1.12em; }
+  .clock,
+  .table[data-players="4"] .clock--dial { height: 36px; }
+  .clock--glass { height: 44px; }
+
+  /* The body of the chess clock: each player has a part of it, and they touch */
+  .table--clock-game:not([data-talk="paper"]) .player__clock {
+    margin: 10px -4px 0;
+    padding: 5px 0 4px;
+    background: var(--clock-body);
+    box-shadow: inset 0 1px 0 var(--clock-light), 0 3px 4px -1px rgba(0, 0, 0, 0.55);
+    clip-path: inset(-8px 0);   /* no shadow falls on the part of the neighbour */
+    color: #D8C6A4;
+  }
+  .table--clock-game .player:first-child .player__clock { border-radius: 7px 0 0 4px; }
+  .table--clock-game .player:has(+ .scores__meta) .player__clock { border-radius: 0 7px 4px 0; }
+  .table--clock-game:not([data-talk="paper"]) .player__clock--runs { color: #FFE08A; }
+  .table--clock-game:not([data-talk="paper"]) .player__clock--urgent { color: #FF9A8A; }
+  /* The button of whoever has just moved is down, and their own clock stands */
+  .table--clock-game:not([data-talk="paper"]) .player__clock::before {
+    content: "";
+    position: absolute;
+    bottom: 100%;
+    left: calc(50% - 13px);
+    width: 26px;
+    height: 2px;
+    border-radius: 3px 3px 0 0;
+    background: var(--clock-button);
+    box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.45);
+  }
+  .table--clock-game:not([data-talk="paper"]) .player__clock--runs::before { height: 6px; }
+
+  /* The sandglass stands in a dark niche, like a score in its window. The others keep
+     the room for it, so nothing moves when the turn does */
+  .table--clock-turn:not([data-talk="paper"]) .player__clock {
+    display: grid;
+    align-self: center;
+    box-sizing: border-box;
+    min-width: 5.2em;
+    min-height: calc(44px + 1.15em + 11px);
+    margin-top: 6px;
+    padding: 5px 0 4px;
+    border-radius: 5px;
+    background: #140C07 radial-gradient(ellipse 60% 55% at 50% 42%, rgba(255, 190, 90, 0.26), rgba(255, 170, 70, 0));
+    box-shadow: inset 0 2px 6px rgba(0, 0, 0, 0.85), 0 1px 0 var(--clock-light);
+  }
+  .table--clock-turn .player__clock:empty { visibility: hidden; }
+  .table--clock-turn:not([data-talk="paper"]):not([data-board="candle"]) .player__clock { background-color: #17222D; }
+
+  /* ---- "Paber": a drawing beside the time, from the left edge of the column ---- */
+
+  .table[data-talk="paper"] .clock__thing { display: none; }
+  .table[data-talk="paper"] .clock__drawing { display: inline; fill: none; stroke: currentColor; stroke-width: 1.8; stroke-linecap: round; stroke-linejoin: round; }
+  .table[data-talk="paper"] .clock__drawing .clock__hand { stroke: currentColor; stroke-width: 2.2; }
+  .table[data-talk="paper"] .clock__drawing .clock__hatching { stroke-width: 1; opacity: 0; }
+  .table[data-talk="paper"] .player__clock--runs .clock__hatching { opacity: 0.6; }
+  .table[data-talk="paper"] .clock__drawing .clock__sand { fill: currentColor; fill-opacity: 0.45; stroke: none; }
+  .table[data-talk="paper"] .clock__lost { fill: currentColor; }
+  .table[data-talk="paper"] .player { align-self: start; }
+  .table[data-talk="paper"] .player__clock {
+    display: flex;
+    align-items: center;
+    gap: 0.4em;
+    min-height: 40px;
+    margin-top: 5px;
+    color: #6B6655;
+  }
+  .table[data-talk="paper"] .clock { height: 36px; }
+  .table[data-talk="paper"] .clock--glass { height: 40px; }
+  .table[data-talk="paper"] .player__clock--runs { color: #1d4f86; }
+  .table[data-talk="paper"] .player__clock--urgent { color: #b3261e; }
+
+  /* Three or four narrow columns hold the numbers alone; the running one is ringed */
+  .table[data-talk="paper"]:is([data-players="3"], [data-players="4"]) .clock { display: none; }
+  .table[data-talk="paper"]:is([data-players="3"], [data-players="4"]) .player__clock { justify-content: flex-end; min-height: 1.6em; margin-top: 2px; font-size: 0.93em; }
+  .table[data-talk="paper"]:is([data-players="3"], [data-players="4"]) .player__clock--runs .player__time {
+    margin-right: -0.5em;
+    padding: 0.05em 0.5em;
+    border-radius: 1em;
+    box-shadow: inset 0 0 0 1.5px currentColor;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .clock__stream { animation: none; }
+}

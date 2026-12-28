@@ -13,34 +13,36 @@
   <meta property="og:locale" content="et_EE">
   <!-- The server gives the picture a full address (first_page in app.py). There is
        no og:url on purpose: it would take the code of the room out of an invitation -->
-  <meta property="og:image" content="img/share.jpg?v=20261228q">
+  <meta property="og:image" content="img/share.jpg?v=20261229f">
   <meta property="og:image:type" content="image/jpeg">
   <meta property="og:image:width" content="1200">
   <meta property="og:image:height" content="630">
   <meta property="og:image:alt" content="Kaltsuvaibal on mängulaud, selle ees riiul klotsidega MÄNGIME. Kiri: Eesti Scrabble. Mängi üksi või kuni neljakesi.">
   <meta name="twitter:card" content="summary_large_image">
   <meta name="theme-color" content="#0f0c0a">
-  <script src="js/daylight.js?v=20261228q"></script>
+  <script src="js/daylight.js?v=20261229f"></script>
   <link rel="icon" href="img/icon.svg?v=20261226x" type="image/svg+xml">
   <link rel="alternate icon" href="img/icon-48.png?v=20261226x" type="image/png" sizes="48x48">
   <link rel="apple-touch-icon" href="img/icon-180.png?v=20261226x">
-  <link rel="stylesheet" href="css/fonts.css?v=20261228q">
-  <link rel="stylesheet" href="css/style.css?v=20261228q">
-  <link rel="stylesheet" href="css/tile.css?v=20261228q">
-  <link rel="stylesheet" href="css/board.css?v=20261228q">
-  <link rel="stylesheet" href="css/table.css?v=20261228q">
-  <link rel="stylesheet" href="css/surface.css?v=20261228q">
-  <link rel="stylesheet" href="css/card.css?v=20261228q">
-  <link rel="stylesheet" href="css/domino.css?v=20261228q">
-  <link rel="stylesheet" href="css/talk.css?v=20261228q">
-  <link rel="stylesheet" href="css/slip.css?v=20261228q">
-  <link rel="stylesheet" href="css/candle.css?v=20261228q">
-  <link rel="stylesheet" href="css/view3d.css?v=20261228q">
-  <link rel="stylesheet" href="css/first.css?v=20261228q">
-  <link rel="stylesheet" href="css/responsive.css?v=20261228q">
-  <link rel="stylesheet" href="css/help.css?v=20261228q">
-  <link rel="stylesheet" href="css/looks.css?v=20261228q">
-  <link rel="stylesheet" href="css/column.css?v=20261228q">
+  <link rel="stylesheet" href="css/fonts.css?v=20261229f">
+  <link rel="stylesheet" href="css/style.css?v=20261229f">
+  <link rel="stylesheet" href="css/tile.css?v=20261229f">
+  <link rel="stylesheet" href="css/board.css?v=20261229f">
+  <link rel="stylesheet" href="css/table.css?v=20261229f">
+  <link rel="stylesheet" href="css/surface.css?v=20261229f">
+  <link rel="stylesheet" href="css/card.css?v=20261229f">
+  <link rel="stylesheet" href="css/domino.css?v=20261229f">
+  <link rel="stylesheet" href="css/talk.css?v=20261229f">
+  <link rel="stylesheet" href="css/slip.css?v=20261229f">
+  <link rel="stylesheet" href="css/candle.css?v=20261229f">
+  <link rel="stylesheet" href="css/view3d.css?v=20261229f">
+  <link rel="stylesheet" href="css/first.css?v=20261229f">
+  <link rel="stylesheet" href="css/responsive.css?v=20261229f">
+  <link rel="stylesheet" href="css/help.css?v=20261229f">
+  <link rel="stylesheet" href="css/looks.css?v=20261229f">
+  <link rel="stylesheet" href="css/column.css?v=20261229f">
+  <link rel="stylesheet" href="css/clock.css?v=20261229f">
+  <link rel="stylesheet" href="css/time.css?v=20261229f">
 </head>
 <body>
 
@@ -53,7 +55,7 @@
 
     <div class="first__page">
       <header class="first__head">
-        <h1 class="first__title first__title--name"><img class="wordmark" src="img/wordmark.svg?v=20261228q" width="222" height="69" alt="Eesti Scrabble"></h1>
+        <h1 class="first__title first__title--name"><img class="wordmark" src="img/wordmark.svg?v=20261229f" width="222" height="69" alt="Eesti Scrabble"></h1>
         <p class="first__sub">Mängi üksi või kuni neljakesi</p>
       </header>
 
@@ -108,16 +110,7 @@
         <div class="first__create">
           <button id="create-btn" class="key key--wide">Loo mäng</button>
           <label class="check"><input type="checkbox" id="public-toggle"> Avalik mäng: liituda võib igaüks</label>
-          <details class="settings">
-            <summary>Mängu seaded <span id="settings-now" class="settings__now"></span></summary>
-            <div class="choice" id="timer-mode-row" role="radiogroup" aria-label="Ajakontroll">
-              <button type="button" class="key" role="radio" aria-checked="true" data-mode="none">Piiramatu</button>
-              <button type="button" class="key" role="radio" aria-checked="false" data-mode="turn" title="Aeg käigu kohta">Käiguaeg</button>
-              <button type="button" class="key" role="radio" aria-checked="false" data-mode="game" title="Aeg kogu mängu kohta, nagu males">Malekell</button>
-            </div>
-            <div class="choice hidden" id="timer-value-row" role="radiogroup" aria-label="Ajapiirang"></div>
-            <label class="check" title="Kes hätta jääb, saab oma käigu ajal vihjet küsida"><input type="checkbox" id="hints-toggle" checked> Vihjed</label>
-          </details>
+          <button type="button" id="settings-btn" class="settings" aria-haspopup="dialog">Mängu seaded <span id="settings-now" class="settings__now"></span></button>
         </div>
 
         <!-- The input lies over the four places and stays invisible; app.js lays its letters down as tiles -->
@@ -134,6 +127,43 @@
 
       <p class="first__note">See on hobiprojekt, nii et juhuslikke mängukaaslasi leiab siit harva. Loo mäng ja saada link neile, kellega tahad mängida, või mängi arvuti vastu.</p>
     </div>
+
+    <!-- How time is counted (time.js), and whether hints are allowed. Each choice holds at once -->
+    <dialog id="time-dialog" class="overlay time" aria-labelledby="time-title">
+      <div class="time__card" tabindex="-1" autofocus>
+        <div class="time__head">
+          <h2 id="time-title">Mängu seaded</h2>
+          <button type="button" class="time__close" data-close aria-label="Sulge">✕</button>
+        </div>
+        <div class="time__body">
+          <div class="time__modes" id="timer-mode-row" role="radiogroup" aria-label="Aeg">
+            <button type="button" class="mode" role="radio" aria-checked="true" data-mode="none">
+              <svg class="mode__cup" viewBox="0 0 48 44" aria-hidden="true"><path class="mode__steam" d="M17 13c-3-3 3-5 0-9M24 13c-3-3 3-5 0-9M31 13c-3-3 3-5 0-9"/><path class="mode__china" d="M38 20h3a5.5 5.5 0 0 1 0 11h-4.6l.8-3H41a2.6 2.6 0 0 0 0-5h-3z"/><path class="mode__china" d="M9 17h30v8c0 8-5 12.5-10 13H19C14 37.5 9 33 9 25z"/><ellipse class="mode__tea" cx="24" cy="18.5" rx="13.5" ry="2.200"/><path class="mode__china" d="M5 39.5h38c-1 2.300-5 3.500-9 3.500H14c-4 0-8-1.200-9-3.500z"/></svg>Ajapiiranguta
+            </button>
+            <button type="button" class="mode" role="radio" aria-checked="false" data-mode="turn">Käiguaeg</button>
+            <button type="button" class="mode" role="radio" aria-checked="false" data-mode="game">Malekell</button>
+          </div>
+          <div class="choice hidden" id="timer-value-row" role="radiogroup" aria-label="Ajapiirang"></div>
+          <p id="time-explained" class="time__explained" aria-live="polite"></p>
+          <table id="time-turns" class="time__turns hidden">
+            <caption>Nii palju aega jääb keskmiselt ühe käigu jaoks</caption>
+            <tr><th scope="col">2 mängijat</th><th scope="col">3 mängijat</th><th scope="col">4 mängijat</th></tr>
+            <tr><td data-players="2"></td><td data-players="3"></td><td data-players="4"></td></tr>
+            <tfoot><tr><td colspan="3">Mida rohkem on mängijaid, seda vähem käike igaüks teeb.</td></tr></tfoot>
+          </table>
+          <div id="time-try" class="time__try hidden">
+            <div class="time__clock"><span id="time-clock"></span><b id="time-left"></b></div>
+            <div class="time__test">
+              <label for="time-used"><span id="time-used-label"></span> <b id="time-spent"></b></label>
+              <input type="range" id="time-used" min="0" value="0">
+              <output id="time-result" for="time-used"></output>
+            </div>
+          </div>
+          <label class="check time__hints"><input type="checkbox" id="hints-toggle" checked> <span>Luba vihjed<small>Kes oma käiguga hätta jääb, võib lasta mängul sõna pakkuda. Teised näevad, kes vihjet küsis.</small></span></label>
+          <div class="time__foot"><button type="button" class="key key--main key--wide" data-close>Valmis</button></div>
+        </div>
+      </div>
+    </dialog>
   </div>
 
   <!-- ===== WAITING ROOM VIEW ===== -->
@@ -342,7 +372,7 @@
       <!-- A notebook with index tabs (help.css) -->
       <div class="info-modal__card">
         <div class="help__head">
-          <h2 class="help__title"><img class="wordmark" src="img/wordmark.svg?v=20261228q" width="222" height="69" alt="Eesti Scrabble"></h2>
+          <h2 class="help__title"><img class="wordmark" src="img/wordmark.svg?v=20261229f" width="222" height="69" alt="Eesti Scrabble"></h2>
           <button type="button" id="info-close" class="help__close" aria-label="Sulge">✕</button>
         </div>
         <div class="help__tabs" role="tablist" aria-label="Abi">
@@ -395,7 +425,7 @@
               <dd>Avab abi.</dd>
             </dl>
             <h3>Mängu lõpp</h3>
-            <p>Mäng saab läbi, kui kott on tühi ja keegi on kõik oma tähed ära pannud, või kui kõik järjest käigu vahele jätavad. Riiulile jäänud tähtede punktid lähevad skoorist maha. Kui su aeg malekellaga mängides otsa saab, läheb iga alustatud lisaminuti eest maha 10 punkti.</p>
+            <p>Mäng saab läbi, kui kott on tühi ja keegi on kõik oma tähed ära pannud, või kui kõik järjest käigu vahele jätavad. Riiulile jäänud tähtede punktid lähevad skoorist maha. Kui mängid malekellaga ja su aeg saab otsa, võid jätkata, aga iga alanud 6 sekundi eest läheb mängu lõpus skoorist maha 1 punkt ehk 10 punkti minutis. Kui kulutad pärast seda veel üle 10 minuti, jäävad su käigud edaspidi vahele. Nii käiguaja kui ka malekellaga hakkab su aeg kuluma siis, kui eelmine käik on kinnitatud ja selle viimane täht on laual.</p>
           </section>
           <section id="help-forms" class="help__part hidden" role="tabpanel" aria-labelledby="help-tab-forms">
             <p>Reeglid on samad mis tavalises mängus, aga lisapunkte saad ka käänete ja pöörete eest. Võõrtähed on laua kõrval ja neid võib võtta igaüks. Arvuti mängib samade reeglite järgi.</p>
@@ -477,6 +507,6 @@
     </div>
   </div>
 
-  <script type="module" src="js/app.js?v=20261228q"></script>
+  <script type="module" src="js/app.js?v=20261229f"></script>
 </body>
 </html>

@@ -3,7 +3,7 @@
  * Handles view routing (lobby <-> game) and orchestrates all modules.
  */
 
-import ScrabbleWebSocket from "./websocket.js?v=20261228q";
+import ScrabbleWebSocket from "./websocket.js?v=20261229f";
 import {
   draggedSquare,
   dropTile,
@@ -15,7 +15,7 @@ import {
   showDirection,
   slideTile,
   updateBoard,
-} from "./board.js?v=20261228q";
+} from "./board.js?v=20261229f";
 import {
   chooseReturningLetter,
   clearSupplySelection,
@@ -26,12 +26,15 @@ import {
   isFromSupply,
   showCards,
   updateCard,
-} from "./card.js?v=20261228q";
-import { stepFor } from "./typing.js?v=20261228q";
-import { newsOf } from "./news.js?v=20261228q";
-import { finishLaying, firstMoveOnTheWay, initLaying, layMove, squaresOnTheWay, startLaying } from "./laying.js?v=20261228q";
-import { BAG_TIME, playArrival, playBag, playSignal, playTile, playTyping, setSound } from "./sound.js?v=20261228q";
-import { sortOf, squaresOf, stands } from "./pairs.js?v=20261228q";
+} from "./card.js?v=20261229f";
+import { choose, chooseWithArrows } from "./choice.js?v=20261229f";
+import { initTimeWindow } from "./time.js?v=20261229f";
+import { dial, formatTime, pointsLost, sandglass, secondsLeft } from "./clock.js?v=20261229f";
+import { stepFor } from "./typing.js?v=20261229f";
+import { newsOf } from "./news.js?v=20261229f";
+import { finishLaying, firstMoveOnTheWay, initLaying, layMove, squaresOnTheWay, startLaying } from "./laying.js?v=20261229f";
+import { BAG_TIME, playArrival, playBag, playSignal, playTile, playTyping, setSound } from "./sound.js?v=20261229f";
+import { sortOf, squaresOf, stands } from "./pairs.js?v=20261229f";
 import {
   initRack,
   setRackOfPairs,
@@ -49,11 +52,11 @@ import {
   resetRackOrder,
   shuffleRack,
   localToServerIdx,
-} from "./rack.js?v=20261228q";
-import { hideSlip, isSlipOpen, learnForms, toggleSlip } from "./slip.js?v=20261228q";
-import { EVENTS, fieldText, listOf, moveText, shortMoveText, storyOf } from "./story.js?v=20261228q";
-import { addMessage, addStoryMove, atEnd, colourClass, linkWords, typeMessage, typingTimes } from "./talk.js?v=20261228q";
-import { tileFace } from "./tile.js?v=20261228q";
+} from "./rack.js?v=20261229f";
+import { hideSlip, isSlipOpen, learnForms, toggleSlip } from "./slip.js?v=20261229f";
+import { EVENTS, fieldText, listOf, moveText, shortMoveText, storyOf } from "./story.js?v=20261229f";
+import { addMessage, addStoryMove, atEnd, colourClass, linkWords, typeMessage, typingTimes } from "./talk.js?v=20261229f";
+import { tileFace } from "./tile.js?v=20261229f";
 
 /* ------------------------------------------------------------------ */
 /*  State                                                              */
@@ -116,7 +119,7 @@ let game = null;
 /** The first state of a game: nothing on the page knows this game yet. */
 function _newGame(state) {
   chatMessages.querySelectorAll(".story-move").forEach((item) => item.remove());  /* those of the last game */
-  return { state, shown: null, isNew: room.gameStarts, refusal: null, claim: null, noHint: false, carried: null, told: 0, winners: null };
+  return { state, shown: null, isNew: room.gameStarts, refusal: null, claim: null, noHint: false, carried: null, told: 0, winners: null, timeLeft: null };
 }
 
 /**
@@ -143,7 +146,6 @@ const DEFAULT_TITLE = "Eesti Scrabble";
 
 /** Texts that code inserts in more than one place or chooses between. */
 const TEXT = {
-  settings: { none: "Ajapiiranguta", turn: "Käiguaeg", game: "Malekell" },
   withHints: "vihjetega",
   host: "mängujuht",
   you: "sina",
@@ -203,6 +205,7 @@ const TEXT = {
   chooseTiles: () => `Vali ${_isDomino() ? "klotsid" : "tähed"}, mille tahad vahetada.`,
   exchangeSome: (n) => (_isDomino() ? `Vaheta ${n} klots${n === 1 ? "" : "i"}` : `Vaheta ${n} täh${n === 1 ? "t" : "te"}`),
   kinds: { forms: "vormimäng", domino: "doomino" },
+  timeIsOver: "Su aeg sai otsa. Võid edasi mängida, aga iga alanud 6 sekundi eest läheb maha 1 punkt.",
   gameOver: (winners) => `Mäng on läbi. ${winners.length === 1 ? "Võitis" : "Võitsid"} ${listOf(winners)}.`,
   hintPending: "Mäng otsib sõna...",
   noTile: (letter) => (_isDomino() ? `Sul ei ole klotsi, millel oleks ainult ${letter}.` : `Sul ei ole tähte ${letter}.`),
@@ -325,11 +328,11 @@ const chatSendBtn = document.getElementById("chat-send");
 let unread = 0;
 
 /**
- * The clocks as the server sent them, and when; between two states they run here.
- * turn: seconds left for this turn; game: a chess clock for each player.
+ * The clocks as the server sent them, and when; between two states they run here
+ * (clock.js). turn: seconds left for this turn; game: a chess clock for each player.
  * @type {{at: number, turn: number|null, game: object|null}}
  */
-let clocks = { at: 0, turn: null, game: null };
+let clocks = { at: 0, waits: 0, turn: null, game: null };
 let clockInterval = null;
 
 /* ------------------------------------------------------------------ */
@@ -861,7 +864,7 @@ function _onGameState(msg) {
   if (gameView.classList.contains("hidden")) showView(gameView);
   /* Only here: the values are those of the moment when the server sent them,
      and drawing the same state again must not set the clocks back */
-  _syncClocks(msg.turn_time_remaining, msg.game_clock);
+  _syncClocks(msg.turn_time_remaining, msg.game_clock, msg.clock_waits);
   _renderGame();
 }
 
@@ -1293,15 +1296,16 @@ function _renderScores() {
     const clock = _span("player__clock", "");
     clock.dataset.player = String(i);
     nums.append(_span("player__score", String(score)));
-    nums.append(clock);
 
-    cell.append(name, nums);
+    cell.append(name, nums, clock);
     return cell;
   });
   /* The line below stays in its place, or a button in it would lose the focus */
   scorePanel.querySelectorAll(".player").forEach((cell) => cell.remove());
   scorePanel.prepend(...cells);
   gameView.dataset.players = String(cells.length);
+  gameView.classList.toggle("table--clock-game", clocks.game !== null);
+  gameView.classList.toggle("table--clock-turn", Boolean(game.state.turn_time_limit) && clocks.game === null);
   gameView.style.setProperty("--players", String(cells.length));
   /* Against computers alone nobody would read a message */
   gameView.classList.toggle("table--solo", game.state.players.every((_, i) => i === room.me || computers.has(i)));
@@ -1324,36 +1328,33 @@ function _shortComputerName(name, among) {
 /* ---- Clocks ---- */
 
 /** Take over the clocks of a new state, or stop showing any. */
-function _syncClocks(turn, game) {
-  clocks = { at: Date.now(), turn: turn ?? null, game: game || null };
+function _syncClocks(turn, game, waits = 0) {
+  clocks = { at: Date.now(), waits, turn: turn ?? null, game: game || null };
   clearInterval(clockInterval);
   clockInterval = clocks.turn !== null || clocks.game ? setInterval(_renderClocks, 1000) : null;
 }
 
-/** Seconds that player *i* has left now, or null when no clock runs for them. */
-function _secondsLeft(i) {
-  const passed = Math.round((Date.now() - clocks.at) / 1000);
-  if (clocks.game) {
-    return clocks.game.remaining[i] - (clocks.game.running_for === i ? passed : 0);
-  }
-  if (clocks.turn === null || i !== game.state.current_player_index) return null;
-  return Math.max(0, Math.round(clocks.turn) - passed);
-}
-
-function _formatClock(seconds) {
-  const sign = seconds < 0 ? "-" : "";
-  const abs = Math.abs(seconds);
-  return `${sign}${Math.floor(abs / 60)}:${String(abs % 60).padStart(2, "0")}`;
-}
-
 function _renderClocks() {
   if (!game) return;
+  const current = game.state.game_over ? null : game.state.current_player_index;
   scorePanel.querySelectorAll(".player__clock").forEach((el) => {
     const i = Number(el.dataset.player);
-    const left = _secondsLeft(i);
-    el.textContent = left === null ? "" : _formatClock(left);
-    const urgent = clocks.game ? left < 0 || (left <= 30 && clocks.game.running_for === i) : left <= 15;
-    el.classList.toggle("player__clock--urgent", left !== null && urgent);
+    const left = secondsLeft(clocks, i, current, Date.now());
+    if (left === null) {
+      el.replaceChildren();
+      return;
+    }
+    if (clocks.game && i === room.me) {
+      if (left < 0 && game.timeLeft >= 0 && game.timeLeft !== null) toast.show(TEXT.timeIsOver);
+      game.timeLeft = left;
+    }
+    const runs = clocks.game ? clocks.game.running_for === i : true;
+    const urgent = clocks.game ? left < 0 || (left <= 30 && runs) : left <= 15;
+    el.classList.toggle("player__clock--runs", runs);
+    el.classList.toggle("player__clock--urgent", urgent);
+    const share = Math.max(0, Math.min(1, left / (clocks.game?.limit ?? game.state.turn_time_limit)));
+    el.innerHTML = clocks.game ? dial(share, `clock-${i}`, pointsLost(left)) : sandglass(share);
+    el.append(_span("player__time", formatTime(left)));
   });
 }
 
@@ -1541,7 +1542,7 @@ function _renderGameOver(scores) {
     notes.push("Tähed: allesjäänud tähtede väärtus lahutatakse skoorist. " +
       "Boonus: tühjaks mänginud mängija saab teiste allesjäänud tähtede väärtuse.");
   }
-  if (hasPenalty) notes.push("Aeg: malekella ületamine maksab 10 punkti iga alanud minuti eest.");
+  if (hasPenalty) notes.push("Aeg: kui mängija aeg saab otsa, läheb iga alanud 6 sekundi eest maha 1 punkt.");
   gameOverScores.replaceChildren(heading, table, ...notes.map((text) =>
     Object.assign(document.createElement("p"), { className: "game-over-note", textContent: text })));
   _showResult(true);
@@ -1882,86 +1883,21 @@ const waitingPublicToggle = document.getElementById("waiting-public-toggle");
 waitingPublicToggle.addEventListener("change", () => ws.setPublic(waitingPublicToggle.checked));
 const hintsToggle = document.getElementById("hints-toggle");
 
-/* --- Time control: the mode, then the value --- */
+/* --- The settings of a game: how time is counted, and the hints --- */
 
-const timerModeRow = document.getElementById("timer-mode-row");
-const timerValueRow = document.getElementById("timer-value-row");
+const timeDialog = document.getElementById("time-dialog");
+const timeLimit = initTimeWindow(timeDialog, () => _showSettings());
 
-/** Per-turn vs chess-clock options: [seconds, label] */
-const TIMER_VALUES = {
-  turn: [[60, "1 min"], [120, "2 min"], [300, "5 min"]],
-  game: [[300, "5 min"], [900, "15 min"], [1500, "25 min"]],
-};
-
-/** What holds, on the closed line of the settings: "Käiguaeg 2 min · vihjetega". */
+/** What holds, on the line that opens the settings: "Käiguaeg 2 min · vihjetega". */
 function _showSettings() {
-  const value = (TIMER_VALUES[timerMode] || []).find(([seconds]) => seconds === timerSeconds);
-  const time = value ? `${TEXT.settings[timerMode]} ${value[1]}` : TEXT.settings.none;
-  document.getElementById("settings-now").textContent = [time, ...(hintsToggle.checked ? [TEXT.withHints] : [])].join(" · ");
+  document.getElementById("settings-now").textContent =
+    [timeLimit.name(), ...(hintsToggle.checked ? [TEXT.withHints] : [])].join(" · ");
 }
 hintsToggle.addEventListener("change", _showSettings);
-
-let timerMode = "none";
-let timerSeconds = null;
-
-/** Mark one choice of a group; only that one is reached by Tab, and the arrow keys go on from there. */
-function _choose(row, chosen) {
-  row.querySelectorAll("[role=radio]").forEach((choice) => {
-    choice.setAttribute("aria-checked", String(choice === chosen));
-    choice.tabIndex = choice === chosen ? 0 : -1;
-  });
-}
-
-function _chooseWithArrows(row) {
-  row.addEventListener("keydown", (e) => {
-    const step = { ArrowRight: 1, ArrowDown: 1, ArrowLeft: -1, ArrowUp: -1 }[e.key];
-    if (!step) return;
-    e.preventDefault();
-    const choices = [...row.querySelectorAll("[role=radio]:not(.hidden)")];
-    const next = choices[(choices.indexOf(document.activeElement) + step + choices.length) % choices.length];
-    next.focus();
-    next.click();
-  });
-}
-
-function _renderTimerValueRow() {
-  while (timerValueRow.firstChild) timerValueRow.removeChild(timerValueRow.firstChild);
-  if (timerMode === "none") {
-    timerValueRow.classList.add("hidden");
-    timerSeconds = null;
-    return;
-  }
-  timerValueRow.classList.remove("hidden");
-  for (const [seconds, label] of TIMER_VALUES[timerMode]) {
-    const choice = document.createElement("button");
-    choice.type = "button";
-    choice.className = "key";
-    choice.setAttribute("role", "radio");
-    choice.setAttribute("aria-checked", String(seconds === timerSeconds));
-    choice.textContent = label;
-    choice.addEventListener("click", () => {
-      timerSeconds = seconds;
-      _choose(timerValueRow, choice);
-      _showSettings();
-    });
-    timerValueRow.appendChild(choice);
-  }
-  _choose(timerValueRow, timerValueRow.querySelector('[aria-checked="true"]'));
-}
-
-timerModeRow.querySelectorAll("[role=radio]").forEach((choice) => {
-  choice.addEventListener("click", () => {
-    timerMode = choice.dataset.mode;
-    /* Default to the first option of the newly chosen mode */
-    timerSeconds = timerMode === "none" ? null : TIMER_VALUES[timerMode][0][0];
-    _choose(timerModeRow, choice);
-    _renderTimerValueRow();
-    _showSettings();
-  });
-});
-_choose(timerModeRow, timerModeRow.querySelector('[aria-checked="true"]'));
-for (const row of [timerModeRow, timerValueRow]) _chooseWithArrows(row);
 _showSettings();
+
+document.getElementById("settings-btn").addEventListener("click", () => _openWindow(timeDialog));
+timeDialog.querySelectorAll("[data-close]").forEach((button) => button.addEventListener("click", () => timeDialog.close()));
 
 /* --- Classic or with the forms; the browser keeps the choice for the next game --- */
 
@@ -1973,11 +1909,11 @@ function _chooseKind(kind) {
   const chosen = kindRow.querySelector(`[data-kind="${kind}"]`);
   if (!chosen) return;  /* nothing saved yet */
   kindOfGame = kind;
-  _choose(kindRow, chosen);
+  choose(kindRow, chosen);
   _showNote(document.getElementById("kind-lines"), kind);
 }
 _chooseKind(kindOfGame);
-_chooseWithArrows(kindRow);
+chooseWithArrows(kindRow);
 
 kindRow.querySelectorAll("[role=radio]").forEach((choice) => {
   choice.addEventListener("click", () => {
@@ -2000,15 +1936,10 @@ function _offerKinds(kinds) {
   if (!kinds.includes(chosen.dataset.kind)) _chooseKind("classic");
 }
 
-/** The chosen time limits: [per turn, per game]; at most one is set. */
-function _timeLimits() {
-  return [timerMode === "turn" ? timerSeconds : null, timerMode === "game" ? timerSeconds : null];
-}
-
 async function _playAgainstComputer(difficulty) {
   _clearLobbyErrors();
   if (!(await _connectFromLobby(difficulty))) return;
-  ws.createRoom(nameInput.value.trim() || TEXT.soloName, false, ..._timeLimits(), true, kindOfGame);
+  ws.createRoom(nameInput.value.trim() || TEXT.soloName, false, ...timeLimit.limits(), true, kindOfGame);
 }
 
 document.getElementById("solo-easy-btn").addEventListener("click", () => {
@@ -2023,7 +1954,7 @@ createBtn.addEventListener("click", async () => {
   if (!name) return;
   _clearLobbyErrors();
   if (!(await _connectFromLobby())) return;
-  ws.createRoom(name, publicToggle.checked, ..._timeLimits(), hintsToggle.checked, kindOfGame);
+  ws.createRoom(name, publicToggle.checked, ...timeLimit.limits(), hintsToggle.checked, kindOfGame);
 });
 
 /* A friend who opened an invitation has only the name to enter */
@@ -2225,7 +2156,7 @@ looksPanel.addEventListener("close", () => looksBtn.setAttribute("aria-expanded"
 document.getElementById("looks-close").addEventListener("click", () => looksPanel.close());
 
 /* A tap beside the window closes it */
-for (const dialog of [infoModal, looksPanel]) {
+for (const dialog of [infoModal, looksPanel, timeDialog]) {
   dialog.addEventListener("click", (e) => {
     if (e.target === dialog) dialog.close();
   });
