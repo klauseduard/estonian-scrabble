@@ -3,7 +3,7 @@
  * Handles view routing (lobby <-> game) and orchestrates all modules.
  */
 
-import ScrabbleWebSocket from "./websocket.js?v=20261228l";
+import ScrabbleWebSocket from "./websocket.js?v=20261228m";
 import {
   draggedSquare,
   dropTile,
@@ -13,7 +13,7 @@ import {
   showBlankPicker,
   slideTile,
   updateBoard,
-} from "./board.js?v=20261228l";
+} from "./board.js?v=20261228m";
 import {
   chooseReturningLetter,
   clearSupplySelection,
@@ -24,11 +24,11 @@ import {
   isFromSupply,
   showCards,
   updateCard,
-} from "./card.js?v=20261228l";
-import { newsOf } from "./news.js?v=20261228l";
-import { finishLaying, firstMoveOnTheWay, initLaying, layMove, squaresOnTheWay, startLaying } from "./laying.js?v=20261228l";
-import { BAG_TIME, playArrival, playBag, playSignal, playTile, playTyping, setSound } from "./sound.js?v=20261228l";
-import { sortOf, squaresOf, stands } from "./pairs.js?v=20261228l";
+} from "./card.js?v=20261228m";
+import { newsOf } from "./news.js?v=20261228m";
+import { finishLaying, firstMoveOnTheWay, initLaying, layMove, squaresOnTheWay, startLaying } from "./laying.js?v=20261228m";
+import { BAG_TIME, playArrival, playBag, playSignal, playTile, playTyping, setSound } from "./sound.js?v=20261228m";
+import { sortOf, squaresOf, stands } from "./pairs.js?v=20261228m";
 import {
   initRack,
   setRackOfPairs,
@@ -38,17 +38,18 @@ import {
   chooseReturning,
   clearSelection,
   focusRack,
+  giveAway,
   setExchangeMode,
   isExchangeMode,
   getExchangeSelection,
   resetRackOrder,
   shuffleRack,
   localToServerIdx,
-} from "./rack.js?v=20261228l";
-import { hideSlip, isSlipOpen, learnForms, toggleSlip } from "./slip.js?v=20261228l";
-import { EVENTS, fieldText, listOf, moveText, shortMoveText, storyOf } from "./story.js?v=20261228l";
-import { addMessage, addStoryMove, atEnd, colourClass, linkWords, typeMessage, typingTimes } from "./talk.js?v=20261228l";
-import { tileFace } from "./tile.js?v=20261228l";
+} from "./rack.js?v=20261228m";
+import { hideSlip, isSlipOpen, learnForms, toggleSlip } from "./slip.js?v=20261228m";
+import { EVENTS, fieldText, listOf, moveText, shortMoveText, storyOf } from "./story.js?v=20261228m";
+import { addMessage, addStoryMove, atEnd, colourClass, linkWords, typeMessage, typingTimes } from "./talk.js?v=20261228m";
+import { tileFace } from "./tile.js?v=20261228m";
 
 /* ------------------------------------------------------------------ */
 /*  State                                                              */
@@ -1620,6 +1621,7 @@ function _layRackTile(row, col, localIdx, half = 0) {
   const byKeys = isBoardInUse();
   const lay = (chosenLetter) => {
     ws.placeTile(row, col, serverIdx, chosenLetter);
+    giveAway([localIdx]);
     clearSelection();
     if (byKeys) _goToRack();
   };
@@ -2018,6 +2020,7 @@ exchangeCancelBtn.addEventListener("click", () => _toggleExchange(false));
 exchangeOkBtn.addEventListener("click", () => {
   /* The player may have shuffled the rack, and the server knows its own order */
   ws.exchangeTiles(getExchangeSelection().map((idx) => localToServerIdx(idx, game.state.rack)));
+  giveAway(getExchangeSelection());
   _toggleExchange(false);
 });
 
