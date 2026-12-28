@@ -3,8 +3,8 @@
  * Handles view routing (lobby <-> game) and orchestrates all modules.
  */
 
-import ScrabbleWebSocket from "./websocket.js?v=20261228h";
-import { closeBlankPicker, draggedSquare, initBoard, updateBoard, dropTile, showBlankPicker, slideTile } from "./board.js?v=20261228h";
+import ScrabbleWebSocket from "./websocket.js?v=20261228i";
+import { closeBlankPicker, draggedSquare, initBoard, updateBoard, dropTile, showBlankPicker, slideTile } from "./board.js?v=20261228i";
 import {
   chooseReturningLetter,
   clearSupplySelection,
@@ -15,11 +15,11 @@ import {
   isFromSupply,
   showCards,
   updateCard,
-} from "./card.js?v=20261228h";
-import { newsOf } from "./news.js?v=20261228h";
-import { finishLaying, firstMoveOnTheWay, initLaying, layMove, squaresOnTheWay, startLaying } from "./laying.js?v=20261228h";
-import { BAG_TIME, playArrival, playBag, playSignal, playTile, playTyping, setSound } from "./sound.js?v=20261228h";
-import { sortOf, squaresOf, stands } from "./pairs.js?v=20261228h";
+} from "./card.js?v=20261228i";
+import { newsOf } from "./news.js?v=20261228i";
+import { finishLaying, firstMoveOnTheWay, initLaying, layMove, squaresOnTheWay, startLaying } from "./laying.js?v=20261228i";
+import { BAG_TIME, playArrival, playBag, playSignal, playTile, playTyping, setSound } from "./sound.js?v=20261228i";
+import { sortOf, squaresOf, stands } from "./pairs.js?v=20261228i";
 import {
   initRack,
   setRackOfPairs,
@@ -34,11 +34,11 @@ import {
   resetRackOrder,
   shuffleRack,
   localToServerIdx,
-} from "./rack.js?v=20261228h";
-import { hideSlip, isSlipOpen, learnForms, toggleSlip } from "./slip.js?v=20261228h";
-import { EVENTS, fieldText, listOf, moveText, shortMoveText, storyOf } from "./story.js?v=20261228h";
-import { addMessage, addStoryMove, atEnd, colourClass, linkWords, typeMessage, typingTimes } from "./talk.js?v=20261228h";
-import { tileFace } from "./tile.js?v=20261228h";
+} from "./rack.js?v=20261228i";
+import { hideSlip, isSlipOpen, learnForms, toggleSlip } from "./slip.js?v=20261228i";
+import { EVENTS, fieldText, listOf, moveText, shortMoveText, storyOf } from "./story.js?v=20261228i";
+import { addMessage, addStoryMove, atEnd, colourClass, linkWords, typeMessage, typingTimes } from "./talk.js?v=20261228i";
+import { tileFace } from "./tile.js?v=20261228i";
 
 /* ------------------------------------------------------------------ */
 /*  State                                                              */
@@ -1563,6 +1563,13 @@ function _handleBoardCellClick(row, col) {
 function _handleBoardCellRightClick(row, col) {
   if (_mayLay()) _takeBack(row, col);
 }
+
+/* When something on the page is selected, a browser drags all of it, and the whole
+   board seems to come along. At the table only a tile can be dragged */
+gameView.addEventListener("dragstart", (e) => {
+  const from = e.target.nodeType === Node.ELEMENT_NODE ? e.target : e.target.parentElement;
+  if (!from.closest('[draggable="true"]')) e.preventDefault();
+});
 
 /* The words stand in the list of moves and in the line above the rack. With a
    key held down the browser follows the link, as it does everywhere */
