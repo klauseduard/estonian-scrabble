@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import test from "node:test";
 
-import { formatTime, secondsLeft, sector } from "../../web/js/clock.js";
+import { formatTime, pointsLost, secondsLeft, sector } from "../../web/js/clock.js";
 
 const chess = { at: 1000, waits: 0, turn: null, game: { remaining: [300, 200], running_for: 1, limit: 300 } };
 
@@ -27,10 +27,14 @@ test("without a limit there is no clock", () => {
   assert.equal(secondsLeft({ at: 0, waits: 0, turn: null, game: null }, 0, 0, 1000), null);
 });
 
+test("each started minute beyond the limit costs ten points, as the server counts them", () => {
+  assert.deepEqual([10, 0, -1, -60, -61, -120, -121].map(pointsLost), [0, 0, 10, 10, 20, 20, 30]);
+});
+
 test("the time as text", () => {
   assert.equal(formatTime(245), "4:05");
   assert.equal(formatTime(0), "0:00");
-  assert.equal(formatTime(-61), "-1:01");
+  assert.equal(formatTime(-61), "−1:01");
 });
 
 test("the sector of the dial: nothing, a quarter, more than a half, all", () => {

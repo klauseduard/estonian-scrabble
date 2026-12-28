@@ -27,9 +27,14 @@ export function secondsLeft(clocks, i, current, now) {
   return Math.max(0, Math.round(clocks.turn) - passed);
 }
 
+/** What a chess clock costs so far; the server counts the same at the end (Room.time_penalties). */
+export function pointsLost(seconds) {
+  return seconds < 0 ? Math.ceil(-seconds / 60) * 10 : 0;
+}
+
 export function formatTime(seconds) {
   const all = Math.abs(seconds);
-  return `${seconds < 0 ? "-" : ""}${Math.floor(all / 60)}:${String(all % 60).padStart(2, "0")}`;
+  return `${seconds < 0 ? "−" : ""}${Math.floor(all / 60)}:${String(all % 60).padStart(2, "0")}`;
 }
 
 /** The point of a dial in the direction that this share of a turn leads to; its middle is 20, 20. */
@@ -51,21 +56,30 @@ const _ticks = (hours, outer, inner) =>
 
 const TICKS = _ticks([...Array(12).keys()], 15.6, 13.4);
 const QUARTERS = _ticks([0, 3, 6, 9], 16.4, 13.6);
+const RIM = "M20 3.2C30 3 37 10.4 36.8 20.2 36.6 30 29.6 37 19.8 36.8 10 36.6 3 29.4 3.2 19.6 3.4 10.4 10.6 3.4 20.6 3.3";
 const HATCHING = [...Array(16).keys()].map((i) => `M${i * 4 - 14} 40L${i * 4 + 6} 0`).join("");
 
 /**
  * A dial that shows how much is left.
  * @param {number} share - between 0 and 1
  * @param {string} id - its own on the page, for the clip path of the drawing
+ * @param {number} [lost] - the points that the time beyond the limit costs; they take the place of the hand
  */
-export function dial(share, id) {
+export function dial(share, id, lost = 0) {
+  if (lost > 0) {
+    const points = `<text class="clock__lost${lost >= 100 ? " clock__lost--much" : ""}" x="20" y="20" text-anchor="middle" dominant-baseline="central">−${lost}</text>`;
+    return `<svg class="clock clock--dial" viewBox="0 0 40 40" aria-hidden="true">
+    <g class="clock__thing"><circle class="clock__edge" cx="20" cy="20" r="19"/><circle class="clock__ring" cx="20" cy="20" r="17.6"/>
+      <circle class="clock__over" cx="20" cy="20" r="16.4"/></g>
+    <g class="clock__drawing"><path d="${RIM}"/></g>${points}</svg>`;
+  }
   const hand = `M20 20L${_point(share, 12.8)}`;
   return `<svg class="clock clock--dial" viewBox="0 0 40 40" aria-hidden="true">
     <g class="clock__thing"><circle class="clock__edge" cx="20" cy="20" r="19"/><circle class="clock__ring" cx="20" cy="20" r="17.6"/>
       <circle class="clock__face" cx="20" cy="20" r="16.4"/><path class="clock__left" d="${sector(share, 14.5)}"/>
       <path class="clock__ticks" d="${TICKS}"/><path class="clock__hand" d="${hand}"/><circle class="clock__hub" cx="20" cy="20" r="2"/></g>
     <g class="clock__drawing"><clipPath id="${id}"><path d="${sector(share, 13.5)}"/></clipPath>
-      <path d="M20 3.2C30 3 37 10.4 36.8 20.2 36.6 30 29.6 37 19.8 36.8 10 36.6 3 29.4 3.2 19.6 3.4 10.4 10.6 3.4 20.6 3.3"/>
+      <path d="${RIM}"/>
       <path class="clock__hatching" clip-path="url(#${id})" d="${HATCHING}"/><path d="${QUARTERS}"/><path class="clock__hand" d="${hand}"/></g></svg>`;
 }
 

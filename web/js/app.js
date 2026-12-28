@@ -3,7 +3,7 @@
  * Handles view routing (lobby <-> game) and orchestrates all modules.
  */
 
-import ScrabbleWebSocket from "./websocket.js?v=20261229b";
+import ScrabbleWebSocket from "./websocket.js?v=20261229d";
 import {
   draggedSquare,
   dropTile,
@@ -15,7 +15,7 @@ import {
   showDirection,
   slideTile,
   updateBoard,
-} from "./board.js?v=20261229b";
+} from "./board.js?v=20261229d";
 import {
   chooseReturningLetter,
   clearSupplySelection,
@@ -26,13 +26,13 @@ import {
   isFromSupply,
   showCards,
   updateCard,
-} from "./card.js?v=20261229b";
-import { dial, formatTime, sandglass, secondsLeft } from "./clock.js?v=20261229b";
-import { stepFor } from "./typing.js?v=20261229b";
-import { newsOf } from "./news.js?v=20261229b";
-import { finishLaying, firstMoveOnTheWay, initLaying, layMove, squaresOnTheWay, startLaying } from "./laying.js?v=20261229b";
-import { BAG_TIME, playArrival, playBag, playSignal, playTile, playTyping, setSound } from "./sound.js?v=20261229b";
-import { sortOf, squaresOf, stands } from "./pairs.js?v=20261229b";
+} from "./card.js?v=20261229d";
+import { dial, formatTime, pointsLost, sandglass, secondsLeft } from "./clock.js?v=20261229d";
+import { stepFor } from "./typing.js?v=20261229d";
+import { newsOf } from "./news.js?v=20261229d";
+import { finishLaying, firstMoveOnTheWay, initLaying, layMove, squaresOnTheWay, startLaying } from "./laying.js?v=20261229d";
+import { BAG_TIME, playArrival, playBag, playSignal, playTile, playTyping, setSound } from "./sound.js?v=20261229d";
+import { sortOf, squaresOf, stands } from "./pairs.js?v=20261229d";
 import {
   initRack,
   setRackOfPairs,
@@ -50,11 +50,11 @@ import {
   resetRackOrder,
   shuffleRack,
   localToServerIdx,
-} from "./rack.js?v=20261229b";
-import { hideSlip, isSlipOpen, learnForms, toggleSlip } from "./slip.js?v=20261229b";
-import { EVENTS, fieldText, listOf, moveText, shortMoveText, storyOf } from "./story.js?v=20261229b";
-import { addMessage, addStoryMove, atEnd, colourClass, linkWords, typeMessage, typingTimes } from "./talk.js?v=20261229b";
-import { tileFace } from "./tile.js?v=20261229b";
+} from "./rack.js?v=20261229d";
+import { hideSlip, isSlipOpen, learnForms, toggleSlip } from "./slip.js?v=20261229d";
+import { EVENTS, fieldText, listOf, moveText, shortMoveText, storyOf } from "./story.js?v=20261229d";
+import { addMessage, addStoryMove, atEnd, colourClass, linkWords, typeMessage, typingTimes } from "./talk.js?v=20261229d";
+import { tileFace } from "./tile.js?v=20261229d";
 
 /* ------------------------------------------------------------------ */
 /*  State                                                              */
@@ -117,7 +117,7 @@ let game = null;
 /** The first state of a game: nothing on the page knows this game yet. */
 function _newGame(state) {
   chatMessages.querySelectorAll(".story-move").forEach((item) => item.remove());  /* those of the last game */
-  return { state, shown: null, isNew: room.gameStarts, refusal: null, claim: null, noHint: false, carried: null, told: 0, winners: null };
+  return { state, shown: null, isNew: room.gameStarts, refusal: null, claim: null, noHint: false, carried: null, told: 0, winners: null, timeLeft: null };
 }
 
 /**
@@ -204,6 +204,7 @@ const TEXT = {
   chooseTiles: () => `Vali ${_isDomino() ? "klotsid" : "tähed"}, mille tahad vahetada.`,
   exchangeSome: (n) => (_isDomino() ? `Vaheta ${n} klots${n === 1 ? "" : "i"}` : `Vaheta ${n} täh${n === 1 ? "t" : "te"}`),
   kinds: { forms: "vormimäng", domino: "doomino" },
+  timeIsOver: "Su aeg sai otsa. Võid edasi mängida, aga iga alanud minuti eest läheb maha 10 punkti.",
   gameOver: (winners) => `Mäng on läbi. ${winners.length === 1 ? "Võitis" : "Võitsid"} ${listOf(winners)}.`,
   hintPending: "Mäng otsib sõna...",
   noTile: (letter) => (_isDomino() ? `Sul ei ole klotsi, millel oleks ainult ${letter}.` : `Sul ei ole tähte ${letter}.`),
@@ -1342,12 +1343,16 @@ function _renderClocks() {
       el.replaceChildren();
       return;
     }
+    if (clocks.game && i === room.me) {
+      if (left < 0 && game.timeLeft >= 0 && game.timeLeft !== null) toast.show(TEXT.timeIsOver);
+      game.timeLeft = left;
+    }
     const runs = clocks.game ? clocks.game.running_for === i : true;
     const urgent = clocks.game ? left < 0 || (left <= 30 && runs) : left <= 15;
     el.classList.toggle("player__clock--runs", runs);
     el.classList.toggle("player__clock--urgent", urgent);
     const share = Math.max(0, Math.min(1, left / (clocks.game?.limit ?? game.state.turn_time_limit)));
-    el.innerHTML = clocks.game ? dial(share, `clock-${i}`) : sandglass(share);
+    el.innerHTML = clocks.game ? dial(share, `clock-${i}`, pointsLost(left)) : sandglass(share);
     el.append(_span("player__time", formatTime(left)));
   });
 }
@@ -1536,7 +1541,7 @@ function _renderGameOver(scores) {
     notes.push("Tähed: allesjäänud tähtede väärtus lahutatakse skoorist. " +
       "Boonus: tühjaks mänginud mängija saab teiste allesjäänud tähtede väärtuse.");
   }
-  if (hasPenalty) notes.push("Aeg: malekella ületamine maksab 10 punkti iga alanud minuti eest.");
+  if (hasPenalty) notes.push("Aeg: pärast aja otsasaamist läheb iga alanud minuti eest maha 10 punkti.");
   gameOverScores.replaceChildren(heading, table, ...notes.map((text) =>
     Object.assign(document.createElement("p"), { className: "game-over-note", textContent: text })));
   _showResult(true);

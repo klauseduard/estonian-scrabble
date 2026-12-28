@@ -36,6 +36,11 @@
 .clock__hand { fill: none; stroke: #21180F; stroke-width: 1.9; stroke-linecap: round; }
 .clock__hub { fill: #21180F; }
 
+/* Beyond the limit the dial tells what it costs */
+.clock__over { fill: #A3261E; }
+.clock__lost { fill: #FFFFFF; font-size: 15px; font-weight: 700; }
+.clock__lost--much { font-size: 12.5px; }
+
 .clock__glass { fill: rgba(226, 240, 248, 0.2); stroke: #F1E8D4; stroke-width: 1.2; }
 .clock__sand { fill: var(--sand); }
 .clock__stream { fill: none; stroke: var(--sand); stroke-width: 1.1; stroke-dasharray: 2 1; animation: sandRuns 0.5s linear infinite; }
@@ -132,6 +137,7 @@
   .table[data-talk="paper"] .clock__drawing .clock__hatching { stroke-width: 1; opacity: 0; }
   .table[data-talk="paper"] .player__clock--runs .clock__hatching { opacity: 0.6; }
   .table[data-talk="paper"] .clock__drawing .clock__sand { fill: currentColor; fill-opacity: 0.45; stroke: none; }
+  .table[data-talk="paper"] .clock__lost { fill: currentColor; }
   .table[data-talk="paper"] .player { align-self: start; }
   .table[data-talk="paper"] .player__clock {
     display: flex;

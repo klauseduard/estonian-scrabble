@@ -8,9 +8,9 @@ import {
   ESTONIAN_LETTERS,
   PREMIUM_LABELS,
   PREMIUM_DESCRIPTIONS,
-} from "./constants.js?v=20261229b";
-import { keyGroup, letterOf } from "./keys.js?v=20261229b";
-import { tileFace } from "./tile.js?v=20261229b";
+} from "./constants.js?v=20261229d";
+import { keyGroup, letterOf } from "./keys.js?v=20261229d";
+import { tileFace } from "./tile.js?v=20261229d";
 
 /**
  * @typedef {object} BoardState
