@@ -29,6 +29,11 @@
   touch-action: manipulation;
 }
 
+/* A pull that begins beside the board would select half the page. Only what somebody
+   may want to copy can be selected */
+.table { -webkit-user-select: none; user-select: none; }
+.table :is(.talk__list, .line__text, .slip, input) { -webkit-user-select: text; user-select: text; }
+
 .on-desktop { display: none; }
 
 /* ---- Board: things inside squares follow the size of the square ---- */
