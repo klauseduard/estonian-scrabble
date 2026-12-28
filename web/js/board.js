@@ -8,9 +8,9 @@ import {
   ESTONIAN_LETTERS,
   PREMIUM_LABELS,
   PREMIUM_DESCRIPTIONS,
-} from "./constants.js?v=20261228k";
-import { keyGroup } from "./keys.js?v=20261228k";
-import { tileFace } from "./tile.js?v=20261228k";
+} from "./constants.js?v=20261228l";
+import { keyGroup } from "./keys.js?v=20261228l";
+import { tileFace } from "./tile.js?v=20261228l";
 
 /**
  * @typedef {object} BoardState
@@ -330,7 +330,7 @@ export function showBlankPicker(callback) {
   grid.className = "blank-picker__grid";
 
   const choose = (letter) => {
-    closeBlankPicker();
+    _closeBlankPicker();
     callback(letter.toLowerCase());
   };
   for (const letter of ESTONIAN_LETTERS) {
@@ -346,7 +346,7 @@ export function showBlankPicker(callback) {
   dialog.appendChild(modal);
 
   dialog.addEventListener("click", (e) => {
-    if (e.target === dialog) closeBlankPicker();  /* beside the window */
+    if (e.target === dialog) _closeBlankPicker();  /* beside the window */
   });
   /* With the keyboard the way to the last letter is long, so typing it is enough */
   dialog.addEventListener("keydown", (e) => {
@@ -362,7 +362,7 @@ export function showBlankPicker(callback) {
 }
 
 /** Close the picker without a choice, if it is open. */
-export function closeBlankPicker() {
+function _closeBlankPicker() {
   document.getElementById("blank-dialog")?.close();
 }
 
