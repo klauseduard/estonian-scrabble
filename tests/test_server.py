@@ -18,7 +18,7 @@ from game.forms import FormIndexUnavailableError
 from game.state import GameState
 from server import app as app_module
 from server.open_move import OpenMove
-from server.room import Room, RoomManager, _generate_room_code
+from server.room import Room, RoomManager, _generate_room_code, lay_seconds
 from server.serialization import serialize_game_over, serialize_game_state
 from server.word_log import WordLog
 
@@ -629,6 +629,64 @@ class TestChessClock(unittest.TestCase):
         self.assertEqual(payload["scores"][0]["final_score"], 70)
         self.assertEqual(payload["scores"][1]["time_penalty"], 0)
         self.assertEqual(payload["scores"][1]["final_score"], 90)
+
+    def _arm_after(self, room, tiles):
+        """The state of the clocks right after a move with so many tiles."""
+        from server.app import _arm_turn_timer
+
+        async def scenario():
+            room.record_move({"action": "word", "seat": 1, "tiles": [{}] * tiles})
+            _arm_turn_timer(room)
+            seen = room.clock_snapshot(), room.turn_time_remaining(), room.seconds_until_start()
+            room.cancel_turn_timer()
+            return seen
+
+        return self._run(scenario())
+
+    def test_the_time_of_a_player_begins_when_the_last_tile_lies(self):
+        room = self._make_started_room(game_time_limit=300)
+        clock, _, wait = self._arm_after(room, 5)
+        self.assertEqual((clock["running_for"], clock["remaining"][0]), (0, 300))
+        self.assertAlmostEqual(wait, lay_seconds(5), delta=0.1)
+        room._clock_started_at -= 10
+        self.assertAlmostEqual(room.clock_snapshot()["remaining"][0], 300 - 10 + wait, delta=1)
+        room.stop_clock()
+
+    def test_whoever_acts_before_that_loses_no_time(self):
+        room = self._make_started_room(game_time_limit=300)
+        self._arm_after(room, 7)
+        room.stop_clock()
+        self.assertEqual(room.clock_remaining[0], 300.0)
+
+    def test_the_limit_for_a_turn_waits_for_the_tiles_too(self):
+        room = self._make_started_room(turn_time_limit=60)
+        _, left, wait = self._arm_after(room, 5)
+        self.assertEqual(left, 60)  # and not 62
+        self.assertAlmostEqual(wait, lay_seconds(5), delta=0.1)
+
+    def test_a_pass_lays_nothing(self):
+        room = self._make_started_room(game_time_limit=300)
+        room.record_move({"action": "pass", "seat": 1})
+        self.assertEqual(room.seconds_until_start(), 0)
+
+    def test_the_clock_of_a_computer_runs_from_the_start_and_never_ends_its_turn(self):
+        room = self._make_started_room(game_time_limit=300)
+        room.ai_players = {0}
+        clock, _, wait = self._arm_after(room, 5)
+        self.assertEqual((clock["running_for"], wait), (0, 0))
+        self.assertIsNone(room._turn_timer_task)
+        room._clock_started_at -= 10
+        room.stop_clock()
+        self.assertAlmostEqual(room.clock_remaining[0], 290, delta=1)
+
+    def test_the_server_waits_as_long_as_the_page_lays_the_tiles(self):
+        script = (Path(__file__).parent.parent / "web" / "js" / "laying.js").read_text("utf-8")
+        page = {k: int(v) for k, v in re.findall(r"^const ([A-Z_]+) = (\d+);", script, re.M)}
+        for tiles in range(1, 10):
+            shown = (page["AFTER_SIGNAL"] + page["FALL"] + (tiles - 1) * page["NEXT_TILE"]) / 1000
+            with self.subTest(tiles=tiles):
+                self.assertGreaterEqual(lay_seconds(tiles), shown)
+                self.assertLess(lay_seconds(tiles), shown + 0.5)
 
     def test_deep_overtime_backstop_auto_passes(self):
         from server.app import _arm_turn_timer

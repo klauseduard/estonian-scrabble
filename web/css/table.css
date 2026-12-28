@@ -67,11 +67,8 @@
 .player__name { font-size: 12px; font-weight: 600; line-height: 1.3; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .player__nums { display: flex; align-items: baseline; justify-content: space-between; gap: 4px; }
 .player__score { font-size: 17px; font-weight: 700; line-height: 1.2; }
-.player__clock { font-size: 11px; font-variant-numeric: tabular-nums; color: var(--text-muted); white-space: nowrap; }
-.player__clock--urgent { color: var(--refused); font-weight: 700; }
 .player--turn { background: linear-gradient(var(--turn-bg), var(--turn-bg)), var(--panel-bg); box-shadow: inset 0 -3px 0 var(--text-gold); }
 .player--turn .player__name { color: var(--text-gold); }
-.player--turn .player__clock:not(.player__clock--urgent) { color: var(--text-light); }
 
 .scores__meta { flex: none; display: flex; align-items: center; }
 .bag { min-width: 36px; display: flex; flex-direction: column; align-items: center; font-size: 14px; font-weight: 700; line-height: 1.2; }
@@ -292,7 +289,6 @@
   .player { padding: 0.35em 0.8em; }
   .player__name { font-size: 1em; }
   .player__score { font-size: 1.4em; }
-  .player__clock { font-size: 1em; }
   .scores__meta { grid-column: 1 / -1; justify-content: space-between; gap: 8px; color: var(--text-muted); white-space: nowrap; }
   .bag { min-width: 0; font-size: 1em; font-weight: 400; }
   .bag svg, .bag__count { display: none; }

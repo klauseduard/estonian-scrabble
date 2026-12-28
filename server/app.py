@@ -447,10 +447,10 @@ def _arm_turn_timer(room: Room):
     overtime; the auto-pass only fires as an anti-stall backstop once
     a player is more than _MAX_OVERTIME into overtime).
 
-    Timers only run for human players, and not while the last move waits for
-    an answer. AI turns are never timed — the AI moves in
-    seconds and cannot stall. Time also stands still while nobody is
-    connected; otherwise the auto-pass would play the game to its end.
+    No timer ends the turn of a computer: it moves in seconds and cannot
+    stall. Its chess clock runs all the same, as at a real table. Nothing runs
+    while the last move waits for an answer, or while nobody is connected;
+    otherwise the auto-pass would play the game to its end.
     """
     if room.game_waits:
         room.hold_turn_timer()
@@ -461,22 +461,20 @@ def _arm_turn_timer(room: Room):
     if game is None or game.game_over or room.connected_count == 0:
         room.stop_clock()
         return
-    if game.current_player_idx in room.ai_players:
-        room.stop_clock()
+    player_idx = game.current_player_idx
+    if room.game_time_limit:
+        room.start_clock(player_idx)
+    if player_idx in room.ai_players:
         return
 
+    wait = room.seconds_until_start()
     if room.game_time_limit:
-        player_idx = game.current_player_idx
-        room.start_clock(player_idx)
-        backstop = max(0.0, room.clock_remaining[player_idx] + _MAX_OVERTIME)
+        backstop = max(0.0, room.clock_remaining[player_idx] + _MAX_OVERTIME) + wait
         room._turn_timer_task = asyncio.ensure_future(_turn_timeout(room, player_idx, backstop))
     elif room.turn_time_limit:
-        loop = asyncio.get_event_loop()
-        seconds = room.take_turn_time()
-        room._turn_deadline = loop.time() + seconds
-        room._turn_timer_task = asyncio.ensure_future(
-            _turn_timeout(room, game.current_player_idx, seconds)
-        )
+        seconds = room.take_turn_time() + wait
+        room._turn_deadline = time.monotonic() + seconds
+        room._turn_timer_task = asyncio.ensure_future(_turn_timeout(room, player_idx, seconds))
 
 
 async def _turn_timeout(room: Room, player_idx: int, limit: float):

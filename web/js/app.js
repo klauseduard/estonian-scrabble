@@ -3,7 +3,7 @@
  * Handles view routing (lobby <-> game) and orchestrates all modules.
  */
 
-import ScrabbleWebSocket from "./websocket.js?v=20261228q";
+import ScrabbleWebSocket from "./websocket.js?v=20261229a";
 import {
   draggedSquare,
   dropTile,
@@ -15,7 +15,7 @@ import {
   showDirection,
   slideTile,
   updateBoard,
-} from "./board.js?v=20261228q";
+} from "./board.js?v=20261229a";
 import {
   chooseReturningLetter,
   clearSupplySelection,
@@ -26,12 +26,13 @@ import {
   isFromSupply,
   showCards,
   updateCard,
-} from "./card.js?v=20261228q";
-import { stepFor } from "./typing.js?v=20261228q";
-import { newsOf } from "./news.js?v=20261228q";
-import { finishLaying, firstMoveOnTheWay, initLaying, layMove, squaresOnTheWay, startLaying } from "./laying.js?v=20261228q";
-import { BAG_TIME, playArrival, playBag, playSignal, playTile, playTyping, setSound } from "./sound.js?v=20261228q";
-import { sortOf, squaresOf, stands } from "./pairs.js?v=20261228q";
+} from "./card.js?v=20261229a";
+import { dial, formatTime, sandglass, secondsLeft } from "./clock.js?v=20261229a";
+import { stepFor } from "./typing.js?v=20261229a";
+import { newsOf } from "./news.js?v=20261229a";
+import { finishLaying, firstMoveOnTheWay, initLaying, layMove, squaresOnTheWay, startLaying } from "./laying.js?v=20261229a";
+import { BAG_TIME, playArrival, playBag, playSignal, playTile, playTyping, setSound } from "./sound.js?v=20261229a";
+import { sortOf, squaresOf, stands } from "./pairs.js?v=20261229a";
 import {
   initRack,
   setRackOfPairs,
@@ -49,11 +50,11 @@ import {
   resetRackOrder,
   shuffleRack,
   localToServerIdx,
-} from "./rack.js?v=20261228q";
-import { hideSlip, isSlipOpen, learnForms, toggleSlip } from "./slip.js?v=20261228q";
-import { EVENTS, fieldText, listOf, moveText, shortMoveText, storyOf } from "./story.js?v=20261228q";
-import { addMessage, addStoryMove, atEnd, colourClass, linkWords, typeMessage, typingTimes } from "./talk.js?v=20261228q";
-import { tileFace } from "./tile.js?v=20261228q";
+} from "./rack.js?v=20261229a";
+import { hideSlip, isSlipOpen, learnForms, toggleSlip } from "./slip.js?v=20261229a";
+import { EVENTS, fieldText, listOf, moveText, shortMoveText, storyOf } from "./story.js?v=20261229a";
+import { addMessage, addStoryMove, atEnd, colourClass, linkWords, typeMessage, typingTimes } from "./talk.js?v=20261229a";
+import { tileFace } from "./tile.js?v=20261229a";
 
 /* ------------------------------------------------------------------ */
 /*  State                                                              */
@@ -325,11 +326,11 @@ const chatSendBtn = document.getElementById("chat-send");
 let unread = 0;
 
 /**
- * The clocks as the server sent them, and when; between two states they run here.
- * turn: seconds left for this turn; game: a chess clock for each player.
+ * The clocks as the server sent them, and when; between two states they run here
+ * (clock.js). turn: seconds left for this turn; game: a chess clock for each player.
  * @type {{at: number, turn: number|null, game: object|null}}
  */
-let clocks = { at: 0, turn: null, game: null };
+let clocks = { at: 0, waits: 0, turn: null, game: null };
 let clockInterval = null;
 
 /* ------------------------------------------------------------------ */
@@ -861,7 +862,7 @@ function _onGameState(msg) {
   if (gameView.classList.contains("hidden")) showView(gameView);
   /* Only here: the values are those of the moment when the server sent them,
      and drawing the same state again must not set the clocks back */
-  _syncClocks(msg.turn_time_remaining, msg.game_clock);
+  _syncClocks(msg.turn_time_remaining, msg.game_clock, msg.clock_waits);
   _renderGame();
 }
 
@@ -1293,15 +1294,16 @@ function _renderScores() {
     const clock = _span("player__clock", "");
     clock.dataset.player = String(i);
     nums.append(_span("player__score", String(score)));
-    nums.append(clock);
 
-    cell.append(name, nums);
+    cell.append(name, nums, clock);
     return cell;
   });
   /* The line below stays in its place, or a button in it would lose the focus */
   scorePanel.querySelectorAll(".player").forEach((cell) => cell.remove());
   scorePanel.prepend(...cells);
   gameView.dataset.players = String(cells.length);
+  gameView.classList.toggle("table--clock-game", clocks.game !== null);
+  gameView.classList.toggle("table--clock-turn", Boolean(game.state.turn_time_limit) && clocks.game === null);
   gameView.style.setProperty("--players", String(cells.length));
   /* Against computers alone nobody would read a message */
   gameView.classList.toggle("table--solo", game.state.players.every((_, i) => i === room.me || computers.has(i)));
@@ -1324,36 +1326,29 @@ function _shortComputerName(name, among) {
 /* ---- Clocks ---- */
 
 /** Take over the clocks of a new state, or stop showing any. */
-function _syncClocks(turn, game) {
-  clocks = { at: Date.now(), turn: turn ?? null, game: game || null };
+function _syncClocks(turn, game, waits = 0) {
+  clocks = { at: Date.now(), waits, turn: turn ?? null, game: game || null };
   clearInterval(clockInterval);
   clockInterval = clocks.turn !== null || clocks.game ? setInterval(_renderClocks, 1000) : null;
 }
 
-/** Seconds that player *i* has left now, or null when no clock runs for them. */
-function _secondsLeft(i) {
-  const passed = Math.round((Date.now() - clocks.at) / 1000);
-  if (clocks.game) {
-    return clocks.game.remaining[i] - (clocks.game.running_for === i ? passed : 0);
-  }
-  if (clocks.turn === null || i !== game.state.current_player_index) return null;
-  return Math.max(0, Math.round(clocks.turn) - passed);
-}
-
-function _formatClock(seconds) {
-  const sign = seconds < 0 ? "-" : "";
-  const abs = Math.abs(seconds);
-  return `${sign}${Math.floor(abs / 60)}:${String(abs % 60).padStart(2, "0")}`;
-}
-
 function _renderClocks() {
   if (!game) return;
+  const current = game.state.game_over ? null : game.state.current_player_index;
   scorePanel.querySelectorAll(".player__clock").forEach((el) => {
     const i = Number(el.dataset.player);
-    const left = _secondsLeft(i);
-    el.textContent = left === null ? "" : _formatClock(left);
-    const urgent = clocks.game ? left < 0 || (left <= 30 && clocks.game.running_for === i) : left <= 15;
-    el.classList.toggle("player__clock--urgent", left !== null && urgent);
+    const left = secondsLeft(clocks, i, current, Date.now());
+    if (left === null) {
+      el.replaceChildren();
+      return;
+    }
+    const runs = clocks.game ? clocks.game.running_for === i : true;
+    const urgent = clocks.game ? left < 0 || (left <= 30 && runs) : left <= 15;
+    el.classList.toggle("player__clock--runs", runs);
+    el.classList.toggle("player__clock--urgent", urgent);
+    const share = Math.max(0, Math.min(1, left / (clocks.game?.limit ?? game.state.turn_time_limit)));
+    el.innerHTML = clocks.game ? dial(share, `clock-${i}`) : sandglass(share);
+    el.append(_span("player__time", formatTime(left)));
   });
 }
 

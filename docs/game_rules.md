@@ -49,7 +49,7 @@ Each player then loses the points of the tiles on the own rack. Whoever has empt
 
 ### Time
 
-The host can choose a limit. With a limit for each turn, the game passes for a player whose time is over. With a chess clock, each started minute beyond the limit costs 10 points at the end.
+The host can choose a limit. With a limit for each turn, the game passes for a player whose time is over. With a chess clock, each started minute beyond the limit costs 10 points at the end. The time of a player begins when the last tile of the move before lies on the board. The chess clock of a computer runs as well.
 
 ### Letters
 
