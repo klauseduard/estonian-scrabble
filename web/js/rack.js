@@ -2,11 +2,12 @@
  * Tile rack rendering, drag-and-drop, and tap-to-select interaction.
  */
 
-import { getLetterPoints } from "./constants.js?v=20261228l";
-import { keyGroup } from "./keys.js?v=20261228l";
-import { lettersOf, sortOf, stands } from "./pairs.js?v=20261228l";
-import { playRackTiles } from "./sound.js?v=20261228l";
-import { tileFace } from "./tile.js?v=20261228l";
+import { getLetterPoints } from "./constants.js?v=20261228m";
+import { keyGroup } from "./keys.js?v=20261228m";
+import { mergeRack } from "./order.js?v=20261228m";
+import { lettersOf, sortOf, stands } from "./pairs.js?v=20261228m";
+import { playRackTiles } from "./sound.js?v=20261228m";
+import { tileFace } from "./tile.js?v=20261228m";
 
 /** How long a tile slides to its new place on the rack, in milliseconds. */
 const SLIDE = 200;
@@ -17,11 +18,7 @@ let rackEl = null;
 /** The tiles, for the keyboard. */
 let keys = null;
 
-/**
- * A letter, or the place that a tile on the board left empty. The other tiles
- * then stay where the player's finger expects them.
- * @typedef {string|{gapOf: string}} Place
- */
+/** @typedef {import("./order.js").Place} Place */
 
 /** @type {Place[]} */
 let currentRack = [];
@@ -52,6 +49,9 @@ let isDragging = false;
 
 /** @type {Place[]} Locally ordered rack — survives server state updates. */
 let localRackOrder = [];
+
+/** @type {Set<number>} The places whose tiles the player has just laid or given away. */
+let leaving = new Set();
 
 /**
  * Where the first tile of each sort lies on the rack of Doomino, and how far it
@@ -101,45 +101,6 @@ export function focusRack() {
 }
 
 /**
- * Reconcile server rack with local order.
- *
- * The tiles that are still there keep the player's own order. A tile that went
- * to the board leaves a gap, and returns to it. New tiles fill the other gaps,
- * and then come at the end.
- *
- * @param {string[]} serverRack
- * @param {number} gaps - how many places may stay empty
- * @returns {Place[]} merged rack in local order
- */
-function _reconcileRackOrder(serverRack, gaps) {
-  const left = [...serverRack];
-  const take = (letter) => {
-    const at = left.indexOf(letter);
-    if (at >= 0) left.splice(at, 1);
-    return at >= 0;
-  };
-  const places = localRackOrder.map((place) =>
-    (typeof place !== "string" || take(place) ? place : { gapOf: place }));
-
-  const fill = (fits) => places.forEach((place, i) => {
-    if (typeof place === "string") return;
-    const letter = left.find((tile) => fits(place.gapOf, tile));
-    if (letter === undefined) return;
-    take(letter);
-    places[i] = letter;
-  });
-  fill((gapOf, tile) => gapOf === tile);
-  if (gaps === 0) fill((gapOf, tile) => sortOf(gapOf) === sortOf(tile));
-  places.push(...left);
-
-  let spare = gaps;
-  const merged = places.filter((place) => typeof place === "string" || spare-- > 0);
-  /* After a reload nobody knows which places the tiles on the board left */
-  while (merged.length < serverRack.length + gaps) merged.push({ gapOf: "" });
-  return merged;
-}
-
-/**
  * Update the rack from the server's state.
  * @param {string[]} rack - array of letters (or "_" for blank)
  * @param {number} gaps - how many tiles of this turn lie on the board
@@ -150,7 +111,7 @@ export function updateRack(rack, gaps, played) {
   const known = localRackOrder.map((place) => (typeof place === "string" || played ? place : place.gapOf));
   const before = localRackOrder;
   const chosen = before[selectedTileIdx];
-  localRackOrder = _reconcileRackOrder(rack, gaps);
+  localRackOrder = mergeRack(before, rack, gaps, leaving);
   /* A hint can lay the chosen tile; the next tap must not lay another one instead */
   if (localRackOrder[selectedTileIdx] !== chosen) selectedTileIdx = null;
   const back = localRackOrder.findIndex((place, i) => place === returning && typeof before[i] !== "string");
@@ -403,6 +364,7 @@ function _carryTile(tile, neighbour) {
 function _rearrange(order) {
   const before = [...rackEl.children].map((el) => el.getBoundingClientRect());
   localRackOrder = order.map((old) => localRackOrder[old]);
+  leaving.clear();
   selectedTileIdx = null;
   _drawRack();
   if (_wantsNoMotion()) return;
@@ -423,6 +385,15 @@ function _wantsNoMotion() {
  */
 export function getSelectedTileIdx() {
   return selectedTileIdx;
+}
+
+/**
+ * The tiles at these places go to the board or into the bag. The server tells only
+ * which letters are left, and the rack may hold two equal ones.
+ * @param {number[]} places
+ */
+export function giveAway(places) {
+  leaving = new Set(places);
 }
 
 /** The player takes this tile back from the board: it is the chosen one when it lies on the rack again. */
