@@ -5,7 +5,7 @@
  * only an attribute of the table, so changing it does not touch the items.
  */
 
-import { wordLink } from "./slip.js?v=20261227y";
+import { wordLink } from "./slip.js?v=20261228e";
 
 /** @type {Map<string, number>} The colour of each player, 1 to 4, by the order of appearance. */
 const colours = new Map();

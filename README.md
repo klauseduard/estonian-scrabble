@@ -14,7 +14,7 @@ The game knows the inflected forms of Estonian words, and it has the letters õ,
 
 | First page | Waiting room | On a phone |
 |---|---|---|
-| ![First page with a candle beside the board](screenshots/web_first_page.webp) | ![Waiting room with the code of the room and four players](screenshots/web_waiting_room.webp) | ![The same game on a phone](screenshots/web_phone.webp) |
+| ![First page by day: a board, and a rack that says MÄNGIME](screenshots/web_first_page.webp) | ![Waiting room in the evening, with the code of the room and four players](screenshots/web_waiting_room.webp) | ![The same game on a phone](screenshots/web_phone.webp) |
 
 ## What it does
 
@@ -128,7 +128,7 @@ Report bugs and ideas in [GitHub Issues](https://github.com/klauseduard/estonian
 
 ## Origin and licence
 
-This is a hobby project and an experiment in programming with AI. The desktop version was made with Cursor in 2025, and the web version with Claude Code in 2026. OpenAI Codex made the candle picture of the first page.
+This is a hobby project and an experiment in programming with AI. The desktop version was made with Cursor in 2025, and the web version with Claude Code in 2026.
 
 The code is available under the MIT License.
 
