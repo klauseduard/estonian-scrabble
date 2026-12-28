@@ -431,9 +431,12 @@ body {
 
 .game-over-overlay__actions {
   display: flex;
+  flex-wrap: wrap;
   gap: 12px;
   justify-content: center;
 }
+.game-over-overlay__actions .btn { white-space: nowrap; }
+.game-over-overlay__actions .btn--secondary { border: 1px solid var(--quiet-border); background: var(--quiet-bg); color: var(--text-light); }
 
 /* ---- Modal (blank picker) ---- */
 

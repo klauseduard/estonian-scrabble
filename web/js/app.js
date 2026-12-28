@@ -3,7 +3,7 @@
  * Handles view routing (lobby <-> game) and orchestrates all modules.
  */
 
-import ScrabbleWebSocket from "./websocket.js?v=20261228p";
+import ScrabbleWebSocket from "./websocket.js?v=20261228q";
 import {
   draggedSquare,
   dropTile,
@@ -15,7 +15,7 @@ import {
   showDirection,
   slideTile,
   updateBoard,
-} from "./board.js?v=20261228p";
+} from "./board.js?v=20261228q";
 import {
   chooseReturningLetter,
   clearSupplySelection,
@@ -26,12 +26,12 @@ import {
   isFromSupply,
   showCards,
   updateCard,
-} from "./card.js?v=20261228p";
-import { stepFor } from "./typing.js?v=20261228p";
-import { newsOf } from "./news.js?v=20261228p";
-import { finishLaying, firstMoveOnTheWay, initLaying, layMove, squaresOnTheWay, startLaying } from "./laying.js?v=20261228p";
-import { BAG_TIME, playArrival, playBag, playSignal, playTile, playTyping, setSound } from "./sound.js?v=20261228p";
-import { sortOf, squaresOf, stands } from "./pairs.js?v=20261228p";
+} from "./card.js?v=20261228q";
+import { stepFor } from "./typing.js?v=20261228q";
+import { newsOf } from "./news.js?v=20261228q";
+import { finishLaying, firstMoveOnTheWay, initLaying, layMove, squaresOnTheWay, startLaying } from "./laying.js?v=20261228q";
+import { BAG_TIME, playArrival, playBag, playSignal, playTile, playTyping, setSound } from "./sound.js?v=20261228q";
+import { sortOf, squaresOf, stands } from "./pairs.js?v=20261228q";
 import {
   initRack,
   setRackOfPairs,
@@ -49,11 +49,11 @@ import {
   resetRackOrder,
   shuffleRack,
   localToServerIdx,
-} from "./rack.js?v=20261228p";
-import { hideSlip, isSlipOpen, learnForms, toggleSlip } from "./slip.js?v=20261228p";
-import { EVENTS, fieldText, listOf, moveText, shortMoveText, storyOf } from "./story.js?v=20261228p";
-import { addMessage, addStoryMove, atEnd, colourClass, linkWords, typeMessage, typingTimes } from "./talk.js?v=20261228p";
-import { tileFace } from "./tile.js?v=20261228p";
+} from "./rack.js?v=20261228q";
+import { hideSlip, isSlipOpen, learnForms, toggleSlip } from "./slip.js?v=20261228q";
+import { EVENTS, fieldText, listOf, moveText, shortMoveText, storyOf } from "./story.js?v=20261228q";
+import { addMessage, addStoryMove, atEnd, colourClass, linkWords, typeMessage, typingTimes } from "./talk.js?v=20261228q";
+import { tileFace } from "./tile.js?v=20261228q";
 
 /* ------------------------------------------------------------------ */
 /*  State                                                              */
@@ -116,7 +116,7 @@ let game = null;
 /** The first state of a game: nothing on the page knows this game yet. */
 function _newGame(state) {
   chatMessages.querySelectorAll(".story-move").forEach((item) => item.remove());  /* those of the last game */
-  return { state, shown: null, isNew: room.gameStarts, refusal: null, claim: null, noHint: false, carried: null, told: 0 };
+  return { state, shown: null, isNew: room.gameStarts, refusal: null, claim: null, noHint: false, carried: null, told: 0, winners: null };
 }
 
 /**
@@ -203,6 +203,7 @@ const TEXT = {
   chooseTiles: () => `Vali ${_isDomino() ? "klotsid" : "tähed"}, mille tahad vahetada.`,
   exchangeSome: (n) => (_isDomino() ? `Vaheta ${n} klots${n === 1 ? "" : "i"}` : `Vaheta ${n} täh${n === 1 ? "t" : "te"}`),
   kinds: { forms: "vormimäng", domino: "doomino" },
+  gameOver: (winners) => `Mäng on läbi. ${winners.length === 1 ? "Võitis" : "Võitsid"} ${listOf(winners)}.`,
   hintPending: "Mäng otsib sõna...",
   noTile: (letter) => (_isDomino() ? `Sul ei ole klotsi, millel oleks ainult ${letter}.` : `Sul ei ole tähte ${letter}.`),
   oneForeign: "Ühe käiguga saad laua kõrvalt võtta ainult ühe võõrtähe",
@@ -292,6 +293,7 @@ const bag = document.getElementById("bag");
 const line = document.getElementById("line");
 const lineText = document.getElementById("line-text");
 const forcedWordOk = document.getElementById("forced-word-ok");
+const seeResultBtn = document.getElementById("see-result-btn");
 const controls = document.getElementById("controls");
 const exchangeCancelBtn = document.getElementById("exchange-cancel-btn");
 const exchangeOkBtn = document.getElementById("exchange-ok-btn");
@@ -824,6 +826,7 @@ function _onReconnected(msg) {
 function _onRematchStatus(msg) {
   rematchLine.textContent = msg.players.length > 0 ? TEXT.rematch(msg.players) : "";
   rematchLine.classList.remove("game-over-overlay__rematch--error");
+  if (game?.state.game_over) _renderActions();  /* the player may be looking at the board */
   if (waitingView.classList.contains("hidden")) return;
   /* The seats move here too */
   Object.assign(room, { missing: msg.waiting_for, players: msg.seats, me: msg.player_index, isHost: msg.is_host });
@@ -875,6 +878,9 @@ function _onGameOver(msg) {
   infoModal.close();
   looksPanel.close();
   finishLaying();
+  const best = Math.max(...msg.scores.map((s) => s.final_score));
+  game.winners = msg.scores.filter((s) => s.final_score === best).map((s) => s.name);
+  _renderActions();
   _renderGameOver(msg.scores);
 }
 
@@ -1266,7 +1272,7 @@ function _renderScores() {
   const cells = game.state.players.map((player, i) => {
     const cell = document.createElement("div");
     cell.className = "player";
-    cell.classList.toggle("player--turn", i === game.state.current_player_index);
+    cell.classList.toggle("player--turn", i === game.state.current_player_index && !game.state.game_over);
     cell.classList.toggle("player--me", i === room.me);
 
     const name = _span("player__name", player.name);
@@ -1362,6 +1368,11 @@ function _renderClocks() {
  */
 function _lineContent(isMyTurn) {
   const { approval, challenge, last_move: lastMove, recent_moves: recent } = game.state;
+  if (game.state.game_over) {
+    /* Seen when the player puts the result away to look at the board */
+    const text = rematchLine.textContent || (game.winners ? TEXT.gameOver(game.winners) : "");
+    return { text, buttons: [seeResultBtn] };
+  }
   if (isExchangeMode()) return { text: TEXT.chooseTiles() };
   if (request?.about === "hint") return { text: TEXT.hintPending };
 
@@ -1418,7 +1429,7 @@ function _renderLine(isMyTurn) {
   line.classList.toggle("line--mine", isMyTurn);
   line.classList.toggle("line--good", kind === "good");
   line.classList.toggle("line--refused", kind === "refused");
-  for (const button of [forceSubmitBtn, challengeBtn, forcedWordOk]) {
+  for (const button of [forceSubmitBtn, challengeBtn, forcedWordOk, seeResultBtn]) {
     button.classList.toggle("hidden", !buttons.includes(button));
     button.disabled = request?.about === "verdict";
   }
@@ -1472,7 +1483,7 @@ function _renderControls(canAct) {
   exchangeOkBtn.disabled = chosen === 0;
 
   /* Disable board interaction when not our turn */
-  boardContainer.querySelector(".board").classList.toggle("board--disabled", !canAct);
+  boardContainer.querySelector(".board").classList.toggle("board--disabled", !canAct && !game.state.game_over);
 }
 
 /* ------------------------------------------------------------------ */
@@ -1535,6 +1546,20 @@ function _renderGameOver(scores) {
     Object.assign(document.createElement("p"), { className: "game-over-note", textContent: text })));
   _showResult(true);
 }
+
+/** Put the result away and leave the finished board in sight, also for a picture of it. */
+function _seeBoard() {
+  _showResult(false);
+  seeResultBtn.focus();
+}
+document.getElementById("see-board-btn").addEventListener("click", _seeBoard);
+seeResultBtn.addEventListener("click", () => _showResult(true));
+gameOverOverlay.addEventListener("click", (e) => {
+  if (e.target === gameOverOverlay) _seeBoard();
+});
+gameOverOverlay.addEventListener("keydown", (e) => {
+  if (e.key === "Escape") _seeBoard();
+});
 
 /** The result lies over the table, and the keyboard must not get behind it. */
 function _showResult(show) {
@@ -2138,6 +2163,10 @@ leaveBtn.addEventListener("click", () => _backToLobby());
 /* The first page offers the way back, for whoever left the waiting room by accident */
 leaveWaitingBtn.addEventListener("click", () => _backToLobby(true));
 async function _askToLeave() {
+  if (game?.state.game_over) {
+    _backToLobby();
+    return;
+  }
   if (await _ask(TEXT.leaveGame(room.code), TEXT.leaveGameYes, TEXT.leaveGameNo)) _backToLobby();
 }
 document.getElementById("table-leave-btn").addEventListener("click", _askToLeave);
