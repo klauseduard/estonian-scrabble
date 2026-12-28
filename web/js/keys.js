@@ -4,7 +4,7 @@
  * the same as a click. The rack and the board are such groups.
  */
 
-import { ESTONIAN_LETTERS } from "./constants.js?v=20261228p";
+import { ESTONIAN_LETTERS } from "./constants.js?v=20261228q";
 
 /** What an arrow key adds to the column and to the row. */
 const STEPS = { ArrowLeft: [-1, 0], ArrowRight: [1, 0], ArrowUp: [0, -1], ArrowDown: [0, 1] };

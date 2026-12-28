@@ -28,6 +28,8 @@
     margin: 16px;
     padding: 24px 20px;
   }
+  .game-over-overlay__actions { gap: 8px; }
+  .game-over-overlay__actions .btn { padding-inline: 11px; }
 
   .game-over-table th,
   .game-over-table td {
