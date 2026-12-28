@@ -89,6 +89,9 @@ body {
 
 /* ---- Utility ---- */
 
+/* For a screen reader alone */
+.only-heard { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); }
+
 .hidden {
   display: none !important;
 }
@@ -206,6 +209,12 @@ body {
 .key--ask { border-color: var(--ask); background: transparent; color: var(--ask); }
 .key--icon { padding: 0; }
 .key svg { width: 1.6em; height: 1.6em; flex: none; display: block; }
+
+/* With the high contrast of Windows a button has no colour of its own, and only
+   its border tells it from the text */
+@media (forced-colors: active) {
+  :is(.key, .btn):not(#game-view .more .key) { border: 1px solid ButtonText !important; }
+}
 
 /* ---- Inputs ---- */
 

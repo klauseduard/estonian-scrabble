@@ -37,7 +37,7 @@
   line-height: 1;
   box-shadow: var(--tile-shadow);
   /* What the tile is about: laid now, allowed, refused, new, chosen */
-  outline: max(2px, calc(var(--tile-size) * 0.055)) solid var(--ring, transparent);
+  outline: max(2px, calc(var(--tile-size) * 0.055)) var(--ring-style, solid) var(--ring, transparent);
   outline-offset: min(-2px, calc(var(--tile-size) * -0.055));
 }
 

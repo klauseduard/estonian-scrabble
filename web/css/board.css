@@ -134,7 +134,7 @@
    allowed, red after the server refused it */
 .board-tile--current-turn { --ring: var(--current-turn-border); }
 .board-tile--valid { --ring: #2F8A3A; }
-.board-tile--refused { --ring: var(--invalid-border); }
+.board-tile--refused { --ring: var(--invalid-border); --ring-style: dashed; }   /* many men cannot tell this red from the green */
 .board-tile[draggable="true"] { cursor: grab; }
 .board-tile--dragging { opacity: 0.5; }
 .board-tile--carried { position: fixed; top: 0; left: -300px; animation: none; }   /* only for the picture under the pointer */

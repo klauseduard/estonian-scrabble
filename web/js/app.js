@@ -3,7 +3,7 @@
  * Handles view routing (lobby <-> game) and orchestrates all modules.
  */
 
-import ScrabbleWebSocket from "./websocket.js?v=20261228n";
+import ScrabbleWebSocket from "./websocket.js?v=20261228o";
 import {
   draggedSquare,
   dropTile,
@@ -15,7 +15,7 @@ import {
   showDirection,
   slideTile,
   updateBoard,
-} from "./board.js?v=20261228n";
+} from "./board.js?v=20261228o";
 import {
   chooseReturningLetter,
   clearSupplySelection,
@@ -26,12 +26,12 @@ import {
   isFromSupply,
   showCards,
   updateCard,
-} from "./card.js?v=20261228n";
-import { stepFor } from "./typing.js?v=20261228n";
-import { newsOf } from "./news.js?v=20261228n";
-import { finishLaying, firstMoveOnTheWay, initLaying, layMove, squaresOnTheWay, startLaying } from "./laying.js?v=20261228n";
-import { BAG_TIME, playArrival, playBag, playSignal, playTile, playTyping, setSound } from "./sound.js?v=20261228n";
-import { sortOf, squaresOf, stands } from "./pairs.js?v=20261228n";
+} from "./card.js?v=20261228o";
+import { stepFor } from "./typing.js?v=20261228o";
+import { newsOf } from "./news.js?v=20261228o";
+import { finishLaying, firstMoveOnTheWay, initLaying, layMove, squaresOnTheWay, startLaying } from "./laying.js?v=20261228o";
+import { BAG_TIME, playArrival, playBag, playSignal, playTile, playTyping, setSound } from "./sound.js?v=20261228o";
+import { sortOf, squaresOf, stands } from "./pairs.js?v=20261228o";
 import {
   initRack,
   setRackOfPairs,
@@ -49,11 +49,11 @@ import {
   resetRackOrder,
   shuffleRack,
   localToServerIdx,
-} from "./rack.js?v=20261228n";
-import { hideSlip, isSlipOpen, learnForms, toggleSlip } from "./slip.js?v=20261228n";
-import { EVENTS, fieldText, listOf, moveText, shortMoveText, storyOf } from "./story.js?v=20261228n";
-import { addMessage, addStoryMove, atEnd, colourClass, linkWords, typeMessage, typingTimes } from "./talk.js?v=20261228n";
-import { tileFace } from "./tile.js?v=20261228n";
+} from "./rack.js?v=20261228o";
+import { hideSlip, isSlipOpen, learnForms, toggleSlip } from "./slip.js?v=20261228o";
+import { EVENTS, fieldText, listOf, moveText, shortMoveText, storyOf } from "./story.js?v=20261228o";
+import { addMessage, addStoryMove, atEnd, colourClass, linkWords, typeMessage, typingTimes } from "./talk.js?v=20261228o";
+import { tileFace } from "./tile.js?v=20261228o";
 
 /* ------------------------------------------------------------------ */
 /*  State                                                              */
@@ -297,6 +297,7 @@ const exchangeOkBtn = document.getElementById("exchange-ok-btn");
 const menuBtn = document.getElementById("menu-btn");
 const menu = document.getElementById("more");
 const errorToast = document.getElementById("error-toast");
+const heard = document.getElementById("heard");
 
 /* Game over elements */
 const gameOverScores = document.getElementById("game-over-scores");
@@ -918,6 +919,7 @@ function _onChat(msg) {
   }
   if (follow) chatMessages.scrollTop = chatMessages.scrollHeight;
   if (!msg.system && !isMine) {
+    heard.textContent = `${msg.player_name}: ${msg.text}`;
     finishTyping();
     const times = typingTimes(msg.text);
     const silence = playTyping(msg.text, times);
