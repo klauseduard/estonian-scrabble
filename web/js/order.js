@@ -4,7 +4,7 @@
  * Nothing here needs the page, so tests/page/ tries it without a browser.
  */
 
-import { sortOf } from "./pairs.js?v=20261228n";
+import { sortOf } from "./pairs.js?v=20261228p";
 
 /**
  * A letter, or the place that a tile on the board left empty. The other tiles

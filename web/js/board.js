@@ -8,9 +8,9 @@ import {
   ESTONIAN_LETTERS,
   PREMIUM_LABELS,
   PREMIUM_DESCRIPTIONS,
-} from "./constants.js?v=20261228n";
-import { keyGroup } from "./keys.js?v=20261228n";
-import { tileFace } from "./tile.js?v=20261228n";
+} from "./constants.js?v=20261228p";
+import { keyGroup, letterOf } from "./keys.js?v=20261228p";
+import { tileFace } from "./tile.js?v=20261228p";
 
 /**
  * @typedef {object} BoardState
@@ -38,6 +38,9 @@ let onCellRightClick = null;
 
 /** @type {((row: number, col: number, dragged: string) => void)|null} */
 let _onTileDrop = null;
+
+/** @type {((row: number, col: number, key: string) => boolean)|null} */
+let _onKey = null;
 
 /** What a tile that is dragged over the board says about itself begins with this. */
 const DRAG_PREFIX = "board:";
@@ -110,11 +113,14 @@ export function draggedSquare(data) {
  * @param {(row: number, col: number) => void} callbacks.onCellRightClick
  * @param {(row: number, col: number, dragged: string) => void} [callbacks.onTileDrop] -
  *   with what the dragged tile says about itself (rack.js, card.js, draggedSquare)
+ * @param {(row: number, col: number, key: string) => boolean} [callbacks.onKey] - a small
+ *   letter, "Backspace", "Enter" or " " on a square; true when the key has had its effect
  */
 export function initBoard(container, callbacks) {
   onCellClick = callbacks.onCellClick;
   onCellRightClick = callbacks.onCellRightClick;
   _onTileDrop = callbacks.onTileDrop || null;
+  _onKey = callbacks.onKey || null;
 
   boardEl = document.createElement("div");
   boardEl.className = "board";
@@ -162,14 +168,37 @@ export function initBoard(container, callbacks) {
   }
 
   const cells = [...boardEl.querySelectorAll(".cell")];
-  keys = keyGroup(boardEl, () => cells, { columns: 15 });
+  keys = keyGroup(boardEl, () => cells, { columns: 15, press: _press });
   keys.startAt(7 * 15 + 7);
   container.appendChild(boardEl);
 }
 
-/** Go to the square where the player was last with the keyboard, at first the one in the middle. */
-export function focusBoard() {
-  keys.focus();
+function _press(cell, e) {
+  const others = { Backspace: "Backspace", Delete: "Backspace", Enter: "Enter", " ": " " };
+  const key = letterOf(e) ?? (e.ctrlKey || e.altKey || e.metaKey ? undefined : others[e.key]);
+  if (!key || !_onKey) return false;
+  return (e.repeat && key !== "Backspace") || _onKey(Number(cell.dataset.row), Number(cell.dataset.col), key);
+}
+
+/**
+ * Go to a square with the keyboard.
+ * @param {{row: number, col: number}} [square] - without it, to the one where the player
+ *   was last, at first the one in the middle
+ */
+export function focusBoard(square) {
+  if (square) boardEl.querySelector(`.cell[data-row="${square.row}"][data-col="${square.col}"]`).focus();
+  else keys.focus();
+}
+
+/** @returns {{row: number, col: number}|null} The square that has the focus. */
+export function focusedSquare() {
+  const cell = document.activeElement?.closest(".cell");
+  return cell ? { row: Number(cell.dataset.row), col: Number(cell.dataset.col) } : null;
+}
+
+/** Show in which direction a typed word goes. */
+export function showDirection(down) {
+  boardEl.classList.toggle("board--down", down);
 }
 
 /** Whether the player is on the board with the keyboard. */
@@ -350,8 +379,8 @@ export function showBlankPicker(callback) {
   });
   /* With the keyboard the way to the last letter is long, so typing it is enough */
   dialog.addEventListener("keydown", (e) => {
-    const letter = e.key.toUpperCase();
-    if (e.ctrlKey || e.altKey || e.metaKey || !ESTONIAN_LETTERS.includes(letter)) return;
+    const letter = letterOf(e);
+    if (letter === null) return;
     e.preventDefault();
     choose(letter);
   });

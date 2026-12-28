@@ -46,6 +46,21 @@
 .cell:focus-visible:has(.board-tile) { outline: none; box-shadow: none; }
 .cell:focus-visible .board-tile { outline: 3px solid #FFFFFF; box-shadow: 0 0 0 5px #1B120C, var(--tile-shadow); }
 
+/* In which direction a typed word goes: a mark on the edge of the square, over the next one */
+.cell:focus-visible::after {
+  content: "";
+  position: absolute;
+  z-index: 3;
+  left: calc(100% + 1px);
+  top: calc(50% - 7px);
+  width: 9px;
+  height: 14px;
+  background: #1B120C;
+  clip-path: polygon(0 0, 100% 50%, 0 100%);
+  pointer-events: none;
+}
+.board--down .cell:focus-visible::after { left: calc(50% - 7px); top: calc(100% + 1px); width: 14px; height: 9px; clip-path: polygon(0 0, 100% 0, 50% 100%); }
+
 .cell--drop-target {
   background: rgba(136, 204, 136, 0.3) !important;
 }

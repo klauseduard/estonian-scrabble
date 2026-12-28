@@ -3,17 +3,19 @@
  * Handles view routing (lobby <-> game) and orchestrates all modules.
  */
 
-import ScrabbleWebSocket from "./websocket.js?v=20261228n";
+import ScrabbleWebSocket from "./websocket.js?v=20261228p";
 import {
   draggedSquare,
   dropTile,
   focusBoard,
+  focusedSquare,
   initBoard,
   isBoardInUse,
   showBlankPicker,
+  showDirection,
   slideTile,
   updateBoard,
-} from "./board.js?v=20261228n";
+} from "./board.js?v=20261228p";
 import {
   chooseReturningLetter,
   clearSupplySelection,
@@ -24,11 +26,12 @@ import {
   isFromSupply,
   showCards,
   updateCard,
-} from "./card.js?v=20261228n";
-import { newsOf } from "./news.js?v=20261228n";
-import { finishLaying, firstMoveOnTheWay, initLaying, layMove, squaresOnTheWay, startLaying } from "./laying.js?v=20261228n";
-import { BAG_TIME, playArrival, playBag, playSignal, playTile, playTyping, setSound } from "./sound.js?v=20261228n";
-import { sortOf, squaresOf, stands } from "./pairs.js?v=20261228n";
+} from "./card.js?v=20261228p";
+import { stepFor } from "./typing.js?v=20261228p";
+import { newsOf } from "./news.js?v=20261228p";
+import { finishLaying, firstMoveOnTheWay, initLaying, layMove, squaresOnTheWay, startLaying } from "./laying.js?v=20261228p";
+import { BAG_TIME, playArrival, playBag, playSignal, playTile, playTyping, setSound } from "./sound.js?v=20261228p";
+import { sortOf, squaresOf, stands } from "./pairs.js?v=20261228p";
 import {
   initRack,
   setRackOfPairs,
@@ -39,17 +42,18 @@ import {
   clearSelection,
   focusRack,
   giveAway,
+  placeOf,
   setExchangeMode,
   isExchangeMode,
   getExchangeSelection,
   resetRackOrder,
   shuffleRack,
   localToServerIdx,
-} from "./rack.js?v=20261228n";
-import { hideSlip, isSlipOpen, learnForms, toggleSlip } from "./slip.js?v=20261228n";
-import { EVENTS, fieldText, listOf, moveText, shortMoveText, storyOf } from "./story.js?v=20261228n";
-import { addMessage, addStoryMove, atEnd, colourClass, linkWords, typeMessage, typingTimes } from "./talk.js?v=20261228n";
-import { tileFace } from "./tile.js?v=20261228n";
+} from "./rack.js?v=20261228p";
+import { hideSlip, isSlipOpen, learnForms, toggleSlip } from "./slip.js?v=20261228p";
+import { EVENTS, fieldText, listOf, moveText, shortMoveText, storyOf } from "./story.js?v=20261228p";
+import { addMessage, addStoryMove, atEnd, colourClass, linkWords, typeMessage, typingTimes } from "./talk.js?v=20261228p";
+import { tileFace } from "./tile.js?v=20261228p";
 
 /* ------------------------------------------------------------------ */
 /*  State                                                              */
@@ -200,6 +204,8 @@ const TEXT = {
   exchangeSome: (n) => (_isDomino() ? `Vaheta ${n} klots${n === 1 ? "" : "i"}` : `Vaheta ${n} täh${n === 1 ? "t" : "te"}`),
   kinds: { forms: "vormimäng", domino: "doomino" },
   hintPending: "Mäng otsib sõna...",
+  noTile: (letter) => (_isDomino() ? `Sul ei ole klotsi, millel oleks ainult ${letter}.` : `Sul ei ole tähte ${letter}.`),
+  oneForeign: "Ühe käiguga saad laua kõrvalt võtta ainult ühe võõrtähe",
   keyboardHelp: "Küsimärgiklahv (?) avab klaviatuuriga mängimise juhised.",
   noHint: () => `Sobivat sõna ei leidunud. Vaheta ${_isDomino() ? "klotse" : "tähti"} või jäta käik vahele.`,
   noHintNoExchange: () =>
@@ -611,8 +617,12 @@ function handleServerMessage(msg) {
     _handleMessage(msg, answered);
     if (answered) _drawRequest(answered.about);
   });
+  if (msg.type === "game_state" || msg.type === "error") {
+    typing.waits = false;
+    _typeNext();
+  }
   /* The hint lies on the board, and the next step is to confirm it */
-  if (answered?.about === "hint" && rackContainer.querySelector(":focus-visible")) _goOn();
+  if (answered?.about === "hint" && document.activeElement.matches(".cell:focus-visible, .rack-tile:focus-visible")) _goOn();
 }
 
 /* ---- Where the keyboard is ---- */
@@ -632,11 +642,15 @@ function _keepFocus(draw) {
   if (focusIsLost && game && !gameView.classList.contains("hidden")) _goOn();
 }
 
-/** Go to what the player needs next: to the button that confirms the move, or to the rack. */
+/**
+ * Go to what the player needs next: to the button that confirms the move, or to the
+ * board, to type a word. The pairs of Doomino cannot be typed, so there it is the rack.
+ */
 function _goOn() {
   if (gameView.inert) return;  /* the result is open; the next game finds the place */
   focusIsLost = false;
   if (!submitBtn.disabled) submitBtn.focus();
+  else if (!_isDomino()) focusBoard();
   else if (rackContainer.querySelector(".rack-tile")) focusRack();
   else arrangeBtn.focus();
 }
@@ -1004,6 +1018,7 @@ function _renderGame() {
       onCellClick: _handleBoardCellClick,
       onCellRightClick: _handleBoardCellRightClick,
       onTileDrop: _handleBoardTileDrop,
+      onKey: _handleBoardKey,
     });
     boardInitialized = true;
   }
@@ -1631,6 +1646,68 @@ function _layRackTile(row, col, localIdx, half = 0) {
   else lay();
 }
 
+/* ---- A word that the player types on the board ---- */
+
+/**
+ * The keys wait here until the server has answered to the one before. A letter
+ * is sent with its place on the rack, and that changes with each tile.
+ */
+const typing = { keys: [], waits: false, down: false };
+
+/** A key on a square of the board. @returns {boolean} whether it had its effect here */
+function _handleBoardKey(row, col, key) {
+  if (!_mayLay()) return false;
+  if (key === " ") {
+    typing.down = !typing.down;
+    showDirection(typing.down);
+    return true;
+  }
+  const isTileChosen = getSelectedTileIdx() !== null || getSelectedSupplyLetter() !== null;
+  if (key === "Enter" && isTileChosen) return false;  /* that one is laid, as with a click */
+  clearSelection();
+  clearSupplySelection();
+  typing.keys.push(key);
+  _typeNext();
+  return true;
+}
+
+function _typeNext() {
+  while (typing.keys.length > 0 && !typing.waits) {
+    const here = focusedSquare();
+    if (!here || !_mayLay()) {
+      typing.keys = [];
+      return;
+    }
+    const key = typing.keys.shift();
+    if (key === "Enter") submitBtn.click();
+    else _doStep(stepFor(key, _typingTable(), here, typing.down), key);
+  }
+}
+
+function _typingTable() {
+  const { board, rack, current_turn_tiles, supply, kind } = game.state;
+  const maySupply = kind === "forms" && !current_turn_tiles.some(_isSupplyTile);
+  return { board, own: current_turn_tiles, rack: rack.filter((tile) => !sortOf(tile)), supply: maySupply ? supply : [] };
+}
+
+/** @param {import("./typing.js").Step} step */
+function _doStep({ lay, tile, ofSupply, takeBack, next, missing }, letter) {
+  if (missing === "tile") {
+    /* It lies beside the board, but this move has taken one already */
+    const isBeside = game.state.kind === "forms" && game.state.supply.includes(letter);
+    toast.show(isBeside ? TEXT.oneForeign : TEXT.noTile(letter.toUpperCase()));
+  }
+  if (takeBack) ws.removeTile(takeBack.row, takeBack.col);
+  if (lay && ofSupply) ws.placeSupplyTile(lay.row, lay.col, tile);
+  if (lay && !ofSupply) {
+    const place = placeOf(tile);
+    ws.placeTile(lay.row, lay.col, localToServerIdx(place, game.state.rack), tile === "_" ? letter : undefined);
+    giveAway([place]);
+  }
+  typing.waits = Boolean(lay || takeBack);
+  if (next) focusBoard(next);
+}
+
 /** @param {string} dragged - what the tile says about itself, see rack.js, card.js and board.js */
 function _handleBoardTileDrop(row, col, dragged) {
   if (!_mayLay()) return;
@@ -1683,7 +1760,9 @@ function _toggleExchange(on) {
   const byKeys = controls.querySelector(":focus-visible") !== null;
   setExchangeMode(on);
   _renderActions();
-  if (byKeys) focusRack();  /* the button has just gone */
+  /* The button has just gone */
+  if (byKeys && on) focusRack();
+  else if (byKeys) _goOn();
 }
 
 /* ------------------------------------------------------------------ */

@@ -4,6 +4,8 @@
  * the same as a click. The rack and the board are such groups.
  */
 
+import { ESTONIAN_LETTERS } from "./constants.js?v=20261228p";
+
 /** What an arrow key adds to the column and to the row. */
 const STEPS = { ArrowLeft: [-1, 0], ArrowRight: [1, 0], ArrowUp: [0, -1], ArrowDown: [0, 1] };
 
@@ -24,6 +26,17 @@ export function nextPlace(key, at, count, columns) {
 }
 
 /**
+ * The letter that a key types, as a small one, or null. Some keyboards need AltGr
+ * for Š and Ž, and a browser then reports Ctrl and Alt as well.
+ * @param {KeyboardEvent} e
+ */
+export function letterOf(e) {
+  const isShortcut = (e.ctrlKey || e.altKey || e.metaKey) && !e.getModifierState("AltGraph");
+  const letter = e.key.toUpperCase();
+  return !isShortcut && ESTONIAN_LETTERS.includes(letter) ? letter.toLowerCase() : null;
+}
+
+/**
  * @param {HTMLElement} container
  * @param {() => HTMLElement[]} all - the elements of the group as they are now, in the order
  *   in which the player sees them
@@ -31,8 +44,10 @@ export function nextPlace(key, at, count, columns) {
  * @param {number} [options.columns] - without it they stand in one row
  * @param {(from: HTMLElement, to: HTMLElement) => boolean} [options.carry] - an arrow key with
  *   Shift takes the element along to the place of the next one, if this returns true
+ * @param {(item: HTMLElement, e: KeyboardEvent) => boolean} [options.press] - sees each key
+ *   first, and returns true when nothing else shall happen
  */
-export function keyGroup(container, all, { columns, carry } = {}) {
+export function keyGroup(container, all, { columns, carry, press } = {}) {
   /** The place that the Tab key leads to. */
   let stop = 0;
 
@@ -51,7 +66,12 @@ export function keyGroup(container, all, { columns, carry } = {}) {
   container.addEventListener("keydown", (e) => {
     const items = all();
     const place = items.indexOf(e.target);
-    if (place < 0 || e.ctrlKey || e.altKey || e.metaKey) return;
+    if (place < 0) return;
+    if (press?.(e.target, e)) {
+      e.preventDefault();
+      return;
+    }
+    if (e.ctrlKey || e.altKey || e.metaKey) return;
     if (e.key === "Enter" || e.key === " ") {
       e.preventDefault();
       if (!e.repeat) e.target.click();  /* a key that is held down would lay a tile and take it back */
