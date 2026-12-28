@@ -8,7 +8,7 @@
    ================================================================ */
 
 /* The picker for a blank and the end of the game lie outside the game view */
-:is(#game-view[data-board="candle"], body:has(#game-view[data-board="candle"]) :is(.modal-overlay, .game-over-overlay)) {
+:is(#game-view[data-board="candle"], body:has(#game-view[data-board="candle"]) :is(.blank-dialog, .game-over-overlay)) {
   --cell-empty: #E3CDA4;
   --grid-line: #A08759;
   --tw-color: #A9201F;

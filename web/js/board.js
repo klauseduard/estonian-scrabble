@@ -8,8 +8,9 @@ import {
   ESTONIAN_LETTERS,
   PREMIUM_LABELS,
   PREMIUM_DESCRIPTIONS,
-} from "./constants.js?v=20261228i";
-import { tileFace } from "./tile.js?v=20261228i";
+} from "./constants.js?v=20261228j";
+import { keyGroup } from "./keys.js?v=20261228j";
+import { tileFace } from "./tile.js?v=20261228j";
 
 /**
  * @typedef {object} BoardState
@@ -25,6 +26,9 @@ import { tileFace } from "./tile.js?v=20261228i";
 
 /** @type {HTMLElement|null} */
 let boardEl = null;
+
+/** The squares, for the keyboard. */
+let keys = null;
 
 /** @type {((row: number, col: number) => void)|null} */
 let onCellClick = null;
@@ -118,9 +122,15 @@ export function initBoard(container, callbacks) {
   boardEl.setAttribute("aria-label", "Scrabble'i laud, 15 × 15");
 
   for (let row = 0; row < 15; row++) {
+    /* Only for a screen reader: it has no box of its own, so the squares stay in the grid of the board */
+    const line = document.createElement("div");
+    line.className = "board__row";
+    line.setAttribute("role", "row");
+    boardEl.appendChild(line);
     for (let col = 0; col < 15; col++) {
       const cell = _buildCell(row, col);
       cell.setAttribute("role", "gridcell");
+      cell.tabIndex = -1;
 
       cell.addEventListener("click", () => _handleCellClick(row, col));
       cell.addEventListener("contextmenu", (e) => {
@@ -147,11 +157,24 @@ export function initBoard(container, callbacks) {
         }
       });
 
-      boardEl.appendChild(cell);
+      line.appendChild(cell);
     }
   }
 
+  const cells = [...boardEl.querySelectorAll(".cell")];
+  keys = keyGroup(boardEl, () => cells, 15);
+  keys.startAt(7 * 15 + 7);
   container.appendChild(boardEl);
+}
+
+/** Go to the square where the player was last with the keyboard, at first the one in the middle. */
+export function focusBoard() {
+  keys.focus();
+}
+
+/** Whether the player is on the board with the keyboard. */
+export function isBoardInUse() {
+  return keys.isInUse();
 }
 
 /**
@@ -290,45 +313,57 @@ export function dropTile(squares, duration, delay = 0) {
  * @param {(letter: string) => void} callback - called with the chosen letter
  */
 export function showBlankPicker(callback) {
-  const overlay = document.createElement("div");
-  overlay.className = "modal-overlay";
-  overlay.id = "blank-picker-overlay";
+  const dialog = document.createElement("dialog");
+  dialog.className = "blank-dialog";
+  dialog.id = "blank-dialog";
+  dialog.setAttribute("aria-labelledby", "blank-dialog-title");
 
   const modal = document.createElement("div");
   modal.className = "modal blank-picker";
 
   const title = document.createElement("h2");
+  title.id = "blank-dialog-title";
   title.textContent = "Vali tühjale klotsile täht";
   modal.appendChild(title);
 
   const grid = document.createElement("div");
   grid.className = "blank-picker__grid";
 
+  const choose = (letter) => {
+    closeBlankPicker();
+    callback(letter.toLowerCase());
+  };
   for (const letter of ESTONIAN_LETTERS) {
     const btn = document.createElement("button");
     btn.className = "tile blank-picker__letter";
     btn.textContent = letter;
     btn.setAttribute("aria-label", `Vali täht ${letter}`);
-    btn.addEventListener("click", () => {
-      closeBlankPicker();
-      callback(letter.toLowerCase());
-    });
+    btn.addEventListener("click", () => choose(letter));
     grid.appendChild(btn);
   }
 
   modal.appendChild(grid);
-  overlay.appendChild(modal);
+  dialog.appendChild(modal);
 
-  overlay.addEventListener("click", (e) => {
-    if (e.target === overlay) closeBlankPicker();
+  dialog.addEventListener("click", (e) => {
+    if (e.target === dialog) closeBlankPicker();  /* beside the window */
   });
+  /* With the keyboard the way to the last letter is long, so typing it is enough */
+  dialog.addEventListener("keydown", (e) => {
+    const letter = e.key.toUpperCase();
+    if (e.ctrlKey || e.altKey || e.metaKey || !ESTONIAN_LETTERS.includes(letter)) return;
+    e.preventDefault();
+    choose(letter);
+  });
+  dialog.addEventListener("close", () => dialog.remove());
 
-  document.body.appendChild(overlay);
+  document.body.appendChild(dialog);
+  dialog.showModal();
 }
 
 /** Close the picker without a choice, if it is open. */
 export function closeBlankPicker() {
-  document.getElementById("blank-picker-overlay")?.remove();
+  document.getElementById("blank-dialog")?.close();
 }
 
 function _handleCellClick(row, col) {

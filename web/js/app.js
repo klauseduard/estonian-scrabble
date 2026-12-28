@@ -3,8 +3,18 @@
  * Handles view routing (lobby <-> game) and orchestrates all modules.
  */
 
-import ScrabbleWebSocket from "./websocket.js?v=20261228i";
-import { closeBlankPicker, draggedSquare, initBoard, updateBoard, dropTile, showBlankPicker, slideTile } from "./board.js?v=20261228i";
+import ScrabbleWebSocket from "./websocket.js?v=20261228j";
+import {
+  closeBlankPicker,
+  draggedSquare,
+  dropTile,
+  focusBoard,
+  initBoard,
+  isBoardInUse,
+  showBlankPicker,
+  slideTile,
+  updateBoard,
+} from "./board.js?v=20261228j";
 import {
   chooseReturningLetter,
   clearSupplySelection,
@@ -15,11 +25,11 @@ import {
   isFromSupply,
   showCards,
   updateCard,
-} from "./card.js?v=20261228i";
-import { newsOf } from "./news.js?v=20261228i";
-import { finishLaying, firstMoveOnTheWay, initLaying, layMove, squaresOnTheWay, startLaying } from "./laying.js?v=20261228i";
-import { BAG_TIME, playArrival, playBag, playSignal, playTile, playTyping, setSound } from "./sound.js?v=20261228i";
-import { sortOf, squaresOf, stands } from "./pairs.js?v=20261228i";
+} from "./card.js?v=20261228j";
+import { newsOf } from "./news.js?v=20261228j";
+import { finishLaying, firstMoveOnTheWay, initLaying, layMove, squaresOnTheWay, startLaying } from "./laying.js?v=20261228j";
+import { BAG_TIME, playArrival, playBag, playSignal, playTile, playTyping, setSound } from "./sound.js?v=20261228j";
+import { sortOf, squaresOf, stands } from "./pairs.js?v=20261228j";
 import {
   initRack,
   setRackOfPairs,
@@ -28,17 +38,18 @@ import {
   getSelectedTileIdx,
   chooseReturning,
   clearSelection,
+  focusRack,
   setExchangeMode,
   isExchangeMode,
   getExchangeSelection,
   resetRackOrder,
   shuffleRack,
   localToServerIdx,
-} from "./rack.js?v=20261228i";
-import { hideSlip, isSlipOpen, learnForms, toggleSlip } from "./slip.js?v=20261228i";
-import { EVENTS, fieldText, listOf, moveText, shortMoveText, storyOf } from "./story.js?v=20261228i";
-import { addMessage, addStoryMove, atEnd, colourClass, linkWords, typeMessage, typingTimes } from "./talk.js?v=20261228i";
-import { tileFace } from "./tile.js?v=20261228i";
+} from "./rack.js?v=20261228j";
+import { hideSlip, isSlipOpen, learnForms, toggleSlip } from "./slip.js?v=20261228j";
+import { EVENTS, fieldText, listOf, moveText, shortMoveText, storyOf } from "./story.js?v=20261228j";
+import { addMessage, addStoryMove, atEnd, colourClass, linkWords, typeMessage, typingTimes } from "./talk.js?v=20261228j";
+import { tileFace } from "./tile.js?v=20261228j";
 
 /* ------------------------------------------------------------------ */
 /*  State                                                              */
@@ -949,12 +960,16 @@ function _renderGame() {
     initRack(rackContainer, {
       onTileSelect: () => {
         clearSupplySelection();
+        _goToBoard();
       },
       onExchangeChange: _renderActions,
     });
     initCard(cardArea, {
       onChoose: _chooseClaim,
-      onSelect: clearSelection,
+      onSelect: () => {
+        clearSelection();
+        _goToBoard();
+      },
       onOpen: () => _setSheets({ formsOpen: true }),
       onClose: _closeSheets,
     });
@@ -1464,6 +1479,26 @@ function _mayLay() {
   return game !== null && _canAct() && !isExchangeMode();
 }
 
+/* With the keyboard, the player goes from the rack to the board with the chosen
+   tile, and back for the next one. The Tab key alone would be a long way: the
+   list of moves and the buttons are between the two. */
+
+function _goToBoard() {
+  if (_mayLay() && rackContainer.parentElement.querySelector(".rack-tile:focus-visible")) focusBoard();
+}
+
+/** After the last tile the player stays on the board. */
+function _goToRack() {
+  if (game.state.rack.length > 1) focusRack();
+}
+
+boardContainer.addEventListener("keydown", (e) => {
+  if (e.key !== "Escape") return;
+  clearSelection();
+  clearSupplySelection();
+  focusRack();
+});
+
 /**
  * Take the tile of this turn back from this square, if there is one. It is then
  * the chosen tile, so the next tap can lay it on another square.
@@ -1510,6 +1545,7 @@ function _laySupplyTile(row, col, letter) {
   if (game.state.board[row][col] !== null) return;
   ws.placeSupplyTile(row, col, letter);
   clearSupplySelection();
+  if (isBoardInUse()) focusRack();
 }
 
 /**
@@ -1526,9 +1562,11 @@ function _layRackTile(row, col, localIdx, half = 0) {
     else col -= 1;
   }
   if (row < 0 || col < 0 || board[row][col] !== null) return;
+  const byKeys = isBoardInUse();
   const lay = (chosenLetter) => {
     ws.placeTile(row, col, serverIdx, chosenLetter);
     clearSelection();
+    if (byKeys) _goToRack();
   };
   if (letter === "_") showBlankPicker(lay);
   else lay();
@@ -1583,8 +1621,10 @@ chatMessages.addEventListener("scroll", hideSlip);
 addEventListener("resize", hideSlip);
 
 function _toggleExchange(on) {
+  const byKeys = controls.querySelector(":focus-visible") !== null;
   setExchangeMode(on);
   _renderActions();
+  if (byKeys) focusRack();  /* the button has just gone */
 }
 
 /* ------------------------------------------------------------------ */
