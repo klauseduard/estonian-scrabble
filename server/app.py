@@ -131,8 +131,11 @@ _KINDS = ("classic", "forms", "domino")
 # Allowed per-turn time limits in seconds (issue #38); anything else → untimed
 _TURN_TIME_LIMITS = frozenset({60, 120, 300})
 
-# Allowed chess-clock budgets in seconds per player (issue #39)
-_GAME_TIME_LIMITS = frozenset({300, 900, 1500})
+# Allowed chess-clock budgets in seconds per player (issue #39). A game of two
+# takes 13 to 21 turns of each player, and half a minute for a turn is little, as
+# the tiles must be laid too. So 5 minutes were too short; 25 are the usual time
+# of a tournament.
+_GAME_TIME_LIMITS = frozenset({600, 900, 1500})
 
 # How long a room without a connected player is kept. A reload takes a second,
 # but phones also drop the connection while the player is in another app, and

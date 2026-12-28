@@ -3,7 +3,7 @@
  * Handles view routing (lobby <-> game) and orchestrates all modules.
  */
 
-import ScrabbleWebSocket from "./websocket.js?v=20261229a";
+import ScrabbleWebSocket from "./websocket.js?v=20261229b";
 import {
   draggedSquare,
   dropTile,
@@ -15,7 +15,7 @@ import {
   showDirection,
   slideTile,
   updateBoard,
-} from "./board.js?v=20261229a";
+} from "./board.js?v=20261229b";
 import {
   chooseReturningLetter,
   clearSupplySelection,
@@ -26,13 +26,13 @@ import {
   isFromSupply,
   showCards,
   updateCard,
-} from "./card.js?v=20261229a";
-import { dial, formatTime, sandglass, secondsLeft } from "./clock.js?v=20261229a";
-import { stepFor } from "./typing.js?v=20261229a";
-import { newsOf } from "./news.js?v=20261229a";
-import { finishLaying, firstMoveOnTheWay, initLaying, layMove, squaresOnTheWay, startLaying } from "./laying.js?v=20261229a";
-import { BAG_TIME, playArrival, playBag, playSignal, playTile, playTyping, setSound } from "./sound.js?v=20261229a";
-import { sortOf, squaresOf, stands } from "./pairs.js?v=20261229a";
+} from "./card.js?v=20261229b";
+import { dial, formatTime, sandglass, secondsLeft } from "./clock.js?v=20261229b";
+import { stepFor } from "./typing.js?v=20261229b";
+import { newsOf } from "./news.js?v=20261229b";
+import { finishLaying, firstMoveOnTheWay, initLaying, layMove, squaresOnTheWay, startLaying } from "./laying.js?v=20261229b";
+import { BAG_TIME, playArrival, playBag, playSignal, playTile, playTyping, setSound } from "./sound.js?v=20261229b";
+import { sortOf, squaresOf, stands } from "./pairs.js?v=20261229b";
 import {
   initRack,
   setRackOfPairs,
@@ -50,11 +50,11 @@ import {
   resetRackOrder,
   shuffleRack,
   localToServerIdx,
-} from "./rack.js?v=20261229a";
-import { hideSlip, isSlipOpen, learnForms, toggleSlip } from "./slip.js?v=20261229a";
-import { EVENTS, fieldText, listOf, moveText, shortMoveText, storyOf } from "./story.js?v=20261229a";
-import { addMessage, addStoryMove, atEnd, colourClass, linkWords, typeMessage, typingTimes } from "./talk.js?v=20261229a";
-import { tileFace } from "./tile.js?v=20261229a";
+} from "./rack.js?v=20261229b";
+import { hideSlip, isSlipOpen, learnForms, toggleSlip } from "./slip.js?v=20261229b";
+import { EVENTS, fieldText, listOf, moveText, shortMoveText, storyOf } from "./story.js?v=20261229b";
+import { addMessage, addStoryMove, atEnd, colourClass, linkWords, typeMessage, typingTimes } from "./talk.js?v=20261229b";
+import { tileFace } from "./tile.js?v=20261229b";
 
 /* ------------------------------------------------------------------ */
 /*  State                                                              */
@@ -1885,7 +1885,7 @@ const timerValueRow = document.getElementById("timer-value-row");
 /** Per-turn vs chess-clock options: [seconds, label] */
 const TIMER_VALUES = {
   turn: [[60, "1 min"], [120, "2 min"], [300, "5 min"]],
-  game: [[300, "5 min"], [900, "15 min"], [1500, "25 min"]],
+  game: [[600, "10 min"], [900, "15 min"], [1500, "25 min"]],
 };
 
 /** What holds, on the closed line of the settings: "Käiguaeg 2 min · vihjetega". */

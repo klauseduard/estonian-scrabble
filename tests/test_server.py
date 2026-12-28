@@ -570,14 +570,14 @@ class TestChessClock(unittest.TestCase):
         return room
 
     def test_create_room_accepts_allowed_budgets(self):
-        for limit in (300, 900, 1500):
+        for limit in (600, 900, 1500):
             with self.subTest(limit=limit):
                 room = self._make_started_room(game_time_limit=limit)
                 self.assertEqual(room.game_time_limit, limit)
                 self.assertEqual(room.clock_remaining, [float(limit)] * 2)
 
     def test_create_room_rejects_invalid_budgets(self):
-        for limit in (299, "900", True, -300):
+        for limit in (300, 599, "900", True, -600):
             with self.subTest(limit=limit):
                 room = self._make_started_room(game_time_limit=limit)
                 self.assertIsNone(room.game_time_limit)
@@ -588,7 +588,7 @@ class TestChessClock(unittest.TestCase):
         self.assertIsNone(room.turn_time_limit)
 
     def test_clock_deducts_elapsed_time(self):
-        room = self._make_started_room(game_time_limit=300)
+        room = self._make_started_room(game_time_limit=600)
 
         async def scenario():
             room.start_clock(0)
@@ -596,11 +596,11 @@ class TestChessClock(unittest.TestCase):
             room.stop_clock()
 
         self._run(scenario())
-        self.assertLess(room.clock_remaining[0], 300.0)
-        self.assertEqual(room.clock_remaining[1], 300.0)
+        self.assertLess(room.clock_remaining[0], 600.0)
+        self.assertEqual(room.clock_remaining[1], 600.0)
 
     def test_clock_snapshot_reflects_running_player(self):
-        room = self._make_started_room(game_time_limit=300)
+        room = self._make_started_room(game_time_limit=600)
 
         async def scenario():
             room.start_clock(1)
@@ -612,7 +612,7 @@ class TestChessClock(unittest.TestCase):
         self.assertEqual(len(snap["remaining"]), 2)
 
     def test_time_penalties_ten_points_per_started_minute(self):
-        room = self._make_started_room(game_time_limit=300)
+        room = self._make_started_room(game_time_limit=600)
         room.clock_remaining = [-1.0, 130.0]  # 1s overtime vs no overtime
         self.assertEqual(room.time_penalties(), [10, 0])
         room.clock_remaining = [-61.0, -120.0]  # 2nd minute started vs exactly 2 min
@@ -644,19 +644,19 @@ class TestChessClock(unittest.TestCase):
         return self._run(scenario())
 
     def test_the_time_of_a_player_begins_when_the_last_tile_lies(self):
-        room = self._make_started_room(game_time_limit=300)
+        room = self._make_started_room(game_time_limit=600)
         clock, _, wait = self._arm_after(room, 5)
-        self.assertEqual((clock["running_for"], clock["remaining"][0]), (0, 300))
+        self.assertEqual((clock["running_for"], clock["remaining"][0]), (0, 600))
         self.assertAlmostEqual(wait, lay_seconds(5), delta=0.1)
         room._clock_started_at -= 10
-        self.assertAlmostEqual(room.clock_snapshot()["remaining"][0], 300 - 10 + wait, delta=1)
+        self.assertAlmostEqual(room.clock_snapshot()["remaining"][0], 600 - 10 + wait, delta=1)
         room.stop_clock()
 
     def test_whoever_acts_before_that_loses_no_time(self):
-        room = self._make_started_room(game_time_limit=300)
+        room = self._make_started_room(game_time_limit=600)
         self._arm_after(room, 7)
         room.stop_clock()
-        self.assertEqual(room.clock_remaining[0], 300.0)
+        self.assertEqual(room.clock_remaining[0], 600.0)
 
     def test_the_limit_for_a_turn_waits_for_the_tiles_too(self):
         room = self._make_started_room(turn_time_limit=60)
@@ -665,19 +665,19 @@ class TestChessClock(unittest.TestCase):
         self.assertAlmostEqual(wait, lay_seconds(5), delta=0.1)
 
     def test_a_pass_lays_nothing(self):
-        room = self._make_started_room(game_time_limit=300)
+        room = self._make_started_room(game_time_limit=600)
         room.record_move({"action": "pass", "seat": 1})
         self.assertEqual(room.seconds_until_start(), 0)
 
     def test_the_clock_of_a_computer_runs_from_the_start_and_never_ends_its_turn(self):
-        room = self._make_started_room(game_time_limit=300)
+        room = self._make_started_room(game_time_limit=600)
         room.ai_players = {0}
         clock, _, wait = self._arm_after(room, 5)
         self.assertEqual((clock["running_for"], wait), (0, 0))
         self.assertIsNone(room._turn_timer_task)
         room._clock_started_at -= 10
         room.stop_clock()
-        self.assertAlmostEqual(room.clock_remaining[0], 290, delta=1)
+        self.assertAlmostEqual(room.clock_remaining[0], 590, delta=1)
 
     def test_the_server_waits_as_long_as_the_page_lays_the_tiles(self):
         script = (Path(__file__).parent.parent / "web" / "js" / "laying.js").read_text("utf-8")
@@ -691,8 +691,8 @@ class TestChessClock(unittest.TestCase):
     def test_deep_overtime_backstop_auto_passes(self):
         from server.app import _arm_turn_timer
 
-        room = self._make_started_room(game_time_limit=300)
-        room.clock_remaining = [-601.0, 300.0]  # Alice past the overtime cap
+        room = self._make_started_room(game_time_limit=600)
+        room.clock_remaining = [-601.0, 600.0]  # Alice past the overtime cap
 
         async def scenario():
             _arm_turn_timer(room)
@@ -1364,7 +1364,7 @@ class TestRoomSurvivesDisconnect(_RoomScenario):
         self.assertIsNone(room_manager.get_room(room.code))
 
     def test_time_stands_still_while_nobody_is_connected(self):
-        for limits in ({"turn_time_limit": 60}, {"game_time_limit": 300}):
+        for limits in ({"turn_time_limit": 60}, {"game_time_limit": 600}):
             with self.subTest(**limits):
                 room, ws = self._start("Alice", "AI", **limits)
                 self._run(self._arm(room))
@@ -2236,10 +2236,10 @@ class TestRematch(_RoomScenario):
         self.assertEqual(frame["players"], ["Alice", "Bob", "AI"])
 
     def test_time_limits_stay(self):
-        room, ws = self._finish("Alice", "AI", game_time_limit=300)
-        room.clock_remaining = [-5.0, 300.0]
+        room, ws = self._finish("Alice", "AI", game_time_limit=600)
+        room.clock_remaining = [-5.0, 600.0]
         self._again(room, ws["Alice"])
-        self.assertEqual(room.clock_remaining, [300.0, 300.0])
+        self.assertEqual(room.clock_remaining, [600.0, 600.0])
 
     def test_not_while_a_game_is_running(self):
         room, ws = self._start("Alice", "Bob")
