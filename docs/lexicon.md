@@ -66,7 +66,7 @@ A missing word cannot be repaired well either. *Maantee*, copied from *tee*, als
 People and the computer play with the same words. These are decisions, and the tools carry them out:
 
 - Every form that Vabamorf generates for the lemmas of its lexicon `fs_lex` is in the list.
-- A compound is in the list if at least 3 articles of the Estonian Wikipedia use it. One article is enough for a regular derivation whose base is in the list, such as *kudeja*, *tantsimine*, *lilleke* or *jämedam*.
+- A compound is in the list if at least 3 articles of the Estonian Wikipedia use it. One article is enough for a regular derivation whose base is in the list, such as *kudeja*, *tantsimine*, *lilleke* or *jämedam*. A part before a hyphen does not count alone, because it can be no word: *koldnokk-soopart* is a duck, but no *koldnokk* exists.
 - Forms with -gi and -ki are not in the list (*kasski*, *onadki*), unless they are words of their own, such as *keegi*. They made up 2.3 of 5.5 million forms, and the strong computer played about one in each game.
 - Names are not in the list, not even those that `fs_lex` writes with a small letter, such as *moskva*.
 

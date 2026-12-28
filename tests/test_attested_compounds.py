@@ -17,6 +17,7 @@ from tools.attested_compounds import (
     forms_with_clitics,
     merge_paradigms,
     paradigm_from_head,
+    read_names,
     review_sample,
     strip_markup,
 )
@@ -53,6 +54,17 @@ class TestDocumentWords(unittest.TestCase):
     def test_capital_after_a_hyphen_is_a_name(self):
         lowercase, initial = document_words(["riik Lõuna-Ameerika lõunaosas"])
         self.assertNotIn("ameerika", lowercase | initial)
+
+    def test_the_part_before_a_hyphen_counts_only_with_other_evidence(self):
+        """koldnokk-soopart is a duck with a yellow beak, but no koldnokk exists."""
+        sure, unsure = document_words(["see on koldnokk-soopart ja kaldajooksik, kõnelemis-"])
+        self.assertEqual(unsure, {"koldnokk", "kõnelemis"})
+        self.assertEqual(sure, {"see", "on", "soopart", "ja", "kaldajooksik"})
+
+    def test_a_dash_between_words_is_no_hyphen(self):
+        lowercase, _ = document_words(["see on maja - suur maja", "teisipäev–neljapäev"])
+        self.assertIn("maja", lowercase)
+        self.assertIn("teisipäev", lowercase)
 
     def test_unplayable_tokens_are_dropped(self):
         lowercase, _ = document_words(["aastal 1999 tk x maja"])
@@ -291,6 +303,18 @@ class TestReviewSample(unittest.TestCase):
     def test_lemma_that_is_no_longer_admitted_leaves_the_sheet(self):
         sheet = [{"form": "sõna7"}, {"form": "kookosk"}]
         self.assertEqual(review_sample(self.ADMITTED, sheet), ["sõna7"])
+
+
+class TestReadNames(unittest.TestCase):
+    def test_names_that_the_lexicon_writes_in_lowercase_are_names_too(self):
+        """fs_lex holds vahemere as an attribute; only our own list calls it a name."""
+        with tempfile.TemporaryDirectory() as tmp:
+            lexicon, attributes = os.path.join(tmp, "fs_lex"), os.path.join(tmp, "names.txt")
+            with open(lexicon, "w", encoding="utf-8"):
+                pass
+            with open(attributes, "w", encoding="utf-8") as f:
+                f.write("# names\nvahemere\n")
+            self.assertEqual(read_names(lexicon, attributes), {"vahemere"})
 
 
 class TestExport(unittest.TestCase):

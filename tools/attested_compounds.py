@@ -71,9 +71,11 @@ from tools.build_dawg import (
 )
 from tools.build_wordlist import (
     FS_LEX_FILE,
+    NAME_ATTRIBUTES_FILE,
     NOMINAL_CODES,
     REVIEWED_DERIVATIONS_FILE,
     VERB_CODES,
+    _load_names,
 )
 from tools.fs_lex import Entry, FsLexParseError, parse_line, proper_noun
 from tools.measure_lexicons import (
@@ -112,6 +114,7 @@ SHEET_NAME = "attested_compounds"
 # Lõuna-Ameerika, where the capital after it marks a name, not a sentence.
 _SENTENCE_OPENERS = frozenset('.!?…:;"«»„“”–—()')
 _TOKEN_RE = re.compile(r"\w+|[^\w\s]")
+_HYPHENS = frozenset("-\u2010\u2011")
 
 _COMMENT_RE = re.compile(r"<!--.*?-->", re.S)
 _REF_RE = re.compile(r"<ref[^>/]*/>|<ref[^>]*>.*?</ref>", re.S | re.I)
@@ -158,26 +161,33 @@ def strip_markup(wikitext: str) -> List[str]:
 
 
 def document_words(paragraphs: Iterable[str]) -> Tuple[Set[str], Set[str]]:
-    """The playable words of one document: (written lowercase, capitalised at a sentence start).
+    """The playable words of one document: (surely words, words only with other evidence).
 
     A capitalised word inside a sentence is skipped as a likely proper noun,
-    as in tools/measure_lexicons.tokenize. A sentence-initial one is kept
-    apart, because it counts only where the corpus also writes it lowercase.
+    as in tools/measure_lexicons.tokenize. Two others are kept apart, because
+    they count only where the corpus also writes the word lowercase and alone:
+
+    - the word at the start of a sentence, which can be a name;
+    - the part before a hyphen, which can be no word at all. No koldnokk
+      exists, although koldnokk-soopart is a duck. The part after the hyphen
+      is the noun itself, as in väike-kaldajooksik.
     """
-    lowercase: Set[str] = set()
-    initial: Set[str] = set()
+    sure: Set[str] = set()
+    unsure: Set[str] = set()
     for paragraph in paragraphs:
         previous = None
-        for token in _TOKEN_RE.findall(paragraph):
+        for match in _TOKEN_RE.finditer(paragraph):
+            token = match.group()
             sentence_start = previous is None or previous in _SENTENCE_OPENERS
             previous = token
             capitalised = token[0].isupper()
             if capitalised and not sentence_start:
                 continue
+            before_hyphen = paragraph[match.end() : match.end() + 1] in _HYPHENS
             word = token.lower()
             if WORD_RE.fullmatch(word) and is_playable(word, frozenset()):
-                (initial if capitalised else lowercase).add(word)
-    return lowercase, initial
+                (unsure if capitalised or before_hyphen else sure).add(word)
+    return sure, unsure
 
 
 def _article_texts(dump_path: str) -> Iterator[str]:
@@ -206,19 +216,17 @@ def count_types(dump_path: str, out_path: str = TYPES_FILE) -> str:
     """Count the articles that use each word. Writes word, articles."""
     t0 = time.monotonic()
     docs: collections.Counter = collections.Counter()
-    seen_lowercase: Set[str] = set()
+    seen: Set[str] = set()
     articles = 0
     with multiprocessing.Pool() as pool:
-        for lowercase, initial in pool.imap_unordered(
-            _words_of, _article_texts(dump_path), chunksize=64
-        ):
+        for sure, unsure in pool.imap_unordered(_words_of, _article_texts(dump_path), chunksize=64):
             articles += 1
-            seen_lowercase |= lowercase
-            docs.update(lowercase | initial)
+            seen |= sure
+            docs.update(sure | unsure)
             if articles % 50000 == 0:
                 logger.info("%d articles, %d types", articles, len(docs))
     os.makedirs(os.path.dirname(out_path), exist_ok=True)
-    kept = {w: n for w, n in docs.items() if w in seen_lowercase}
+    kept = {w: n for w, n in docs.items() if w in seen}
     with open(out_path, "w", encoding="utf-8") as f:
         f.write(f"# {os.path.basename(dump_path)}\t{articles} articles\n")
         for word in sorted(kept):
@@ -332,10 +340,16 @@ def read_reviewed_derivations(path: str = REVIEWED_DERIVATIONS_FILE) -> Set[str]
         return {line.strip() for line in f if line.strip() and not line.startswith("#")}
 
 
-def read_names() -> Set[str]:
-    """The proper nouns of fs_lex, in lowercase."""
-    with open(FS_LEX_FILE, encoding="utf-8") as f:
-        return {name for name in map(proper_noun, f) if name}
+def read_names(
+    fs_lex_path: str = FS_LEX_FILE, attributes_path: str = NAME_ATTRIBUTES_FILE
+) -> Set[str]:
+    """The names, in lowercase: the proper nouns of fs_lex, and the attributes that are names.
+
+    The generated list leaves such attributes out (vahemere, indohiina). They
+    then look like missing words, and Wikipedia attests them well.
+    """
+    with open(fs_lex_path, encoding="utf-8") as f:
+        return {name for name in map(proper_noun, f) if name} | _load_names(attributes_path)
 
 
 def analyse(types_path: str = TYPES_FILE, out_path: str = LEMMAS_FILE) -> str:

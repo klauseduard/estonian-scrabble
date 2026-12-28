@@ -635,3 +635,29 @@ fa -
 sol -
 la -
 si -
+
+# Wikipedia writes these mostly before a hyphen, which attests no word
+# (koldnokk-soopart). Sõnaveeb lists them (December 2026).
+arusaam ilm
+harustandard standard
+hoburaud raud
+juuksehooldus hooldus
+kalasilm silm
+kuldlauk lauk
+malmisulatus sulatus
+nahahooldus hooldus
+pisisuu suu
+punajalg jalg
+punapõsk põsk
+põdrajuur juur
+põistang tang
+sarvjalg jalg
+sinipea pea
+sisenõristus eritus
+tömpnina nina
+töölissöökla söökla
+villjalg jalg
+
+# As above, but Sõnaveeb does not list them.
+lastemood mood
+teravatt vatt
