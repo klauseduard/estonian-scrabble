@@ -176,6 +176,15 @@ class TestSupply(unittest.TestCase):
         self.assertEqual(game.supply, ["f", "z", "ž"])
         self.assertEqual(game.supply_square, (3, 3))
 
+    def test_a_tile_of_the_supply_changes_places_with_one_of_the_rack(self):
+        game = form_game("okk")
+        lay(game, "šokk")
+        self.assertTrue(game.move_tile(7, 7, 7, 8))
+        self.assertEqual((game.board[7][7], game.board[7][8]), ("o", "š"))
+        self.assertEqual(game.supply_square, (7, 8))
+        self.assertTrue(game.remove_tile(7, 8))
+        self.assertEqual(game.supply, ["f", "š", "z", "ž"])
+
     def test_a_pass_with_tiles_on_the_board_returns_the_tile_too(self):
         game = form_game("okk")
         lay(game, "šokk")

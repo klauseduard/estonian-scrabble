@@ -3,8 +3,8 @@
  * Handles view routing (lobby <-> game) and orchestrates all modules.
  */
 
-import ScrabbleWebSocket from "./websocket.js?v=20261228e";
-import { closeBlankPicker, draggedSquare, initBoard, updateBoard, dropTile, showBlankPicker } from "./board.js?v=20261228e";
+import ScrabbleWebSocket from "./websocket.js?v=20261228h";
+import { closeBlankPicker, draggedSquare, initBoard, updateBoard, dropTile, showBlankPicker, slideTile } from "./board.js?v=20261228h";
 import {
   chooseReturningLetter,
   clearSupplySelection,
@@ -15,11 +15,11 @@ import {
   isFromSupply,
   showCards,
   updateCard,
-} from "./card.js?v=20261228e";
-import { newsOf } from "./news.js?v=20261228e";
-import { finishLaying, firstMoveOnTheWay, initLaying, layMove, squaresOnTheWay, startLaying } from "./laying.js?v=20261228e";
-import { BAG_TIME, playArrival, playBag, playSignal, playTile, playTyping, setSound } from "./sound.js?v=20261228e";
-import { sortOf, squaresOf, stands } from "./pairs.js?v=20261228e";
+} from "./card.js?v=20261228h";
+import { newsOf } from "./news.js?v=20261228h";
+import { finishLaying, firstMoveOnTheWay, initLaying, layMove, squaresOnTheWay, startLaying } from "./laying.js?v=20261228h";
+import { BAG_TIME, playArrival, playBag, playSignal, playTile, playTyping, setSound } from "./sound.js?v=20261228h";
+import { sortOf, squaresOf, stands } from "./pairs.js?v=20261228h";
 import {
   initRack,
   setRackOfPairs,
@@ -34,11 +34,11 @@ import {
   resetRackOrder,
   shuffleRack,
   localToServerIdx,
-} from "./rack.js?v=20261228e";
-import { hideSlip, isSlipOpen, learnForms, toggleSlip } from "./slip.js?v=20261228e";
-import { EVENTS, fieldText, listOf, moveText, shortMoveText, storyOf } from "./story.js?v=20261228e";
-import { addMessage, addStoryMove, atEnd, colourClass, linkWords, typeMessage, typingTimes } from "./talk.js?v=20261228e";
-import { tileFace } from "./tile.js?v=20261228e";
+} from "./rack.js?v=20261228h";
+import { hideSlip, isSlipOpen, learnForms, toggleSlip } from "./slip.js?v=20261228h";
+import { EVENTS, fieldText, listOf, moveText, shortMoveText, storyOf } from "./story.js?v=20261228h";
+import { addMessage, addStoryMove, atEnd, colourClass, linkWords, typeMessage, typingTimes } from "./talk.js?v=20261228h";
+import { tileFace } from "./tile.js?v=20261228h";
 
 /* ------------------------------------------------------------------ */
 /*  State                                                              */
@@ -90,6 +90,8 @@ function _newRoom(msg) {
  *   this turn's move, until the next state arrives
  * @property {string|null} claim - the field that this player will claim with the move on the board
  * @property {boolean} noHint - whether the search found no word for this turn
+ * @property {{to: object, from?: object}|null} carried - the square where the pointer has just dropped
+ *   a tile, and the one that it came from if it lay on the board; until the next state arrives
  * @property {number} told - how many moves the list of moves holds already
  */
 
@@ -99,7 +101,7 @@ let game = null;
 /** The first state of a game: nothing on the page knows this game yet. */
 function _newGame(state) {
   chatMessages.querySelectorAll(".story-move").forEach((item) => item.remove());  /* those of the last game */
-  return { state, shown: null, isNew: room.gameStarts, refusal: null, claim: null, noHint: false, told: 0 };
+  return { state, shown: null, isNew: room.gameStarts, refusal: null, claim: null, noHint: false, carried: null, told: 0 };
 }
 
 /**
@@ -676,6 +678,7 @@ function _handleMessage(msg, answered) {
 /* ------------------------------------------------------------------ */
 
 function _onError(msg) {
+  if (game) game.carried = null;
   if (!rejoin) {
     /* An invitation that no longer works: offer everything else again */
     if (["room_not_found", "game_started", "room_full"].includes(msg.code)) {
@@ -972,8 +975,14 @@ function _renderGame() {
   if (stopLaying) finishLaying();
   lay.forEach(({ index, tiles }) => layMove(index, _pieces(tiles)));
   _drawBoard();
-  _dropOwnTiles(added);
-  if (takenBack.length > 0) playTile(0, 0.45);
+  const { carried } = game;
+  game.carried = null;
+  if (carried?.from) {
+    _settleMovedTile(carried);
+  } else {
+    _dropOwnTiles(added, carried?.to);
+    if (takenBack.length > 0) playTile(0, 0.45);
+  }
 
   const fromRack = game.state.current_turn_tiles.filter((tile) => !_isSupplyTile(tile));
   gameView.classList.toggle("table--domino", _isDomino());
@@ -1104,12 +1113,29 @@ function _pieces(squares) {
   return pieces;
 }
 
-/** The player's own tiles fall one by one too; there are several after a hint. */
-function _dropOwnTiles(added) {
+const _covers = (square) => (piece) => piece.some(({ row, col }) => row === square.row && col === square.col);
+
+/**
+ * The player's own tiles fall one by one too; there are several after a hint.
+ * @param {{row: number, col: number}} [carriedTo] - the pointer has laid this one down already
+ */
+function _dropOwnTiles(added, carriedTo) {
   _pieces(added).forEach((squares, i) => {
+    if (carriedTo && _covers(carriedTo)(squares)) {
+      playTile();
+      return;
+    }
     dropTile(squares, 110, i * 130);
     playTile((i * 130 + 90) / 1000);
   });
+}
+
+/** The tile that the pointer carried over the board stays where it is; the one that made room for it slides over. */
+function _settleMovedTile({ from, to }) {
+  const pieces = _pieces(game.state.current_turn_tiles);
+  const [moved, other] = [pieces.find(_covers(to)), pieces.find(_covers(from))];
+  if (moved && other && moved !== other) slideTile(other, moved[0]);
+  playTile(0, 0.7);  /* one knock, a little softer than for a tile that is laid */
 }
 
 /** The history without the moves whose tiles are still on their way. */
@@ -1462,12 +1488,19 @@ function _pairOfTurn({ row, col }) {
     squaresOf(pair).some((square) => square.row === row && square.col === col));
 }
 
-/** Take a tile of this turn to another square. A pair can come to lie over one of its own two squares. */
+/**
+ * Take a tile of this turn to another square. A pair can come to lie over one of
+ * its own two squares, and two tiles of this turn change places if they have the
+ * same shape.
+ */
 function _moveTile(from, to) {
-  const isSame = from.row === to.row && from.col === to.col;
-  const pair = _pairOfTurn(from);
-  const isFree = game.state.board[to.row][to.col] === null || (pair && pair === _pairOfTurn(to));
-  if (!isSame && isFree) ws.moveTile(from.row, from.col, to.row, to.col);
+  if (from.row === to.row && from.col === to.col) return;
+  const isEmpty = game.state.board[to.row][to.col] === null;
+  const isOwn = game.state.current_turn_tiles.some((tile) => tile.row === to.row && tile.col === to.col);
+  const [pair, other] = [_pairOfTurn(from), _pairOfTurn(to)];
+  if (!isEmpty && !(isOwn && pair?.down === other?.down)) return;
+  game.carried = { from, to };
+  ws.moveTile(from.row, from.col, to.row, to.col);
 }
 
 /* A player drags a tile to the board, or chooses it and then clicks on a
@@ -1508,7 +1541,10 @@ function _handleBoardTileDrop(row, col, dragged) {
   const from = draggedSquare(dragged);
   if (from) {
     _moveTile(from, { row, col });
-  } else if (supplyLetter) {
+    return;
+  }
+  game.carried = { to: { row, col } };
+  if (supplyLetter) {
     _laySupplyTile(row, col, supplyLetter);
   } else {
     const [localIdx, half] = dragged.split("/").map(Number);

@@ -1165,7 +1165,7 @@ async def _handle_remove_tile(ws: WebSocket, room: Room, data: Dict[str, Any]):
 
 
 async def _handle_move_tile(ws: WebSocket, room: Room, data: Dict[str, Any]):
-    """Take a tile of this turn to another square."""
+    """Take a tile of this turn to another square, or let it change places with the one there."""
     game = await _game_on_turn(ws, room)
     if game is None:
         return
