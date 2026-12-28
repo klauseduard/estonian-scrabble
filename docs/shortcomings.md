@@ -15,5 +15,4 @@ What the game does not do, or does less well than it could. Some of it is a deci
 - **The last word of the computer cannot be challenged** if it ends the game. The game is over at that moment.
 - **Some words have no explanation.** About 35 words that do not inflect, such as *fa*, *re* and *sol*, are allowed, but a tap on them shows nothing.
 - **Vormimäng lacks a case for a few words.** For about 2.6% of the words that inflect, the list of forms has no form for one of the cases.
-- **The keyboard gets lost between the turns.** All tiles can be laid with keys. But after a hint or a confirmed move no element has the focus, and the Tab key leaves the open help.
 - **Nobody has tried the game on a real phone or in Safari in a planned way.**

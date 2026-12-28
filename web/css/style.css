@@ -273,6 +273,24 @@ body {
   text-align: center;
 }
 
+/* ---- A window over the whole game: the help, the settings, a challenge ----
+   A dialog of the browser: it keeps the focus inside, and Escape closes it. It
+   fills the page, so that its own background darkens the game */
+
+.overlay {
+  width: 100%;
+  max-width: none;
+  height: 100%;
+  max-height: none;
+  margin: 0;
+  padding: 0;
+  border: 0;
+  color: inherit;
+}
+.overlay:not([open]) { display: none; }
+.overlay::backdrop { background: none; }
+:is(.challenge-prompt__card, .game-over-overlay__card):focus { outline: none; }  /* it only takes the focus in when it opens */
+
 /* ---- Game over overlay ---- */
 
 .game-over-overlay {
@@ -333,7 +351,6 @@ body {
 .challenge-prompt {
   position: fixed;
   inset: 0;
-  z-index: 850;
   display: flex;
   align-items: center;
   justify-content: center;
@@ -447,7 +464,6 @@ body {
 .info-modal {
   position: fixed;
   inset: 0;
-  z-index: 900;
   display: flex;
   align-items: center;
   justify-content: center;

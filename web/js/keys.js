@@ -27,9 +27,12 @@ export function nextPlace(key, at, count, columns) {
  * @param {HTMLElement} container
  * @param {() => HTMLElement[]} all - the elements of the group as they are now, in the order
  *   in which the player sees them
- * @param {number} [columns] - without it they stand in one row
+ * @param {object} [options]
+ * @param {number} [options.columns] - without it they stand in one row
+ * @param {(from: HTMLElement, to: HTMLElement) => boolean} [options.carry] - an arrow key with
+ *   Shift takes the element along to the place of the next one, if this returns true
  */
-export function keyGroup(container, all, columns) {
+export function keyGroup(container, all, { columns, carry } = {}) {
   /** The place that the Tab key leads to. */
   let stop = 0;
 
@@ -57,7 +60,13 @@ export function keyGroup(container, all, columns) {
     const next = nextPlace(e.key, place, items.length, columns ?? items.length);
     if (next === null) return;
     e.preventDefault();
-    items[next].focus();
+    if (e.shiftKey && carry) {
+      if (next === place || !carry(items[place], items[next])) return;
+      setStop(all(), next);
+      all()[next].focus();
+    } else {
+      items[next].focus();
+    }
   });
 
   return {

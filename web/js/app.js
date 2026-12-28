@@ -3,9 +3,8 @@
  * Handles view routing (lobby <-> game) and orchestrates all modules.
  */
 
-import ScrabbleWebSocket from "./websocket.js?v=20261228j";
+import ScrabbleWebSocket from "./websocket.js?v=20261228l";
 import {
-  closeBlankPicker,
   draggedSquare,
   dropTile,
   focusBoard,
@@ -14,7 +13,7 @@ import {
   showBlankPicker,
   slideTile,
   updateBoard,
-} from "./board.js?v=20261228j";
+} from "./board.js?v=20261228l";
 import {
   chooseReturningLetter,
   clearSupplySelection,
@@ -25,11 +24,11 @@ import {
   isFromSupply,
   showCards,
   updateCard,
-} from "./card.js?v=20261228j";
-import { newsOf } from "./news.js?v=20261228j";
-import { finishLaying, firstMoveOnTheWay, initLaying, layMove, squaresOnTheWay, startLaying } from "./laying.js?v=20261228j";
-import { BAG_TIME, playArrival, playBag, playSignal, playTile, playTyping, setSound } from "./sound.js?v=20261228j";
-import { sortOf, squaresOf, stands } from "./pairs.js?v=20261228j";
+} from "./card.js?v=20261228l";
+import { newsOf } from "./news.js?v=20261228l";
+import { finishLaying, firstMoveOnTheWay, initLaying, layMove, squaresOnTheWay, startLaying } from "./laying.js?v=20261228l";
+import { BAG_TIME, playArrival, playBag, playSignal, playTile, playTyping, setSound } from "./sound.js?v=20261228l";
+import { sortOf, squaresOf, stands } from "./pairs.js?v=20261228l";
 import {
   initRack,
   setRackOfPairs,
@@ -45,11 +44,11 @@ import {
   resetRackOrder,
   shuffleRack,
   localToServerIdx,
-} from "./rack.js?v=20261228j";
-import { hideSlip, isSlipOpen, learnForms, toggleSlip } from "./slip.js?v=20261228j";
-import { EVENTS, fieldText, listOf, moveText, shortMoveText, storyOf } from "./story.js?v=20261228j";
-import { addMessage, addStoryMove, atEnd, colourClass, linkWords, typeMessage, typingTimes } from "./talk.js?v=20261228j";
-import { tileFace } from "./tile.js?v=20261228j";
+} from "./rack.js?v=20261228l";
+import { hideSlip, isSlipOpen, learnForms, toggleSlip } from "./slip.js?v=20261228l";
+import { EVENTS, fieldText, listOf, moveText, shortMoveText, storyOf } from "./story.js?v=20261228l";
+import { addMessage, addStoryMove, atEnd, colourClass, linkWords, typeMessage, typingTimes } from "./talk.js?v=20261228l";
+import { tileFace } from "./tile.js?v=20261228l";
 
 /* ------------------------------------------------------------------ */
 /*  State                                                              */
@@ -200,6 +199,7 @@ const TEXT = {
   exchangeSome: (n) => (_isDomino() ? `Vaheta ${n} klots${n === 1 ? "" : "i"}` : `Vaheta ${n} täh${n === 1 ? "t" : "te"}`),
   kinds: { forms: "vormimäng", domino: "doomino" },
   hintPending: "Mäng otsib sõna...",
+  keyboardHelp: "Küsimärgiklahv (?) avab klaviatuuriga mängimise juhised.",
   noHint: () => `Sobivat sõna ei leidunud. Vaheta ${_isDomino() ? "klotse" : "tähti"} või jäta käik vahele.`,
   noHintNoExchange: () =>
     `Sobivat sõna ei leidunud ja ${_isDomino() ? "klotse" : "tähti"} enam vahetada ei saa. Jäta käik vahele.`,
@@ -331,7 +331,9 @@ function showView(view) {
   lobbyView.classList.add("hidden");
   waitingView.classList.add("hidden");
   gameView.classList.add("hidden");
-  gameOverOverlay.classList.add("hidden");
+  _showResult(false);
+  /* An open window would keep the whole page closed, even when nobody sees it */
+  for (const dialog of document.querySelectorAll("dialog[open]")) dialog.close();
   view.classList.remove("hidden");
   scrollTo(0, 0);  /* the first page may have been scrolled down to its button */
 }
@@ -358,8 +360,10 @@ async function connectWebSocket() {
 
 /** Close the buttons of a request; the caller sends it, and the answer opens them again. */
 function _startRequest(about, computer = null) {
-  request = { about, computer };
-  _drawRequest(about);
+  _keepFocus(() => {
+    request = { about, computer };
+    _drawRequest(about);
+  });
 }
 
 function _dropRequest() {
@@ -588,14 +592,9 @@ document.addEventListener("visibilitychange", () => {
 function _backToLobby(canReturn = false) {
   /* Nothing of the room may act on the first page or bring the player back */
   if (rejoin) _endRejoin();
-  if (askDialog.open) askDialog.close();
-  closeBlankPicker();
   _forgetSeat(canReturn);
   if (ws) ws.leave();
   lobbyView.classList.remove("lobby--invited");
-  gameOverOverlay.classList.add("hidden");
-  infoModal.classList.add("hidden");
-  _showLooks(false);
   showView(lobbyView);
   _resetClientState();
   openGame.classList.add("hidden");  /* it may still offer the game that ended here */
@@ -605,9 +604,49 @@ function _backToLobby(canReturn = false) {
 /** Take a message from the server, and with it the end of the request that it answers. */
 function handleServerMessage(msg) {
   const answered = NO_ANSWER.has(msg.type) ? null : request;
-  if (answered) request = null;
-  _handleMessage(msg, answered);
-  if (answered) _drawRequest(answered.about);
+  _keepFocus(() => {
+    if (answered) request = null;
+    _handleMessage(msg, answered);
+    if (answered) _drawRequest(answered.about);
+  });
+  /* The hint lies on the board, and the next step is to confirm it */
+  if (answered?.about === "hint" && rackContainer.querySelector(":focus-visible")) _goOn();
+}
+
+/* ---- Where the keyboard is ---- */
+
+/** Whether the button that the player pressed has gone, and nothing has the focus yet. */
+let focusIsLost = false;
+
+/**
+ * Draw something, and find a new place for the keyboard if this closes the button
+ * that it was on. The browser itself forgets the place without a word.
+ */
+function _keepFocus(draw) {
+  const held = document.querySelector("button:focus-visible");
+  draw();
+  if (held && (held.disabled || held.getClientRects().length === 0)) focusIsLost = true;
+  /* From the first page this waits until the game is there */
+  if (focusIsLost && game && !gameView.classList.contains("hidden")) _goOn();
+}
+
+/** Go to what the player needs next: to the button that confirms the move, or to the rack. */
+function _goOn() {
+  if (gameView.inert) return;  /* the result is open; the next game finds the place */
+  focusIsLost = false;
+  if (!submitBtn.disabled) submitBtn.focus();
+  else if (rackContainer.querySelector(".rack-tile")) focusRack();
+  else arrangeBtn.focus();
+}
+
+/** Open a window over the game. When it closes, the browser goes back to where the player was. */
+function _openWindow(dialog) {
+  const byKeys = document.activeElement?.matches(":focus-visible");
+  dialog.showModal();
+  dialog.addEventListener("close", () => {
+    /* The rack was drawn anew meanwhile, and the old tile is not there */
+    if (byKeys && document.activeElement === document.body && game) _goOn();
+  }, { once: true });
 }
 
 /**
@@ -782,7 +821,7 @@ function _clearTable() {
   resetRackOrder();
   setExchangeMode(false);
   rematchLine.textContent = "";
-  gameOverOverlay.classList.add("hidden");
+  _showResult(false);
 }
 
 function _onGameStarted() {
@@ -817,6 +856,8 @@ function _onGameOver(msg) {
   _forgetSeat();
   toast.hide();
   _closeSheets();
+  infoModal.close();
+  looksPanel.close();
   finishLaying();
   _renderGameOver(msg.scores);
 }
@@ -827,8 +868,15 @@ function _renderChallenge() {
   if (challenge?.yours) {
     challengeText.textContent = `${challenge.challenger} vaidlustab sinu käigu. Kas võtad tagasi?`;
   }
-  challengePrompt.classList.toggle("hidden", !challenge?.yours || request?.about === "verdict");
+  const isOpen = Boolean(challenge?.yours) && request?.about !== "verdict";
+  if (isOpen && !challengePrompt.open) _openWindow(challengePrompt);
+  if (!isOpen) challengePrompt.close();
 }
+/* The game waits for the answer, so this window does not close without one */
+challengePrompt.addEventListener("keydown", (e) => {
+  if (e.key === "Escape") e.preventDefault();
+});
+challengePrompt.addEventListener("cancel", (e) => e.preventDefault());
 
 function _onChallengeResolved(msg) {
   const text = EVENTS[msg.result]?.(msg);
@@ -1467,7 +1515,14 @@ function _renderGameOver(scores) {
   if (hasPenalty) notes.push("Aeg: malekella ületamine maksab 10 punkti iga alanud minuti eest.");
   gameOverScores.replaceChildren(heading, table, ...notes.map((text) =>
     Object.assign(document.createElement("p"), { className: "game-over-note", textContent: text })));
-  gameOverOverlay.classList.remove("hidden");
+  _showResult(true);
+}
+
+/** The result lies over the table, and the keyboard must not get behind it. */
+function _showResult(show) {
+  gameOverOverlay.classList.toggle("hidden", !show);
+  gameView.inert = show;
+  if (show) gameOverOverlay.querySelector(".game-over-overlay__card").focus();
 }
 
 /* ------------------------------------------------------------------ */
@@ -2005,40 +2060,63 @@ document.getElementById("table-leave-btn").addEventListener("click", _askToLeave
 
 /* Info / Help modal */
 infoBtn.addEventListener("click", () => {
-  _showLooks(false);
-  infoModal.classList.remove("hidden");
+  _openWindow(infoModal);
   helpTabs.find((tab) => tab.tabIndex === 0).focus();
 });
-infoClose.addEventListener("click", () => {
-  infoModal.classList.add("hidden");
+infoClose.addEventListener("click", () => infoModal.close());
+
+/** Open the help where it tells how to play with the keyboard. */
+function _showKeyboardHelp() {
+  _openWindow(infoModal);
+  _showHelpPart(helpTabs[0]);
+  infoModal.querySelector(".help__body").focus();  /* so the arrow keys move the text */
+  document.getElementById("help-keyboard").scrollIntoView();
+}
+
+/* Whoever plays with the keyboard for the first time in this browser cannot know
+   the keys, and learns here where they stand */
+const KEYBOARD_HELP_KEY = "scrabble-keyboard-help";
+gameView.addEventListener("focusin", (e) => {
+  if (!e.target.matches(".rack-tile:focus-visible, .cell:focus-visible")) return;
+  try {
+    if (localStorage.getItem(KEYBOARD_HELP_KEY)) return;
+    localStorage.setItem(KEYBOARD_HELP_KEY, "shown");
+  } catch {
+    return;  /* without a memory it would come again and again */
+  }
+  toast.show(TEXT.keyboardHelp);
 });
-infoModal.addEventListener("click", (e) => {
-  if (e.target === infoModal) infoModal.classList.add("hidden");
-});
+
+/* The shortcuts. No single letter is one, because a letter can belong to a tile */
 document.addEventListener("keydown", (e) => {
-  if (e.key !== "Escape") return;
-  infoModal.classList.add("hidden");
-  _showLooks(false);
+  if (!game || gameView.classList.contains("hidden") || gameView.inert) return;
+  if (e.target.closest("input, dialog")) return;
+  if (e.key === "?") {
+    e.preventDefault();
+    _showKeyboardHelp();
+  } else if (e.key === "Enter" && (e.ctrlKey || e.metaKey)) {
+    e.preventDefault();
+    if (!e.repeat) submitBtn.click();
+  }
 });
 
 /* The panel for the looks */
 const looksPanel = document.getElementById("looks");
 const looksBtn = document.getElementById("looks-btn");
 
-function _showLooks(show) {
-  looksPanel.classList.toggle("hidden", !show);
-  looksBtn.setAttribute("aria-expanded", String(show));
-  if (show) looksPanel.querySelector(".looks").focus();
-}
+looksBtn.addEventListener("click", () => {
+  _openWindow(looksPanel);
+  looksBtn.setAttribute("aria-expanded", "true");
+});
+looksPanel.addEventListener("close", () => looksBtn.setAttribute("aria-expanded", "false"));
+document.getElementById("looks-close").addEventListener("click", () => looksPanel.close());
 
-looksBtn.addEventListener("click", () => _showLooks(true));
-looksPanel.addEventListener("click", (e) => {
-  if (e.target === looksPanel) _showLooks(false);
-});
-document.getElementById("looks-close").addEventListener("click", () => {
-  _showLooks(false);
-  if (looksBtn.offsetParent) looksBtn.focus();
-});
+/* A tap beside the window closes it */
+for (const dialog of [infoModal, looksPanel]) {
+  dialog.addEventListener("click", (e) => {
+    if (e.target === dialog) dialog.close();
+  });
+}
 
 /* The parts of the help window behind their tabs; it stays where the player left it */
 const helpTabs = [...infoModal.querySelectorAll("[role=tab]")];
