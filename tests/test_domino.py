@@ -116,6 +116,19 @@ class TestPair(unittest.TestCase):
                 self.assertEqual(sum(cell is not None for row in game.board for cell in row), 2)
                 self.assertEqual(game.current_player.rack, ["a"])
 
+    def test_two_pairs_that_lie_alike_change_places(self):
+        game = domino_game(["-ma", "-st", "|as", "k"])
+        lay(game, ("-ma", 7, 7), ("-st", 7, 9), ("|as", 9, 3), ("k", 3, 3))
+        self.assertTrue(game.move_tile(7, 8, 7, 9))
+        self.assertEqual("".join(game.board[7][7:11]), "stma")
+        self.assertEqual([(p.text, p.col) for p in game.current_pairs[:2]], [("st", 7), ("ma", 9)])
+        for other in ((9, 3), (3, 3)):  # one that stands, and a single tile
+            with self.subTest(other=other):
+                self.assertFalse(game.move_tile(7, 7, *other))
+                self.assertFalse(game.move_tile(*other, 7, 7))
+                self.assertEqual("".join(game.board[7][7:11]), "stma")
+        self.assertEqual(game.current_player.rack, [])
+
     def test_a_pair_without_room_stays_where_it_is(self):
         game = domino_game(["-ma", "a"])
         game.place_tile(7, 0, 0)

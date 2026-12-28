@@ -8,8 +8,8 @@ import {
   ESTONIAN_LETTERS,
   PREMIUM_LABELS,
   PREMIUM_DESCRIPTIONS,
-} from "./constants.js?v=20261228e";
-import { tileFace } from "./tile.js?v=20261228e";
+} from "./constants.js?v=20261228h";
+import { tileFace } from "./tile.js?v=20261228h";
 
 /**
  * @typedef {object} BoardState
@@ -79,6 +79,13 @@ function _letDrag(tile, row, col) {
   tile.addEventListener("dragstart", (e) => {
     e.dataTransfer.setData("text/plain", `${DRAG_PREFIX}${row},${col}`);
     e.dataTransfer.effectAllowed = "move";
+    /* What the pointer carries is a flat copy: a browser can make a poor picture of a tile in the 3D view */
+    const copy = tile.cloneNode(true);
+    copy.classList.add("board-tile--carried");
+    copy.style.setProperty("--tile-size", `${tile.offsetWidth}px`);
+    document.body.append(copy);
+    e.dataTransfer.setDragImage(copy, tile.offsetWidth / 2, tile.offsetHeight / 2);
+    setTimeout(() => copy.remove());
     tile.classList.add("board-tile--dragging");
   });
   tile.addEventListener("dragend", () => tile.classList.remove("board-tile--dragging"));
@@ -233,6 +240,25 @@ export function updateBoard(state) {
       );
     }
   });
+}
+
+/**
+ * Let a tile slide over the board to its place.
+ * @param {{row: number, col: number}[]} squares - two for a pair of letters
+ * @param {{row: number, col: number}} origin - where the first of them lay before
+ */
+export function slideTile(squares, origin) {
+  if (matchMedia("(prefers-reduced-motion: reduce)").matches) return;
+  const cellAt = ({ row, col }) => boardEl.querySelector(`.cell[data-row="${row}"][data-col="${col}"]`);
+  const [start, end] = [cellAt(origin), cellAt(squares[0])];
+  const way = `${start.offsetLeft - end.offsetLeft}px ${start.offsetTop - end.offsetTop}px`;
+  for (const square of squares) {
+    /* "translate" and not "transform": the 3D view needs that one to lift the tile */
+    cellAt(square).querySelector(".board-tile")?.animate(
+      [{ translate: `${way} 2px`, zIndex: 2 }, { translate: "0px 0px 2px", zIndex: 2 }],
+      { duration: 180, easing: "ease-out" }
+    );
+  }
 }
 
 /**

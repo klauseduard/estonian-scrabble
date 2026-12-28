@@ -989,13 +989,27 @@ class TestInputValidation(unittest.TestCase):
     def test_move_tile_is_refused_without_a_tile_or_a_free_square(self):
         self._run(self.place_tile(self.ws1, self.room, {"row": 7, "col": 7, "tile_idx": 0}))
         self._run(self.place_tile(self.ws1, self.room, {"row": 7, "col": 8, "tile_idx": 0}))
+        self.game.board[7][6] = "x"  # of an earlier move
         good = {"row": 7, "col": 7, "to_row": 7, "to_col": 9}
-        for change in ({"row": 3}, {"to_col": 8}, {"to_col": 99}, {"to_row": None}, {"col": [7]}):
+        for change in ({"row": 3}, {"to_col": 6}, {"to_col": 99}, {"to_row": None}, {"col": [7]}):
             with self.subTest(change=change):
                 self.ws1.send_json.reset_mock()
                 self._run(self.move_tile(self.ws1, self.room, {**good, **change}))
                 self._assert_error(self.ws1)
                 self.assertEqual(self.game.current_turn_tiles, {(7, 7), (7, 8)})
+
+    def test_two_tiles_of_this_turn_change_places(self):
+        blank = self.game.current_player.rack.index("_")
+        place = {"row": 7, "col": 7, "tile_idx": blank, "designated_letter": "õ"}
+        self._run(self.place_tile(self.ws1, self.room, place))
+        self._run(self.place_tile(self.ws1, self.room, {"row": 7, "col": 8, "tile_idx": 0}))
+        rack = list(self.game.current_player.rack)
+        move = {"row": 7, "col": 7, "to_row": 7, "to_col": 8}
+        self._run(self.move_tile(self.ws1, self.room, move))
+        self.assertEqual((self.game.board[7][7], self.game.board[7][8]), ("a", "õ"))
+        self.assertEqual(self.game.blank_designations, {(7, 8): "õ"})
+        self.assertEqual(self.game.current_turn_tiles, {(7, 7), (7, 8)})
+        self.assertEqual(self.game.current_player.rack, rack)
 
     def test_a_moved_blank_keeps_its_letter(self):
         blank = self.game.current_player.rack.index("_")

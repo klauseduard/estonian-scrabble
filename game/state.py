@@ -314,15 +314,20 @@ class GameState:
         """Take a tile of this turn from one square to another.
 
         A blank keeps its letter. A pair moves so that the letter at (row, col)
-        comes to the new square. A tile that finds no room stays where it is.
+        comes to the new square. If another tile of this turn lies there, the
+        two change places. A tile that finds no room stays where it is.
         """
         if (row, col) not in self.current_turn_tiles:
             return False
+        pair, other = self._pair_at(row, col), self._pair_at(to_row, to_col)
+        is_itself = (row, col) == (to_row, to_col) or (pair is not None and pair == other)
+        if (to_row, to_col) in self.current_turn_tiles and not is_itself:
+            return self._swap_tiles((row, col), (to_row, to_col), pair, other)
+
         letter = self.board[row][col]
         of_supply = (row, col) == self.supply_square
         blank_letter = self.blank_designations.get((row, col))
-        starts = [pair.squares[0] for pair in self.current_pairs if (row, col) in pair.squares]
-        old_row, old_col = starts[0] if starts else (row, col)
+        old_row, old_col = pair.squares[0] if pair else (row, col)
 
         def lay(at_row: int, at_col: int) -> bool:
             if min(at_row, at_col) < 0 or max(at_row, at_col) >= self.board_size:
@@ -337,6 +342,35 @@ class GameState:
             return True
         lay(old_row, old_col)
         return False
+
+    def _pair_at(self, row: int, col: int) -> Optional[Pair]:
+        """The pair of this turn that covers this square."""
+        return next((pair for pair in self.current_pairs if (row, col) in pair.squares), None)
+
+    def _swap_tiles(
+        self,
+        first: Tuple[int, int],
+        second: Tuple[int, int],
+        first_pair: Optional[Pair],
+        second_pair: Optional[Pair],
+    ) -> bool:
+        """Let two tiles of this turn change places, if they have the same shape."""
+        if first_pair is None and second_pair is None:
+            squares = [(first, second)]
+        elif first_pair and second_pair and first_pair.down == second_pair.down:
+            squares = list(zip(first_pair.squares, second_pair.squares))
+            texts = {first_pair: second_pair.text, second_pair: first_pair.text}
+            self.current_pairs = [
+                pair._replace(text=texts.get(pair, pair.text)) for pair in self.current_pairs
+            ]
+        else:
+            return False
+        for (r1, c1), (r2, c2) in squares:
+            self.board[r1][c1], self.board[r2][c2] = self.board[r2][c2], self.board[r1][c1]
+        blanks = self.blank_designations
+        letters = {second: blanks.pop(first, None), first: blanks.pop(second, None)}
+        blanks.update({square: letter for square, letter in letters.items() if letter})
+        return True
 
     def validate_current_placement(self) -> dict:
         """Validate the current turn's word placements."""
