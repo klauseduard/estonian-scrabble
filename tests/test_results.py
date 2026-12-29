@@ -84,6 +84,21 @@ class TestResults(_WithFile):
         again.add(_result(200), "Muri")
         self.assertEqual(len(Results(self.path).everything()), 3)
 
+    def test_a_line_can_break_off_inside_a_letter(self):
+        """The disk is full after the first byte of the ü; the server must still start."""
+        Results(self.path).add(_result(400), "Jüri")
+        with open(self.path, "rb") as f:
+            line = f.read()
+        with open(self.path, "ab") as f:
+            f.write(line[: line.index("ü".encode()) + 1])
+        with self.assertLogs("server.results", "WARNING"):
+            again = Results(self.path)
+        self.assertEqual([r["name"] for r in again.everything()], ["Jüri"])
+        again.add(_result(300), "Tõnu")
+        with self.assertLogs("server.results", "WARNING"):
+            names = [r["name"] for r in Results(self.path).everything()]
+        self.assertEqual(names, ["Tõnu", "Jüri"])
+
     def test_one_can_be_removed_for_good(self):
         results = Results(self.path)
         results.add(_result(400), "Mari")

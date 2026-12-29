@@ -107,7 +107,9 @@ class Results:
         if self._path is None or not os.path.exists(self._path):
             return []
         found = []
-        with open(self._path, encoding="utf-8") as f:
+        # As bytes: a line can break off inside a letter such as ü, and a text file
+        # would raise the error here at the loop, where no line can be left out
+        with open(self._path, "rb") as f:
             for line in f:
                 try:
                     entry = json.loads(line)

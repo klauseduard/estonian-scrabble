@@ -85,10 +85,13 @@ class TestReport(unittest.TestCase):
         with tempfile.TemporaryDirectory() as tmp:
             path = os.path.join(tmp, "words.tsv")
             WordLog(path).add("refused", ["riidepuu"])
-            with open(path, "a", encoding="utf-8") as f:
-                f.write("2026-12-2")  # the disk was full
             today = datetime.date.today().isoformat()
-            self.assertEqual(WordLog(path).read(), [(today, "refused", "riidepuu")])
+            inside_a_letter = f"{today}\trefused\tsõ".encode()[:-1]
+            for broken in (b"2026-12-2", inside_a_letter):  # the disk was full
+                with self.subTest(broken=broken):
+                    with open(path, "ab") as f:
+                        f.write(broken + b"\n")
+                    self.assertEqual(WordLog(path).read(), [(today, "refused", "riidepuu")])
 
     def test_without_a_file_there_is_nothing_to_read(self):
         with tempfile.TemporaryDirectory() as tmp:
