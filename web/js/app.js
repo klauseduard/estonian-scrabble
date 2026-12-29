@@ -3,7 +3,7 @@
  * Handles view routing (lobby <-> game) and orchestrates all modules.
  */
 
-import ScrabbleWebSocket from "./websocket.js?v=20261229f";
+import ScrabbleWebSocket from "./websocket.js?v=20261229i";
 import {
   draggedSquare,
   dropTile,
@@ -15,7 +15,7 @@ import {
   showDirection,
   slideTile,
   updateBoard,
-} from "./board.js?v=20261229f";
+} from "./board.js?v=20261229i";
 import {
   chooseReturningLetter,
   clearSupplySelection,
@@ -26,15 +26,15 @@ import {
   isFromSupply,
   showCards,
   updateCard,
-} from "./card.js?v=20261229f";
-import { choose, chooseWithArrows } from "./choice.js?v=20261229f";
-import { initTimeWindow } from "./time.js?v=20261229f";
-import { dial, formatTime, pointsLost, sandglass, secondsLeft } from "./clock.js?v=20261229f";
-import { stepFor } from "./typing.js?v=20261229f";
-import { newsOf } from "./news.js?v=20261229f";
-import { finishLaying, firstMoveOnTheWay, initLaying, layMove, squaresOnTheWay, startLaying } from "./laying.js?v=20261229f";
-import { BAG_TIME, playArrival, playBag, playSignal, playTile, playTyping, setSound } from "./sound.js?v=20261229f";
-import { sortOf, squaresOf, stands } from "./pairs.js?v=20261229f";
+} from "./card.js?v=20261229i";
+import { choose, chooseWithArrows } from "./choice.js?v=20261229i";
+import { initTimeWindow, nameOfTime, timeInWords } from "./time.js?v=20261229i";
+import { dial, formatTime, pointsLost, sandglass, secondsLeft } from "./clock.js?v=20261229i";
+import { stepFor } from "./typing.js?v=20261229i";
+import { newsOf } from "./news.js?v=20261229i";
+import { finishLaying, firstMoveOnTheWay, initLaying, layMove, squaresOnTheWay, startLaying } from "./laying.js?v=20261229i";
+import { BAG_TIME, playArrival, playBag, playSignal, playTile, playTyping, setSound } from "./sound.js?v=20261229i";
+import { sortOf, squaresOf, stands } from "./pairs.js?v=20261229i";
 import {
   initRack,
   setRackOfPairs,
@@ -52,11 +52,11 @@ import {
   resetRackOrder,
   shuffleRack,
   localToServerIdx,
-} from "./rack.js?v=20261229f";
-import { hideSlip, isSlipOpen, learnForms, toggleSlip } from "./slip.js?v=20261229f";
-import { EVENTS, fieldText, listOf, moveText, shortMoveText, storyOf } from "./story.js?v=20261229f";
-import { addMessage, addStoryMove, atEnd, colourClass, linkWords, typeMessage, typingTimes } from "./talk.js?v=20261229f";
-import { tileFace } from "./tile.js?v=20261229f";
+} from "./rack.js?v=20261229i";
+import { hideSlip, isSlipOpen, learnForms, toggleSlip } from "./slip.js?v=20261229i";
+import { EVENTS, fieldText, listOf, moveText, shortMoveText, storyOf } from "./story.js?v=20261229i";
+import { addMessage, addStoryMove, atEnd, colourClass, linkWords, typeMessage, typingTimes } from "./talk.js?v=20261229i";
+import { tileFace } from "./tile.js?v=20261229i";
 
 /* ------------------------------------------------------------------ */
 /*  State                                                              */
@@ -146,7 +146,17 @@ const DEFAULT_TITLE = "Eesti Scrabble";
 
 /** Texts that code inserts in more than one place or chooses between. */
 const TEXT = {
-  withHints: "vihjetega",
+  hints: (allowed) => (allowed ? "vihjetega" : "vihjeteta"),
+  hintsInRoom: (allowed) => (allowed ? "Vihjed on lubatud." : "Vihjeid küsida ei saa."),
+  newGame: { computer: "Mängi arvuti vastu", others: "Kutsu teised mängima" },
+  settingsLabel: { computer: "Aeg", others: "Aeg ja vihjed" },
+  publicNow: (n) => {
+    if (n === 0) return "Sisesta kood. Avalikke mänge praegu ei ole.";
+    return n === 1 ? "Mängijaid ootab üks avalik mäng." : `Mängijaid ootab ${n} avalikku mängu.`;
+  },
+  joinTitle: (invited) => (invited ? "Sind kutsutakse mängima" : "Liitu mänguga"),
+  codeLabel: (invited) => (invited ? "Mängu kood" : "Sisesta kood"),
+  seatsTaken: (players) => `mängijaid ${players}/4`,
   host: "mängujuht",
   you: "sina",
   freeSeat: "Vaba koht",
@@ -516,6 +526,7 @@ function _setRoomCode(code) {
 
 /** The people whose seats in this running game are free; one of them may be this player. */
 function _offerAwayPlayers(code, names) {
+  if (!joinDialog.open) _openDoor("join");
   awayPlayers.replaceChildren(...names.map((name) => {
     const button = document.createElement("button");
     button.className = "key";
@@ -607,7 +618,6 @@ function _backToLobby(canReturn = false) {
   if (rejoin) _endRejoin();
   _forgetSeat(canReturn);
   if (ws) ws.leave();
-  lobbyView.classList.remove("lobby--invited");
   showView(lobbyView);
   _resetClientState();
   openGame.classList.add("hidden");  /* it may still offer the game that ended here */
@@ -753,7 +763,7 @@ function _onError(msg) {
   if (!rejoin) {
     /* An invitation that no longer works: offer everything else again */
     if (["room_not_found", "game_started", "room_full"].includes(msg.code)) {
-      lobbyView.classList.remove("lobby--invited");
+      _setInvited(false);
     }
     showError(msg.message);
     if (msg.away) _offerAwayPlayers(msg.room_code, msg.away);
@@ -778,9 +788,16 @@ function _onConnectionLost(unanswered) {
   }
 }
 
+/** The waiting room tells which game it is, how time is counted and whether hints are allowed. */
+function _showRules(msg) {
+  _showNote(waitingKind, msg.kind);
+  document.getElementById("waiting-settings").textContent =
+    `${timeInWords(msg.turn_time_limit, msg.game_time_limit)} ${TEXT.hintsInRoom(msg.hints)}`;
+}
+
 function _onRoomCreated(msg, answered) {
   room = { ..._newRoom(msg), isHost: true };
-  _showNote(waitingKind, msg.kind);
+  _showRules(msg);
   _rememberSeat(msg);
   if (answered?.computer) {
     /* The game against the computer has no use for the waiting room */
@@ -794,7 +811,7 @@ function _onRoomCreated(msg, answered) {
 
 function _onRoomJoined(msg) {
   room = _newRoom(msg);
-  _showNote(waitingKind, msg.kind);
+  _showRules(msg);
   if (rejoin) _endRejoin();
   _rememberSeat(msg);
   _clearTable();
@@ -1846,13 +1863,15 @@ function showError(message) {
 }
 
 /**
- * Show an error on the first page, below the field that it is about. On a phone
- * that may be a screen away from the button, so the page moves there.
+ * Show an error on the first page or in its open window, below the field that it is about.
+ * On a phone that may be a screen away from the button, so the page moves there.
  * @param {HTMLInputElement} [field] - what the player has to fill in
  */
 function _lobbyError(message, field = null) {
   _clearLobbyErrors();
-  const place = field ? document.getElementById(field.getAttribute("aria-describedby")) : lobbyError;
+  const place = field
+    ? document.getElementById(field.getAttribute("aria-describedby"))
+    : lobbyView.querySelector("dialog[open] [data-error]") ?? lobbyError;
   place.textContent = message;
   if (field) {
     field.setAttribute("aria-invalid", "true");
@@ -1885,19 +1904,49 @@ const hintsToggle = document.getElementById("hints-toggle");
 
 /* --- The settings of a game: how time is counted, and the hints --- */
 
+const newDialog = document.getElementById("new-dialog");
+const joinDialog = document.getElementById("join-dialog");
 const timeDialog = document.getElementById("time-dialog");
 const timeLimit = initTimeWindow(timeDialog, () => _showSettings());
 
 /** What holds, on the line that opens the settings: "Käiguaeg 2 min · vihjetega". */
 function _showSettings() {
   document.getElementById("settings-now").textContent =
-    [timeLimit.name(), ...(hintsToggle.checked ? [TEXT.withHints] : [])].join(" · ");
+    [nameOfTime(...timeLimit.limits()), ...(newDialog.dataset.with === "others" ? [TEXT.hints(hintsToggle.checked)] : [])].join(" · ");
 }
 hintsToggle.addEventListener("change", _showSettings);
-_showSettings();
-
 document.getElementById("settings-btn").addEventListener("click", () => _openWindow(timeDialog));
-timeDialog.querySelectorAll("[data-close]").forEach((button) => button.addEventListener("click", () => timeDialog.close()));
+
+/* --- The three doors: a game against the computer, a new one with others, or one that waits --- */
+
+/** Whoever opened an invitation enters only a name: the window says so and hides the other games. */
+function _setInvited(invited) {
+  lobbyView.classList.toggle("lobby--invited", invited);
+  document.getElementById("join-title").textContent = TEXT.joinTitle(invited);
+  document.getElementById("code-label").textContent = TEXT.codeLabel(invited);
+}
+
+/** @param {"computer"|"others"|"join"} door */
+function _openDoor(door) {
+  _clearLobbyErrors();
+  const dialog = door === "join" ? joinDialog : newDialog;
+  if (door !== "join") {
+    /* The same window and the same settings, but only people need a name and hints */
+    newDialog.dataset.with = timeDialog.dataset.with = door;
+    document.getElementById("new-title").textContent = TEXT.newGame[door];
+    for (const id of ["settings-label", "time-title"]) document.getElementById(id).textContent = TEXT.settingsLabel[door];
+    _showSettings();
+  }
+  if (door !== "computer") dialog.querySelector(".name-slot").append(document.getElementById("name-block"));
+  _openWindow(dialog);
+  /* On a phone the keyboard would cover half of what has just opened */
+  if (door !== "computer" && nameInput.value === "" && matchMedia("(pointer: fine)").matches) nameInput.focus();
+}
+document.querySelectorAll("[data-door]").forEach((door) => door.addEventListener("click", () => _openDoor(door.dataset.door)));
+joinDialog.addEventListener("close", () => _setInvited(false));
+for (const dialog of [newDialog, joinDialog, timeDialog]) {
+  dialog.querySelectorAll("[data-close]").forEach((button) => button.addEventListener("click", () => dialog.close()));
+}
 
 /* --- Classic or with the forms; the browser keeps the choice for the next game --- */
 
@@ -1957,9 +2006,10 @@ createBtn.addEventListener("click", async () => {
   ws.createRoom(name, publicToggle.checked, ...timeLimit.limits(), hintsToggle.checked, kindOfGame);
 });
 
-/* A friend who opened an invitation has only the name to enter */
 nameInput.addEventListener("keydown", (e) => {
-  if (e.key === "Enter" && lobbyView.classList.contains("lobby--invited")) joinBtn.click();
+  if (e.key !== "Enter") return;
+  if (newDialog.open) createBtn.click();
+  else if (roomCodeInput.value.length === 4) joinBtn.click();
 });
 
 joinBtn.addEventListener("click", async () => {
@@ -2156,7 +2206,7 @@ looksPanel.addEventListener("close", () => looksBtn.setAttribute("aria-expanded"
 document.getElementById("looks-close").addEventListener("click", () => looksPanel.close());
 
 /* A tap beside the window closes it */
-for (const dialog of [infoModal, looksPanel, timeDialog]) {
+for (const dialog of [infoModal, looksPanel, newDialog, joinDialog, timeDialog]) {
   dialog.addEventListener("click", (e) => {
     if (e.target === dialog) dialog.close();
   });
@@ -2468,15 +2518,15 @@ if (savedSeat && (!joinCode || joinCode === savedSeat.code)) {
   _startRejoin(savedSeat);
 } else if (joinCode) {
   _setRoomCode(joinCode);
-  lobbyView.classList.add("lobby--invited");
-  nameInput.focus();
+  _setInvited(true);
+  _openDoor("join");
 }
 
 /* ------------------------------------------------------------------ */
 /*  Public lobby                                                       */
 /* ------------------------------------------------------------------ */
 
-const publicRooms = document.getElementById("public-rooms");
+const publicNow = document.getElementById("public-now");
 const publicRoomsList = document.getElementById("public-rooms-list");
 
 /** When a finger or a mouse last moved over the first page, in milliseconds. */
@@ -2485,7 +2535,7 @@ for (const event of ["pointerdown", "pointermove"]) {
   document.getElementById("lobby-view").addEventListener(event, () => { lastPointed = Date.now(); }, { passive: true });
 }
 
-/** The public games, when there are any; an empty list would only take room. */
+/** The public games: the door tells how many wait, and its window shows them. */
 async function _refreshPublicRooms() {
   let rooms, kinds;
   try {
@@ -2494,14 +2544,18 @@ async function _refreshPublicRooms() {
     return;  /* no answer: keep what is there */
   }
   _offerKinds(kinds);
+  if (publicNow.textContent !== TEXT.publicNow(rooms.length)) {  /* a screen reader reads each change */
+    publicNow.textContent = TEXT.publicNow(rooms.length);
+    publicNow.classList.toggle("is-news", rooms.length > 0);
+  }
   const look = JSON.stringify(rooms);
   if (publicRoomsList.dataset.look === look || lobbyView.classList.contains("lobby--busy")) return;
-  /* The list moves the form below it, so a change waits while somebody points at a button there.
+  /* The list moves the code below it, so a change waits while somebody points at a button there.
      The first list is no change: the page has only just come. */
   const isFirst = publicRoomsList.dataset.look === undefined;
   if (!isFirst && Date.now() - lastPointed < 1500) return;
   publicRoomsList.dataset.look = look;
-  publicRooms.classList.toggle("hidden", rooms.length === 0);
+  document.getElementById("public-none").classList.toggle("hidden", rooms.length > 0);
   publicRoomsList.replaceChildren(...rooms.map(_publicRoomItem));
 }
 
@@ -2515,8 +2569,15 @@ function _publicRoomItem(room) {
     if (!name) return;
     _enterRoom(room.code, name);
   });
-  const what = [room.host, `${room.players}/4`, ...(TEXT.kinds[room.kind] ? [TEXT.kinds[room.kind]] : [])];
-  item.append(_span("", what.join(" · ")), button);
+  const { kind, turn_time_limit: turn, game_time_limit: limit } = room;
+  const facts = [
+    TEXT.seatsTaken(room.players),
+    ...(TEXT.kinds[kind] ? [TEXT.kinds[kind]] : []),
+    ...(turn || limit ? [nameOfTime(turn, limit).toLowerCase()] : []),
+  ];
+  const about = _span("rooms__game", "");
+  about.append(_span("rooms__host", room.host), _span("rooms__facts", facts.join(" · ")));
+  item.append(about, button);
   return item;
 }
 

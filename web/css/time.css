@@ -1,41 +1,10 @@
 /* ================================================================
-   The window for the settings of a game (time.js)
-   In the evening a wooden box like the form beside it, by day a sheet of the pale
-   page. The three ways to count the time are things that lie on a table: a cup of
-   tea, a sandglass and a chess clock. It hangs from the top, so that a choice
-   makes it longer below and moves nothing that the player has just touched.
+   The settings of a game (time.js), in a window of its own (window.css)
+   The three ways to count the time are things that lie on a table: a cup of tea, a
+   sandglass and a chess clock.
    ================================================================ */
 
-.time { overflow-y: auto; background: rgba(12, 7, 3, 0.55); font-size: 15px; }
-[data-light="day"] .time { background: rgba(60, 38, 14, 0.42); }
-.time__card {
-  width: min(560px, calc(100vw - 28px));
-  margin: clamp(14px, 3.6vh, 90px) auto 24px;
-  border-radius: 4px;
-  background: var(--wood-inside);
-  color: var(--light);
-  box-shadow: 0 0 0 8px var(--wood-frame), 0 0 0 9px var(--wood-line), 0 4px 0 8px var(--wood-line), 10px 22px 50px 10px rgba(0, 0, 0, 0.6);
-}
-.time__card:focus { outline: none; }  /* it only takes the focus in when it opens */
-.time__head {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  padding: 6px 6px 6px 22px;
-  border-radius: 4px 4px 0 0;
-  background: var(--wood-plate);
-  background-blend-mode: normal, soft-light;
-  box-shadow: 0 1px 0 var(--wood-line), 0 4px 10px rgba(0, 0, 0, 0.4);
-}
-.first .time__head h2 { margin: 0; color: #F6EAD2; font-size: 19px; text-shadow: 0 1px 1px rgba(0, 0, 0, 0.7); }
-.time__close { width: 46px; height: 46px; border: 0; border-radius: 6px; background: none; color: #F6EAD2; font: inherit; font-size: 20px; cursor: pointer; }
-.time__close:focus-visible { outline: 2px solid var(--focus); outline-offset: -4px; }
-.time__body { display: grid; gap: 14px; padding: 17px 22px 19px; }
-
-[data-light="day"] .time__card { background: #F7EEDB; box-shadow: 0 0 0 1px #B99B6C, 0 0 0 8px #E2CDA4, 0 0 0 9px #B08F5C, 10px 22px 50px 10px rgba(70, 44, 14, 0.45); }
-[data-light="day"] .time__head { background: linear-gradient(#EBD9B4, #E2CDA4); box-shadow: 0 1px 0 #B99B6C; }
-[data-light="day"] .time__head h2,
-[data-light="day"] .time__close { color: var(--light); text-shadow: none; }
+.time .window__card { width: min(560px, calc(100vw - 28px)); }
 
 /* ---- The three ways ---- */
 
@@ -106,17 +75,8 @@
 .time__test input:focus-visible { outline: 2px solid var(--focus); outline-offset: 2px; border-radius: 6px; }
 
 .time__turns tfoot td { padding: 7px 0 0; border: 0; color: var(--muted); font-size: 0.87em; font-weight: 400; text-align: left; }
-.first .time__hints { align-items: flex-start; min-height: 44px; }
-.time__hints small { display: block; margin-top: 1px; color: var(--muted); font-size: 0.87em; }
-
-/* A low screen shows only a part of the window, but always the way out of it */
-.time__foot { --ground: #1C120B; position: sticky; bottom: 0; margin: -4px -22px -19px; padding: 10px 22px 19px; border-radius: 0 0 4px 4px; background: linear-gradient(transparent, var(--ground) 9px); }
-[data-light="day"] .time__foot { --ground: #F7EEDB; }
 
 @media (max-width: 479px) {
-  .time__foot { margin: -3px -14px -14px; padding: 9px 14px 14px; }
-  .time__head { padding-left: 16px; }
-  .time__body { gap: 11px; padding: 13px 14px 14px; }
   .time__modes { gap: 7px; }
   .mode { min-height: 92px; font-size: 14px; }
   .mode svg { height: 48px; }

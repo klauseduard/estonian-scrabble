@@ -13,36 +13,37 @@
   <meta property="og:locale" content="et_EE">
   <!-- The server gives the picture a full address (first_page in app.py). There is
        no og:url on purpose: it would take the code of the room out of an invitation -->
-  <meta property="og:image" content="img/share.jpg?v=20261229f">
+  <meta property="og:image" content="img/share.jpg?v=20261229i">
   <meta property="og:image:type" content="image/jpeg">
   <meta property="og:image:width" content="1200">
   <meta property="og:image:height" content="630">
   <meta property="og:image:alt" content="Kaltsuvaibal on mängulaud, selle ees riiul klotsidega MÄNGIME. Kiri: Eesti Scrabble. Mängi üksi või kuni neljakesi.">
   <meta name="twitter:card" content="summary_large_image">
   <meta name="theme-color" content="#0f0c0a">
-  <script src="js/daylight.js?v=20261229f"></script>
+  <script src="js/daylight.js?v=20261229i"></script>
   <link rel="icon" href="img/icon.svg?v=20261226x" type="image/svg+xml">
   <link rel="alternate icon" href="img/icon-48.png?v=20261226x" type="image/png" sizes="48x48">
   <link rel="apple-touch-icon" href="img/icon-180.png?v=20261226x">
-  <link rel="stylesheet" href="css/fonts.css?v=20261229f">
-  <link rel="stylesheet" href="css/style.css?v=20261229f">
-  <link rel="stylesheet" href="css/tile.css?v=20261229f">
-  <link rel="stylesheet" href="css/board.css?v=20261229f">
-  <link rel="stylesheet" href="css/table.css?v=20261229f">
-  <link rel="stylesheet" href="css/surface.css?v=20261229f">
-  <link rel="stylesheet" href="css/card.css?v=20261229f">
-  <link rel="stylesheet" href="css/domino.css?v=20261229f">
-  <link rel="stylesheet" href="css/talk.css?v=20261229f">
-  <link rel="stylesheet" href="css/slip.css?v=20261229f">
-  <link rel="stylesheet" href="css/candle.css?v=20261229f">
-  <link rel="stylesheet" href="css/view3d.css?v=20261229f">
-  <link rel="stylesheet" href="css/first.css?v=20261229f">
-  <link rel="stylesheet" href="css/responsive.css?v=20261229f">
-  <link rel="stylesheet" href="css/help.css?v=20261229f">
-  <link rel="stylesheet" href="css/looks.css?v=20261229f">
-  <link rel="stylesheet" href="css/column.css?v=20261229f">
-  <link rel="stylesheet" href="css/clock.css?v=20261229f">
-  <link rel="stylesheet" href="css/time.css?v=20261229f">
+  <link rel="stylesheet" href="css/fonts.css?v=20261229i">
+  <link rel="stylesheet" href="css/style.css?v=20261229i">
+  <link rel="stylesheet" href="css/tile.css?v=20261229i">
+  <link rel="stylesheet" href="css/board.css?v=20261229i">
+  <link rel="stylesheet" href="css/table.css?v=20261229i">
+  <link rel="stylesheet" href="css/surface.css?v=20261229i">
+  <link rel="stylesheet" href="css/card.css?v=20261229i">
+  <link rel="stylesheet" href="css/domino.css?v=20261229i">
+  <link rel="stylesheet" href="css/talk.css?v=20261229i">
+  <link rel="stylesheet" href="css/slip.css?v=20261229i">
+  <link rel="stylesheet" href="css/candle.css?v=20261229i">
+  <link rel="stylesheet" href="css/view3d.css?v=20261229i">
+  <link rel="stylesheet" href="css/first.css?v=20261229i">
+  <link rel="stylesheet" href="css/responsive.css?v=20261229i">
+  <link rel="stylesheet" href="css/help.css?v=20261229i">
+  <link rel="stylesheet" href="css/looks.css?v=20261229i">
+  <link rel="stylesheet" href="css/column.css?v=20261229i">
+  <link rel="stylesheet" href="css/clock.css?v=20261229i">
+  <link rel="stylesheet" href="css/window.css?v=20261229i">
+  <link rel="stylesheet" href="css/time.css?v=20261229i">
 </head>
 <body>
 
@@ -55,7 +56,7 @@
 
     <div class="first__page">
       <header class="first__head">
-        <h1 class="first__title first__title--name"><img class="wordmark" src="img/wordmark.svg?v=20261229f" width="222" height="69" alt="Eesti Scrabble"></h1>
+        <h1 class="first__title first__title--name"><img class="wordmark" src="img/wordmark.svg?v=20261229i" width="222" height="69" alt="Eesti Scrabble"></h1>
         <p class="first__sub">Mängi üksi või kuni neljakesi</p>
       </header>
 
@@ -65,77 +66,111 @@
         <button id="open-game-btn" class="key key--main key--wide"></button>
       </section>
 
-      <!-- Which game: for the computers as well as for the others -->
-      <div class="kinds">
-        <div class="kinds__row" id="kind-row" role="radiogroup" aria-label="Mäng">
-          <button type="button" class="kind" role="radio" aria-checked="true" data-kind="classic">
-            <i class="tile piece" aria-hidden="true"><b class="tile__letter">Õ</b><small class="tile__points">4</small></i>Tavaline
-          </button>
-          <button type="button" class="kind" role="radio" aria-checked="false" data-kind="forms">
-            <i class="paper-field" aria-hidden="true"><b>-ga</b></i>Vormimäng
-          </button>
-          <button type="button" class="kind" role="radio" aria-checked="false" data-kind="domino">
-            <i class="tile tile--pair piece piece--pair" aria-hidden="true"><span class="tile__half"><b class="tile__letter">K</b><small class="tile__points">1</small></span><span class="tile__half"><b class="tile__letter">A</b><small class="tile__points">1</small></span></i>Doomino
-          </button>
-        </div>
-        <div id="kind-lines" aria-live="polite">
-          <p class="kind-note" data-kind="classic">Reeglid on nagu Scrabble'is ikka.</p>
-          <p class="kind-note hidden" data-kind="forms">Lisapunkte saad ka käänete ja pöörete eest.</p>
-          <p class="kind-note hidden" data-kind="domino">Mõnel klotsil on ühe tähe asemel kaks.</p>
-        </div>
-      </div>
-
-      <section class="first__group first__solo">
-        <h2>Mängi arvuti vastu</h2>
-        <div class="first__pair">
-          <button id="solo-easy-btn" class="key key--main">Lihtne vastane</button>
-          <button id="solo-strong-btn" class="key key--main">Tugev vastane</button>
-        </div>
-      </section>
-
+      <!-- Three ways to a game. Everything else stands in the window that a door opens -->
+      <nav class="doors" aria-label="Mängi">
+        <button type="button" class="door door--first" data-door="computer"><svg class="pic" viewBox="0 0 64 48" aria-hidden="true"><use href="#pic-computer"/></svg><span><b>Mängi arvuti vastu</b><small>Vali lihtne või tugev vastane.</small></span></button>
+        <button type="button" class="door" data-door="others"><svg class="pic" viewBox="0 0 64 48" aria-hidden="true"><use href="#pic-table"/></svg><span><b>Kutsu teised mängima</b><small>Loo mäng ja saada teistele link.</small></span></button>
+        <button type="button" class="door" data-door="join"><svg class="pic" viewBox="0 0 64 48" aria-hidden="true"><use href="#pic-door"/></svg><span><b>Liitu mänguga</b><small id="public-now" aria-live="polite"></small></span></button>
+      </nav>
       <p id="lobby-error" class="first__error" aria-live="polite"></p>
-      <div id="away-players" class="first__away"></div>
 
-      <section class="first__group first__others">
-        <h2>Mängi teistega</h2>
-        <input type="text" id="player-name" class="field" maxlength="20" placeholder="Sinu nimi" aria-label="Sinu nimi" autocomplete="off" aria-describedby="name-error">
-        <p id="name-error" class="first__error" aria-live="polite"></p>
-
-        <!-- Only when somebody waits for players -->
-        <div id="public-rooms" class="panel rooms hidden">
-          <h2>Liitu avaliku mänguga</h2>
-          <ul id="public-rooms-list"></ul>
-        </div>
-
-        <div class="first__create">
-          <button id="create-btn" class="key key--wide">Loo mäng</button>
-          <label class="check"><input type="checkbox" id="public-toggle"> Avalik mäng: liituda võib igaüks</label>
-          <button type="button" id="settings-btn" class="settings" aria-haspopup="dialog">Mängu seaded <span id="settings-now" class="settings__now"></span></button>
-        </div>
-
-        <!-- The input lies over the four places and stays invisible; app.js lays its letters down as tiles -->
-        <div class="join">
-          <label for="room-code-input">Liitu koodiga</label>
-          <div class="code">
-            <i class="tile piece" aria-hidden="true"></i><i class="tile piece" aria-hidden="true"></i><i class="tile piece" aria-hidden="true"></i><i class="tile piece" aria-hidden="true"></i>
-            <input type="text" id="room-code-input" maxlength="4" autocomplete="off" autocapitalize="characters" spellcheck="false" aria-describedby="code-error">
-          </div>
-          <button id="join-btn" class="key">Liitu</button>
-        </div>
-        <p id="code-error" class="first__error" aria-live="polite"></p>
-      </section>
-
-      <p class="first__note">See on hobiprojekt, nii et juhuslikke mängukaaslasi leiab siit harva. Loo mäng ja saada link neile, kellega tahad mängida, või mängi arvuti vastu.</p>
     </div>
 
-    <!-- How time is counted (time.js), and whether hints are allowed. Each choice holds at once -->
-    <dialog id="time-dialog" class="overlay time" aria-labelledby="time-title">
-      <div class="time__card" tabindex="-1" autofocus>
-        <div class="time__head">
-          <h2 id="time-title">Mängu seaded</h2>
-          <button type="button" class="time__close" data-close aria-label="Sulge">✕</button>
+    <svg width="0" height="0" aria-hidden="true" class="pictures">
+      <symbol id="pic-computer" viewBox="0 0 64 48"><rect x="11" y="5" width="42" height="28" rx="3" fill="#4A2F1B"/><rect x="14" y="8" width="36" height="22" rx="1.5" fill="#1C5A6E"/><rect x="24.5" y="11.5" width="15" height="15" rx="2" fill="#F8EBCB"/><path d="M24.5 24.5h15v0a2 2 0 0 1-2 2h-11a2 2 0 0 1-2-2z" fill="#C9A970"/><text x="32" y="22.8" text-anchor="middle" font-size="11" font-weight="700" fill="#21180F">A</text><path d="M5 35h54l-3.5 6.5a3 3 0 0 1-2.6 1.5H11.1a3 3 0 0 1-2.6-1.5z" fill="#7A5230"/><path d="M5 35h54l-.8 1.5H5.8z" fill="#B88C5A"/></symbol>
+      <symbol id="pic-table" viewBox="0 0 64 48"><rect x="18" y="10" width="28" height="28" rx="2" fill="#5E3B20"/><rect x="20" y="12" width="24" height="24" fill="#E9D3A5"/><path d="M20 12h5v5h-5zM39 12h5v5h-5zM20 31h5v5h-5zM39 31h5v5h-5z" fill="#A9201F"/><path d="M29.5 21.5h5v5h-5z" fill="#D98A8B"/><path d="M25 17h4v4h-4zM35 17h4v4h-4zM25 27h4v4h-4zM35 27h4v4h-4z" fill="#17566A"/><g fill="#7A4F2C"><rect x="22" y="2.5" width="20" height="4" rx="1"/><rect x="22" y="41.5" width="20" height="4" rx="1"/><rect x="9.5" y="14" width="4" height="20" rx="1"/><rect x="50.5" y="14" width="4" height="20" rx="1"/></g><g fill="#F8EBCB" stroke="#8A6A3C" stroke-width=".5"><path d="M24 1h4.5v4H24zM29.7 1h4.5v4h-4.5zM35.4 1h4.5v4h-4.5zM24 43h4.5v4H24zM29.7 43h4.5v4h-4.5zM35.4 43h4.5v4h-4.5zM8 16h4v4.5H8zM8 21.7h4v4.5H8zM8 27.4h4v4.5H8zM52 16h4v4.5h-4zM52 21.7h4v4.5h-4zM52 27.4h4v4.5h-4z"/></g></symbol>
+      <symbol id="pic-door" viewBox="0 0 64 48"><path d="M16 45V4h32v41" fill="#4A2F1B"/><path d="M19.5 45V7.5h25V45" fill="#FFE2A0"/><path d="M19.5 45V7.5l15 4.5v37z" fill="#8A5A30"/><path d="M19.5 45V7.5l15 4.5v37z" fill="none" stroke="#5E3B20" stroke-width=".8"/><path d="M22.5 13.5l9 2.5v11l-9-1.5zM22.5 29l9 1.5v11l-9-.5z" fill="#74481F"/><circle cx="31.8" cy="29.5" r="1.3" fill="#F0D59A"/><path d="M34.5 45h14l8 3H34.5z" fill="#FFE2A0" opacity=".45"/><path d="M10 45h44" stroke="#5E3B20" stroke-width="2"/></symbol>
+      <symbol id="pic-book" viewBox="0 0 48 40"><path d="M24 10C19 6 12 5 5 6.5v25C12 30 19 31 24 35c5-4 12-5 19-3.5v-25C36 5 29 6 24 10z" fill="#1C5A6E"/><path d="M24 9.5C19.5 6 13 4.5 7 5.5v23.5c6-1 12.5 0 17 3.5z" fill="#FBF2DC"/><path d="M24 9.5c4.5-3.5 11-5 17-4v23.5c-6-1-12.5 0-17 3.5z" fill="#EFE0BE"/><path d="M10.5 11.5c3.5-.3 7 .4 10 2M10.5 16.5c3.5-.3 7 .4 10 2M10.5 21.5c3.5-.3 7 .4 10 2M37.5 11.5c-3.5-.3-7 .4-10 2M37.5 16.5c-3.5-.3-7 .4-10 2M37.5 21.5c-3.5-.3-7 .4-10 2" fill="none" stroke="#B89F73" stroke-width="1.2"/></symbol>
+      <symbol id="pic-books" viewBox="0 0 48 40"><g><path d="M6 30h34a3 3 0 0 1 0 6.5H6z" fill="#F8EBCB"/><path d="M7 28h34v2.5H9a2.5 2.5 0 0 0 0 5h32V38H9a5 5 0 0 1-2-10z" fill="#A9201F"/></g><g transform="translate(3 -9.5)"><path d="M6 30h32a3 3 0 0 1 0 6.5H6z" fill="#F8EBCB"/><path d="M7 28h32v2.5H9a2.5 2.5 0 0 0 0 5h30V38H9a5 5 0 0 1-2-10z" fill="#1C5A6E"/></g><g transform="translate(0 -19)"><path d="M6 30h35a3 3 0 0 1 0 6.5H6z" fill="#F8EBCB"/><path d="M7 28h35v2.5H9a2.5 2.5 0 0 0 0 5h33V38H9a5 5 0 0 1-2-10z" fill="#C08A2E"/></g><g transform="translate(5 -28.5)"><path d="M6 30h28a3 3 0 0 1 0 6.5H6z" fill="#F8EBCB"/><path d="M7 28h28v2.5H9a2.5 2.5 0 0 0 0 5h26V38H9a5 5 0 0 1-2-10z" fill="#5E3B20"/></g></symbol>
+    </svg>
+
+    <!-- A new game, against the computer or with others: both ask which game and how time is counted -->
+    <dialog id="new-dialog" class="overlay window" aria-labelledby="new-title">
+      <div class="window__card" tabindex="-1" autofocus>
+        <div class="window__head">
+          <svg class="pic for-computer" viewBox="0 0 64 48" aria-hidden="true"><use href="#pic-computer"/></svg><svg class="pic for-others" viewBox="0 0 64 48" aria-hidden="true"><use href="#pic-table"/></svg>
+          <h2 id="new-title"></h2>
+          <button type="button" class="window__close" data-close aria-label="Sulge">✕</button>
         </div>
-        <div class="time__body">
+        <div class="window__body">
+          <div class="name-slot for-others">
+            <!-- app.js moves the name to the window that is open; a game against the computer needs none -->
+            <div id="name-block">
+              <input type="text" id="player-name" class="field" maxlength="20" placeholder="Sinu nimi" aria-label="Sinu nimi" autocomplete="off" aria-describedby="name-error">
+              <p id="name-error" class="first__error" aria-live="polite"></p>
+            </div>
+          </div>
+          <div class="kinds">
+            <div class="kinds__row" id="kind-row" role="radiogroup" aria-label="Mäng">
+              <button type="button" class="kind" role="radio" aria-checked="true" data-kind="classic">
+                <i class="tile piece" aria-hidden="true"><b class="tile__letter">Õ</b><small class="tile__points">4</small></i>Tavaline
+              </button>
+              <button type="button" class="kind" role="radio" aria-checked="false" data-kind="forms">
+                <i class="paper-field" aria-hidden="true"><b>-ga</b></i>Vormimäng
+              </button>
+              <button type="button" class="kind" role="radio" aria-checked="false" data-kind="domino">
+                <i class="tile tile--pair piece piece--pair" aria-hidden="true"><span class="tile__half"><b class="tile__letter">K</b><small class="tile__points">1</small></span><span class="tile__half"><b class="tile__letter">A</b><small class="tile__points">1</small></span></i>Doomino
+              </button>
+            </div>
+            <div id="kind-lines" aria-live="polite">
+              <p class="kind-note" data-kind="classic">Reeglid on nagu Scrabble'is ikka.</p>
+              <p class="kind-note hidden" data-kind="forms">Lisapunkte saad ka käänete ja pöörete eest.</p>
+              <p class="kind-note hidden" data-kind="domino">Mõnel klotsil on ühe tähe asemel kaks.</p>
+            </div>
+          </div>
+          <button type="button" id="settings-btn" class="settings" aria-haspopup="dialog"><span id="settings-label"></span> <span id="settings-now" class="settings__now"></span></button>
+          <label class="check for-others"><input type="checkbox" id="public-toggle"> <span>Avalik mäng<small>Mäng on avalehel näha ja sellega võib liituda igaüks. Kui jätad ruudu märkimata, pääseb mängu ainult lingi või koodiga.</small></span></label>
+          <p class="first__error" data-error aria-live="polite"></p>
+          <p class="window__line for-computer">Mäng algab kohe, kui valid vastase.</p>
+          <div class="first__pair for-computer">
+            <button id="solo-easy-btn" class="key key--main key--picture"><svg class="pic" viewBox="0 0 48 40" aria-hidden="true"><use href="#pic-book"/></svg>Lihtne vastane</button>
+            <button id="solo-strong-btn" class="key key--main key--picture"><svg class="pic" viewBox="0 0 48 40" aria-hidden="true"><use href="#pic-books"/></svg>Tugev vastane</button>
+          </div>
+          <button id="create-btn" class="key key--main key--wide for-others">Loo mäng</button>
+        </div>
+      </div>
+    </dialog>
+
+    <!-- A game that somebody else has created: a public one, or the code of any other -->
+    <dialog id="join-dialog" class="overlay window" aria-labelledby="join-title">
+      <div class="window__card" tabindex="-1" autofocus>
+        <div class="window__head">
+          <svg class="pic" viewBox="0 0 64 48" aria-hidden="true"><use href="#pic-door"/></svg>
+          <h2 id="join-title">Liitu mänguga</h2>
+          <button type="button" class="window__close" data-close aria-label="Sulge">✕</button>
+        </div>
+        <div class="window__body">
+          <p id="invited-note" class="invited-only">Sisesta oma nimi ja vajuta „Liitu“, kood on juba kirjas.</p>
+          <div class="name-slot"></div>
+          <div id="public-rooms" class="rooms">
+            <h3>Avalikud mängud</h3>
+            <p id="public-none">Avalikke mänge praegu ei ole. Eesti Scrabble on hobiprojekt ja mängijaid on vähe, nii et avalikke mänge on siin harva. Kutsu ise teised mängima või mängi arvuti vastu.</p>
+            <ul id="public-rooms-list"></ul>
+          </div>
+          <!-- The input lies over the four places and stays invisible; app.js lays its letters down as tiles -->
+          <div class="join">
+            <label for="room-code-input" id="code-label">Sisesta kood</label>
+            <div class="code">
+              <i class="tile piece" aria-hidden="true"></i><i class="tile piece" aria-hidden="true"></i><i class="tile piece" aria-hidden="true"></i><i class="tile piece" aria-hidden="true"></i>
+              <input type="text" id="room-code-input" maxlength="4" autocomplete="off" autocapitalize="characters" spellcheck="false" aria-describedby="code-error">
+            </div>
+            <button id="join-btn" class="key">Liitu</button>
+          </div>
+          <p id="code-error" class="first__error" aria-live="polite"></p>
+          <p class="first__error" data-error aria-live="polite"></p>
+          <div id="away-players" class="first__away"></div>
+        </div>
+      </div>
+    </dialog>
+
+    <!-- How time is counted (time.js), and whether hints are allowed. Each choice holds at once -->
+    <dialog id="time-dialog" class="overlay window time" aria-labelledby="time-title">
+      <div class="window__card" tabindex="-1" autofocus>
+        <div class="window__head">
+          <h2 id="time-title"></h2>
+          <button type="button" class="window__close" data-close aria-label="Sulge">✕</button>
+        </div>
+        <div class="window__body">
           <div class="time__modes" id="timer-mode-row" role="radiogroup" aria-label="Aeg">
             <button type="button" class="mode" role="radio" aria-checked="true" data-mode="none">
               <svg class="mode__cup" viewBox="0 0 48 44" aria-hidden="true"><path class="mode__steam" d="M17 13c-3-3 3-5 0-9M24 13c-3-3 3-5 0-9M31 13c-3-3 3-5 0-9"/><path class="mode__china" d="M38 20h3a5.5 5.5 0 0 1 0 11h-4.6l.8-3H41a2.6 2.6 0 0 0 0-5h-3z"/><path class="mode__china" d="M9 17h30v8c0 8-5 12.5-10 13H19C14 37.5 9 33 9 25z"/><ellipse class="mode__tea" cx="24" cy="18.5" rx="13.5" ry="2.200"/><path class="mode__china" d="M5 39.5h38c-1 2.300-5 3.500-9 3.500H14c-4 0-8-1.200-9-3.500z"/></svg>Ajapiiranguta
@@ -159,8 +194,8 @@
               <output id="time-result" for="time-used"></output>
             </div>
           </div>
-          <label class="check time__hints"><input type="checkbox" id="hints-toggle" checked> <span>Luba vihjed<small>Kes oma käiguga hätta jääb, võib lasta mängul sõna pakkuda. Teised näevad, kes vihjet küsis.</small></span></label>
-          <div class="time__foot"><button type="button" class="key key--main key--wide" data-close>Valmis</button></div>
+          <label class="check time__hints for-others"><input type="checkbox" id="hints-toggle" checked> <span>Luba vihjed<small>Kes oma käiguga hätta jääb, võib lasta mängul sõna pakkuda. Teised näevad, kes vihjet küsis.</small></span></label>
+          <div class="window__foot"><button type="button" class="key key--main key--wide" data-close>Valmis</button></div>
         </div>
       </div>
     </dialog>
@@ -180,6 +215,7 @@
         <p class="kind-note hidden" data-kind="forms">See on vormimäng. Lisapunkte saad ka käänete ja pöörete eest, kui jõuad need enne teisi kaardile märkida. Võõrtähti F, Š, Z ja Ž võib laua kõrvalt võtta igaüks.</p>
         <p class="kind-note hidden" data-kind="domino">Siin mängitakse Doominot. Mõnel klotsil on kaks tähte: KA + TU + S = KATUS. Kui tähed on kõrvuti, saad selle klotsiga laduda sõna ainult vasakult paremale, kui teineteise all, siis ainult ülalt alla.</p>
       </div>
+      <p id="waiting-settings" class="kind-note"></p>
       <div class="waiting__code">
         <span>Toa kood:</span>
         <span id="waiting-room-code" class="waiting__tiles"></span>
@@ -372,7 +408,7 @@
       <!-- A notebook with index tabs (help.css) -->
       <div class="info-modal__card">
         <div class="help__head">
-          <h2 class="help__title"><img class="wordmark" src="img/wordmark.svg?v=20261229f" width="222" height="69" alt="Eesti Scrabble"></h2>
+          <h2 class="help__title"><img class="wordmark" src="img/wordmark.svg?v=20261229i" width="222" height="69" alt="Eesti Scrabble"></h2>
           <button type="button" id="info-close" class="help__close" aria-label="Sulge">✕</button>
         </div>
         <div class="help__tabs" role="tablist" aria-label="Abi">
@@ -507,6 +543,6 @@
     </div>
   </div>
 
-  <script type="module" src="js/app.js?v=20261229f"></script>
+  <script type="module" src="js/app.js?v=20261229i"></script>
 </body>
 </html>

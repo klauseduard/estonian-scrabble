@@ -102,13 +102,12 @@
 .first__title--name + .first__sub { margin-top: 8px; }
 .first h2 { margin-bottom: 10px; font-size: 1.2em; font-weight: 600; line-height: 1.3; }
 /* Four sizes: the title, a group, the text, and this one for whatever explains */
-.first :is(.kind-note, .first__note, .first__error, .waiting__public, .waiting__status) { font-size: 0.9em; }
+.first :is(.kind-note, .first__error, .waiting__public, .waiting__status) { font-size: 0.9em; }
 .first__group { margin-top: 26px; }
-.first__note { margin-top: 20px; color: var(--muted); text-wrap: balance; }
 .first__error { color: var(--refused); }
 .first__error:not(:empty) { margin-top: 8px; }
 .first__away { display: flex; flex-wrap: wrap; gap: 8px; }
-.first__away:not(:empty) { margin-top: 10px; }
+.first__away:empty { display: none; }
 
 /* ---- The two shapes ---- */
 
@@ -142,7 +141,7 @@
 .first .field::placeholder { color: var(--muted); }
 .first .field[aria-invalid="true"] { border-color: var(--refused); }
 
-.first :is(.key, .settings, .kind):focus-visible,
+.first :is(.key, .settings, .kind, .door):focus-visible,
 .first .check:has(input:focus-visible) { outline: 2px solid var(--focus); outline-offset: 2px; }
 .first .field:focus { border-color: var(--focus); box-shadow: 0 0 0 1px var(--focus); }
 
@@ -155,9 +154,42 @@
 .paper-field { display: inline-grid; place-items: center; width: 1.5em; height: 1em; border-radius: 0.05em; background: linear-gradient(170deg, #F4ECD9, #DCD0B5); box-shadow: 0 0.1em 0.22em rgba(0, 0, 0, 0.55); color: var(--ink); font-size: var(--piece, 40px); font-style: normal; line-height: 1; }
 .paper-field b { padding: 0.12em 0.34em 0.2em; border: 2px solid #1D4F86; border-radius: 1em; font-size: 0.42em; font-weight: 700; }
 
+/* ---- The three doors, and the pictures on them ---- */
+
+.doors { display: grid; gap: 10px; margin-top: 24px; }
+.door {
+  display: grid;
+  grid-template-columns: 66px minmax(0, 1fr) auto;
+  align-items: center;
+  gap: 14px;
+  width: 100%;
+  min-height: 84px;
+  padding: 10px 18px 10px 12px;
+  border: 0;
+  border-radius: var(--round);
+  background: var(--veil);
+  color: inherit;
+  font: inherit;
+  text-align: left;
+  cursor: pointer;
+  touch-action: manipulation;
+  transition: background-color 0.15s;
+}
+.door--first { background: var(--lit); box-shadow: inset 0 0 0 1px var(--chosen); }
+.door:hover { background: var(--lit); }
+.door::after { content: ""; width: 8px; height: 8px; border: solid var(--muted); border-width: 1.5px 1.5px 0 0; transform: rotate(45deg); }
+.door b { display: block; font-size: 1.13em; font-weight: 600; line-height: 1.3; }
+.door small { display: block; margin-top: 1px; color: var(--muted); font-size: 0.93em; line-height: 1.35; }
+.door small.is-news { color: var(--gold); font-weight: 600; }
+.door .pic { justify-self: center; height: 50px; }
+.pic { display: block; width: auto; }
+.pictures { position: absolute; }
+.first .key--picture { display: grid; justify-items: center; gap: 6px; padding: 10px 8px; }
+.first .key--picture .pic { width: auto; height: 38px; }
+[data-with="computer"] .for-others, [data-with="others"] .for-computer { display: none !important; }
+
 /* ---- The kinds of game ---- */
 
-.kinds { margin-top: 20px; }
 .kinds__row { display: grid; grid-auto-flow: column; grid-auto-columns: 1fr; gap: 4px; padding: 4px; border-radius: calc(var(--round) + 4px); background: var(--veil); }
 .kind {
   display: grid;
@@ -178,7 +210,7 @@
 .kind:hover { color: var(--light); }
 .kind[aria-checked="true"] { background: var(--lit); box-shadow: inset 0 0 0 1px var(--chosen); color: var(--light); }
 /* One short line for each, so that a choice never moves the buttons below it */
-.kinds .kind-note { min-height: 1.4em; margin-top: 10px; }
+.kinds .kind-note { min-height: 1.4em; margin-top: 8px; }
 .first .kind-note { color: var(--muted); }
 
 /* ---- A game with others ---- */
@@ -187,15 +219,17 @@
 .panel h2, .panel p { margin-bottom: 10px; }
 .first__open { margin-top: 20px; }
 
-.rooms { margin-top: 10px; }
-.first .rooms h2 { margin-bottom: 4px; font-size: 1em; font-weight: 400; }
+.rooms { padding: 12px 14px; border-radius: var(--round); background: var(--veil); }
+.rooms h3 { margin-bottom: 5px; font-size: 1em; font-weight: 600; }
+.rooms p { color: var(--muted); }
 .rooms ul { list-style: none; }
 .rooms li { display: flex; align-items: center; gap: 12px; }
 .rooms li + li { margin-top: 8px; padding-top: 8px; border-top: 1px solid var(--hair); }
-.rooms span { flex: 1; min-width: 0; overflow-wrap: anywhere; font-weight: 600; }
+.rooms__game { flex: 1; min-width: 0; overflow-wrap: anywhere; }
+.rooms__host { display: block; font-weight: 600; }
+.rooms__facts { display: block; color: var(--muted); font-size: 0.93em; }
 .rooms .key { min-width: 88px; min-height: 44px; }
 
-.first__create { margin-top: 10px; }
 .first .check { display: flex; align-items: center; gap: 12px; min-height: 46px; border-radius: 4px; cursor: pointer; }
 .first .check input {
   flex: none;
@@ -212,7 +246,6 @@
 }
 .first .check input:checked { border-color: transparent; background: var(--tile); }
 .first .check input:checked::before { content: ""; width: 6px; height: 11px; margin-top: -3px; border: solid var(--ink); border-width: 0 2px 2px 0; transform: rotate(45deg); }
-.first__create > .check { margin-top: 6px; }
 
 /* Most games need none of the settings, so they wait in a window (time.css) behind one line, which tells what holds */
 .settings { display: flex; align-items: center; gap: 12px; width: 100%; min-height: 48px; padding: 0; border: solid var(--hair); border-width: 1px 0; background: none; color: inherit; font: inherit; text-align: left; cursor: pointer; }
@@ -223,7 +256,7 @@
 .first .choice .key { min-width: 0; min-height: 44px; padding: 0 4px; border: 0; background: none; color: var(--muted); font-weight: 400; }
 .first .choice .key[aria-checked="true"] { background: var(--lit); box-shadow: inset 0 0 0 1px var(--chosen); color: var(--light); }
 
-.join { display: flex; align-items: center; gap: 12px; margin-top: 16px; }
+.join { display: flex; align-items: center; gap: 12px; }
 .join label { flex: 1; line-height: 1.25; }
 .code { --piece: 38px; position: relative; display: flex; gap: 5px; border-radius: 4px; }
 .code .piece:empty { --tile-shadow: inset 0 0 0 1px var(--line); background: var(--well); }
@@ -235,8 +268,9 @@
 .lobby--busy { cursor: progress; }
 
 /* Opened from an invitation: the code is there already, so a name is enough */
-.lobby--invited :is(.kinds, .first__solo, .first__others > h2, .rooms, .first__create, .first__note) { display: none; }
-.lobby--invited .join { flex-wrap: wrap; margin-top: 14px; }
+.lobby--invited .rooms { display: none; }
+#lobby-view:not(.lobby--invited) .invited-only { display: none; }
+.lobby--invited .join { flex-wrap: wrap; }
 .lobby--invited .join .key { flex: 1 0 100%; }
 
 /* ---- The waiting room ---- */
@@ -320,7 +354,9 @@
   .first__title--name { margin-top: -0.6em; }
   .wordmark { width: 6.75em; }
   .first__group { margin-top: 1.9em; }
-  .kinds { margin-top: 1.5em; }
+  .doors { margin-top: 1.7em; }
+  .door { min-height: 5.6em; }
+  .door .pic { height: 3.4em; }
   .kinds__row { --piece: 2.9em; }
   .kind { min-height: 6.4em; }
   .waiting__code { --piece: 3.3em; }
@@ -358,7 +394,7 @@
   }
   [data-light="evening"] .first__title--name { margin-top: 0; }
   [data-light="evening"] .first__sub { color: #D9CBB4; text-shadow: 0 1px 1px rgba(0, 0, 0, 0.8); }
-  [data-light="evening"] .kinds { margin-top: 1.1em; }
+  [data-light="evening"] .doors { margin-top: 1.4em; }
 }
 /* With a mouse no browser zooms into a small field, as iPhones do */
 @media (min-aspect-ratio: 5/4) and (min-width: 560px) and (pointer: fine) {
