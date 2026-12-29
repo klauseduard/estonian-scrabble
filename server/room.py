@@ -147,6 +147,16 @@ class Room:
         vars(self).update(snapshot)
 
     @property
+    def is_finished(self) -> bool:
+        """Whether the players look at the result and nobody has asked for another game yet."""
+        return self.game is not None and self.game.game_over
+
+    @property
+    def everybody_left(self) -> bool:
+        """Whether each person pressed "Lahku", so that none of them comes back."""
+        return all(self.players[i].get("left") for i in self.people)
+
+    @property
     def player_count(self) -> int:
         """Total player slots (including disconnected)."""
         return len(self.players)

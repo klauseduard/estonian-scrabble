@@ -14,6 +14,7 @@ from game.form_card import Claim
 from game.forms import FormIndex
 from server import saved_games
 from server.room import OpenMove
+from server.serialization import serialize_game_over
 from tests.test_server import _create_game, _make_ws, _RoomScenario
 
 
@@ -110,10 +111,27 @@ class TestGamesAfterRestart(_Restart):
         mari = self._return(again, "Mari", token)
         self.assertTrue(self._frames(mari, "room_joined")[0]["is_host"])
 
-    def test_a_finished_game_is_not_kept(self):
+    def test_who_looks_at_the_result_can_play_again(self):
+        room, ws = self._start("Mari", "Jüri")
+        tokens = [p["token"] for p in room.players]
+        room.game.players[1].score = 31
+        room.game.game_over = True
+        result = serialize_game_over(room.game, room.time_penalties())
+
+        again = self._restart(room, ws)
+        pages = [self._return(again, p["name"], t) for p, t in zip(room.players, tokens)]
+        for page in pages:
+            self.assertEqual(self._frames(page, "game_over"), [result])
+            self._run(app_module._handle_play_again(page, again))
+        self.assertTrue(again.started)
+        self.assertFalse(again.game.game_over)
+
+    def test_a_finished_game_that_everybody_left_is_not_kept(self):
         room, ws = self._start("Mari", "Jüri")
         room.game.game_over = True
-        self.assertIsNone(self._restart(room, ws))
+        for socket in ws.values():
+            self._run(app_module._cleanup_connection(room, socket, on_purpose=True))
+        self.assertIsNone(self._restart(room, {}))
 
     def test_the_time_of_an_empty_room_goes_on(self):
         room, ws = self._start("Mari", "Jüri")

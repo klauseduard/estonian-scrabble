@@ -47,10 +47,10 @@ def describe_room(room: Room, now: float) -> Dict[str, Any]:
     def ago(moment: Optional[float]) -> Optional[int]:
         return None if moment is None else max(0, int(now - moment))
 
-    if room.empty_since is not None:
-        state = "left"
-    elif room.game is not None and room.game.game_over:
+    if room.is_finished:
         state = "over"
+    elif room.empty_since is not None:
+        state = "left"
     elif room.started:
         state = "playing"
     else:

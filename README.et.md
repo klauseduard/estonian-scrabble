@@ -27,7 +27,7 @@ Mäng tunneb eesti sõnade käände- ja pöördevorme. Tähtede valik ja arv, ka
 - **Sõnavormid.** Kui vajutad käikude loendis sõnale, avaneb sedel, kust näed, mis sõna see on ja mis vormis. Näiteks võib VÄIL olla sõna *väil* nimetav või sõna *väi* alalütlev. Sedelil on ka link [Sõnaveebi](https://sonaveeb.ee).
 - **Teise mängija käik.** Kui keegi teine käib, kostab kõigepealt koputus ja siis ilmuvad tähed ükshaaval lauale. Helid saab välja lülitada.
 - **Sätted.** Valida on kaks mängulauda, kuus tausta ja kaks loendi kujundust. Kui aken on piisavalt suur, saab valida ka 3D-vaate.
-- **Tagasi mängu.** Kui laadid lehe uuesti, oled kohe mängus tagasi. Kui tuled hiljem, on avalehel nupp, millega saad pooleli jäänud mängu jätkata. Kui kõik on mängust lahkunud, hoiab server seda alles veel kuus tundi, aga serveri taaskäivitamisel läheb mäng kaotsi.
+- **Tagasi mängu.** Kui laadid lehe uuesti, oled kohe mängus tagasi. Kui tuled hiljem, on avalehel nupp, millega saad pooleli jäänud mängu jätkata. Kui kõik on mängust lahkunud, hoiab server seda alles veel kuus tundi. Serveri uue versiooni käivitamine mänge ei lõpeta: need jätkuvad mõne sekundi pärast ise.
 
 ## Käivitamine
 
@@ -69,6 +69,7 @@ Serverit saab seadistada keskkonnamuutujatega.
 | `SCRABBLE_LEXICON` | sõnastik: `hunspell` (vaikimisi) või `generated` |
 | `SCRABBLE_PUBLIC_URL` | mängu avalik aadress, näiteks `https://example.org/scrabble/`; seda on vaja, et suhtlusvõrgustikud näitaksid jagatud lingi juures pilti (ilma selleta mäng töötab, aga pilt võib eelvaatest puududa) |
 | `SCRABBLE_ADMIN_PASSWORD` | lehe `/admin` parool (ilma selleta on leht välja lülitatud); lehel on näha, kes mängib ja mis ajast saadik |
+| `SCRABBLE_GAMES` | fail, kuhu server salvestab mängud taaskäivitamise ajaks; failis `docker-compose.yml` on see juba määratud (ilma selleta lähevad mängud taaskäivitamisel kaotsi) |
 | `SCRABBLE_WORD_LOG` | fail, kuhu server kogub sõnad, mida mäng ei tundnud (ilma mängijate nimedeta); Dockeris näiteks `/data/words.tsv` |
 
 ## Kuidas mängida
