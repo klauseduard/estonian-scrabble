@@ -14,6 +14,7 @@ PUBLIC_PER_ADDRESS = 10  # games in the list that all visitors see
 ROOMS = 500  # with a game in each, about 180 MB of memory
 WRONG_CODES_PER_MINUTE = 20  # at this pace, all codes of rooms take two weeks
 WORDS_PER_DAY = 300  # for the log of the words that the list lacks
+RESULTS_PER_DAY = 60  # for the tables of the best results
 MESSAGES_PER_SECOND = 20
 BURST = 60  # so many may come at once after a rest
 MAX_BODY = 4096  # bytes of a request; messages of a connection: see the Dockerfile

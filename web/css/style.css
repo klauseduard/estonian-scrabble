@@ -416,6 +416,13 @@ body {
   text-align: left;
 }
 
+.result-offer { display: flex; flex-wrap: wrap; align-items: center; gap: 10px 14px; margin: 14px 0 18px; padding: 12px 14px; border-radius: 8px; background: rgba(255, 206, 130, 0.12); text-align: left; }
+.result-offer p { flex: 1 0 100%; margin: 0; line-height: 1.35; }
+.result-offer small { display: block; color: var(--text-muted); }
+.result-offer .field { flex: 1; min-width: 0; height: 44px; font-size: 16px; }
+.result-offer .btn { min-height: 44px; border: 1px solid var(--quiet-border); background: var(--quiet-bg); color: var(--text-light); white-space: nowrap; }
+.result-offer--done { display: block; }
+
 .game-over-overlay__rematch {
   margin: 12px 0;
   font-size: 14px;

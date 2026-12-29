@@ -15,6 +15,7 @@ services:
       - SCRABBLE_WORD_LOG
       # Here the games wait while a new container takes the place of the old one
       - SCRABBLE_GAMES=/data/games.json
+      - SCRABBLE_RESULTS=/data/results.jsonl
     volumes:
       - "${SCRABBLE_DATA:-scrabble-data}:/data"
     # The game needs 150 MB, and 0.4 MB more for each game. If it ever takes all

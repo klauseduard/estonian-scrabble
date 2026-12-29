@@ -41,6 +41,22 @@
 [data-light="day"] .window__head h2,
 [data-light="day"] .window__close { color: var(--light); text-shadow: none; }
 
+/* ---- The best results ---- */
+
+.first__results { margin-top: 18px; }
+.numbers { display: grid; grid-auto-flow: column; grid-auto-columns: 1fr; gap: 4px; padding: 4px; border-radius: calc(var(--round) + 4px); background: var(--veil); }
+.numbers button { min-height: 44px; border: 0; border-radius: var(--round); background: none; color: var(--muted); font: inherit; cursor: pointer; }
+.numbers button:hover { color: var(--light); }
+.numbers button[aria-checked="true"] { background: var(--lit); box-shadow: inset 0 0 0 1px var(--chosen); color: var(--light); font-weight: 600; }
+.numbers button:focus-visible { outline: 2px solid var(--focus); outline-offset: 2px; }
+.best { width: 100%; border-collapse: collapse; }
+.best caption { padding-bottom: 4px; font-weight: 600; text-align: left; }
+.best :is(th, td) { padding: 8px 4px; border-top: 1px solid var(--hair); line-height: 1.35; text-align: left; vertical-align: top; }
+.best th { width: 100%; font-weight: 600; overflow-wrap: anywhere; }
+.best th small { display: block; color: var(--muted); font-size: 0.87em; font-weight: 400; }
+.best td:first-child { padding-right: 8px; color: var(--muted); text-align: right; }
+.best td:last-child { font-size: 1.13em; font-weight: 700; font-variant-numeric: tabular-nums; text-align: right; }
+
 /* A low screen shows only a part of the window, but always the way out of it */
 .window__foot { --ground: #1C120B; position: sticky; bottom: 0; margin: -4px -22px -19px; padding: 10px 22px 19px; border-radius: 0 0 4px 4px; background: linear-gradient(transparent, var(--ground) 9px); }
 [data-light="day"] .window__foot { --ground: #F7EEDB; }

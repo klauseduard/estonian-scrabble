@@ -23,6 +23,7 @@ Mäng tunneb eesti sõnade käände- ja pöördevorme. Tähtede valik ja arv, ka
 - **Heakskiit.** Sõna, mida sõnastikus ei ole, võib siiski lauale panna, kui teised mängijad selle heaks kiidavad.
 - **Vaidlustamine.** Viimase käigu saab vaidlustada. Arvuti käigu saad vaidlustada siis, kui oled mängus ainus inimene.
 - **Aeg.** Soovi korral saab mängu luues valida käiguaja või malekella.
+- **Parimad tulemused.** Avalehelt leiad tavalise mängu, vormimängu ja Doomino viis parimat tulemust, eraldi kahe, kolme ja nelja mängijaga mängude kohta. Kui jõuad nende hulka, saad mängu lõpus oma nime ja tulemuse tabelisse lisada. Arvuti tulemusi tabelis ei ole, samuti nende omi, kes mängus vihjet küsisid.
 - **Vestlus ja käigud.** Sõnumid ja käigud on ühes loendis ajalises järjekorras.
 - **Sõnavormid.** Kui vajutad käikude loendis sõnale, avaneb sedel, kust näed, mis sõna see on ja mis vormis. Näiteks võib VÄIL olla sõna *väil* nimetav või sõna *väi* alalütlev. Sedelil on ka link [Sõnaveebi](https://sonaveeb.ee).
 - **Teise mängija käik.** Kui keegi teine käib, kostab kõigepealt koputus ja siis ilmuvad tähed ükshaaval lauale. Helid saab välja lülitada.
@@ -70,6 +71,7 @@ Serverit saab seadistada keskkonnamuutujatega.
 | `SCRABBLE_PUBLIC_URL` | mängu avalik aadress, näiteks `https://example.org/scrabble/`; seda on vaja, et suhtlusvõrgustikud näitaksid jagatud lingi juures pilti (ilma selleta mäng töötab, aga pilt võib eelvaatest puududa) |
 | `SCRABBLE_ADMIN_PASSWORD` | lehe `/admin` parool (ilma selleta on leht välja lülitatud); lehel on näha, kes mängib ja mis ajast saadik |
 | `SCRABBLE_GAMES` | fail, kuhu server salvestab mängud taaskäivitamise ajaks; failis `docker-compose.yml` on see juba määratud (ilma selleta lähevad mängud taaskäivitamisel kaotsi) |
+| `SCRABBLE_RESULTS` | fail, kuhu server salvestab parimad tulemused koos mängijate nimedega; failis `docker-compose.yml` on see juba määratud (ilma selleta tabeleid ei ole) |
 | `SCRABBLE_WORD_LOG` | fail, kuhu server kogub sõnad, mida mäng ei tundnud (ilma mängijate nimedeta); Dockeris näiteks `/data/words.tsv` |
 
 ## Kuidas mängida

@@ -27,6 +27,14 @@ const TEXT = {
   notCollecting: "Server sõnu ei kogu. Muutuja SCRABBLE_WORD_LOG on määramata.",
   more: (shown, total) => `Siin on esimesed ${shown} sõna, kokku on neid ${total}.`,
   openDictionary: "Otsi Sõnaveebist",
+  results: "Tabelisse lisatud tulemused",
+  noResults: "Praegu ei ole ühtegi tulemust.",
+  notKeeping: "Server tulemusi ei salvesta. Muutuja SCRABBLE_RESULTS on määramata.",
+  kinds: { classic: "Tavaline", forms: "Vormimäng", domino: "Doomino" },
+  resultHead: ["Nimi", "Skoor", "Mäng", "Mängijaid", ""],
+  remove: "Kustuta",
+  askRemove: (name, score) => `Kas kustutad mängija ${name} tulemuse (${score} punkti)? Taastada seda ei saa.`,
+  notRemoved: "Kustutamine ei õnnestunud.",
 };
 const ORDER = ["playing", "waiting", "over", "left"];
 
@@ -158,6 +166,39 @@ async function refreshWords() {
   } catch { /* keep what is there */ }
 }
 
+/* ---- The best results: whoever has a name that should not stand there can be taken out ---- */
+
+function showResults({ keeping, results }) {
+  const table = element("table");
+  const head = element("tr");
+  head.append(...TEXT.resultHead.map((label) => element("th", "", label)));
+  table.append(head, ...results.map(({ id, name, score, kind, players }) => {
+    const row = element("tr");
+    const button = element("button", "", TEXT.remove);
+    button.addEventListener("click", async () => {
+      if (!confirm(TEXT.askRemove(name, score))) return;
+      const response = await fetch(`admin/results/${id}`, { method: "DELETE" }).catch(() => null);
+      if (!response?.ok) alert(TEXT.notRemoved);
+      refreshResults();
+    });
+    const last = element("td");
+    last.append(button);
+    row.append(...[name, score, TEXT.kinds[kind], players].map((value) => element("td", "", String(value))), last);
+    return row;
+  }));
+  const section = document.getElementById("results");
+  const nothing = element("p", "none", keeping ? TEXT.noResults : TEXT.notKeeping);
+  section.replaceChildren(element("h2", "", TEXT.results), results.length > 0 ? table : nothing);
+  section.hidden = false;
+}
+
+async function refreshResults() {
+  try {
+    const response = await fetch("admin/results");
+    if (response.ok) showResults(await response.json());
+  } catch { /* keep what is there */ }
+}
+
 document.querySelector("h1").append(...["EESTI", "SÕNAMÄNG"].map((word) => {
   const tiles = element("span");
   tiles.append(...[...word].map((letter) => element("b", "", letter)));
@@ -167,3 +208,5 @@ refresh();
 setInterval(refresh, 10000);
 refreshWords();
 setInterval(refreshWords, 60000);
+refreshResults();
+setInterval(refreshResults, 60000);
