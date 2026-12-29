@@ -61,7 +61,7 @@ docker compose up --build
 
 The game is at http://localhost:8080, for this computer only. Put a web server with HTTPS in front of it for players elsewhere.
 
-`docker-compose.yml` limits what the container can do and use: 1 GB of memory, a user without rights, and 30 MB of logs. The container keeps its data in a volume. If you set `SCRABBLE_DATA` to a folder of your own, give this folder to the user of the container first: `chown 10001 <folder>`.
+`docker-compose.yml` limits what the container can do and use: 1 GB of memory, a user without rights, and 100 MB of logs. With `SCRABBLE_LOG_DRIVER=journald` the messages go to the journal of a Linux system instead, where they outlive the container. The container keeps its data in a volume. If you set `SCRABBLE_DATA` to a folder of your own, give this folder to the user of the container first: `chown 10001 <folder>`.
 
 ### Settings of the server
 
