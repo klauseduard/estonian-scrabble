@@ -25,7 +25,7 @@ export function setSound(on) {
 }
 
 async function _fetch(name) {
-  const response = await fetch(`snd/${name}.wav?v=20261229v`, { priority: "low" });
+  const response = await fetch(`snd/${name}.wav?v=20261229w`, { priority: "low" });
   if (!response.ok) throw new Error(`${response.status} ${name}`);
   return response.arrayBuffer();
 }
