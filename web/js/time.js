@@ -4,8 +4,8 @@
  * how long a turn can take with it, and lets the player try what happens in the end.
  */
 
-import { choose, chooseWithArrows } from "./choice.js?v=20261229f";
-import { dial, formatTime, pointsLost, sandglass } from "./clock.js?v=20261229f";
+import { choose, chooseWithArrows } from "./choice.js?v=20261229i";
+import { dial, formatTime, pointsLost, sandglass } from "./clock.js?v=20261229i";
 
 /** The limits in seconds, as the server allows them, and the one that is chosen first. */
 export const TIME_LIMITS = {
@@ -49,11 +49,23 @@ function _length(seconds) {
   return [minutes && `${minutes} min`, rest && `${rest} s`].filter(Boolean).join(" ");
 }
 
+/** The limits of a game in words: "Malekell 10 min". Both are in seconds, and at most one of them is set. */
+export function nameOfTime(turn, game) {
+  if (game) return `${TEXT.game} ${game / 60} min`;
+  return turn ? `${TEXT.turn} ${turn / 60} min` : TEXT.none;
+}
+
+/** The same in a sentence, for guests who have not seen the window where the host chose it. */
+export function timeInWords(turn, game) {
+  if (game) return `Malekell: igal mängijal on kogu mänguks aega ${game / 60} minutit.`;
+  if (turn) return `Igaks käiguks on aega ${turn / 60} ${turn === 60 ? "minut" : "minutit"}.`;
+  return "Ajapiirangut ei ole.";
+}
+
 /**
  * @param {HTMLDialogElement} dialog
  * @param {() => void} onChange - another choice holds now
- * @returns {{limits: () => [number|null, number|null], name: () => string}} the limit for a
- *   turn and for a game, and the choice in words
+ * @returns {{limits: () => [number|null, number|null]}} the limit for a turn and for a game
  */
 export function initTimeWindow(dialog, onChange) {
   const find = (id) => dialog.querySelector(`#${id}`);
@@ -132,6 +144,5 @@ export function initTimeWindow(dialog, onChange) {
 
   return {
     limits: () => [mode === "turn" ? seconds : null, mode === "game" ? seconds : null],
-    name: () => (mode === "none" ? TEXT.none : `${TEXT[mode]} ${seconds / 60} min`),
   };
 }
