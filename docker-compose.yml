@@ -25,9 +25,11 @@ services:
     pids_limit: 200
     cap_drop: [ALL]
     security_opt: ["no-new-privileges:true"]
+    # Both drivers limit their size by themselves. The messages of "local" go with the
+    # container, so with each new version; those of "journald" stay in the journal of a
+    # Linux system: journalctl CONTAINER_NAME=scrabble
     logging:
-      driver: json-file
-      options: {max-size: 10m, max-file: "3"}
+      driver: ${SCRABBLE_LOG_DRIVER:-local}
     restart: unless-stopped
     stop_grace_period: 30s  # the server ends in less than a second, unless a computer searches
 

@@ -59,7 +59,7 @@ docker compose up --build
 
 Mäng on aadressil http://localhost:8080 ja avaneb ainult selles arvutis. Kui mängijad on mujal, pane selle ette HTTPS-iga veebiserver.
 
-`docker-compose.yml` piirab seda, mida konteiner teha ja kasutada saab: 1 GB mälu, tavakasutaja õigused ja 30 MB logisid. Andmed on Dockeri köites (ingl *volume*). Kui määrad muutujaga `SCRABBLE_DATA` andmete jaoks oma kausta, anna see enne konteineri kasutajale: `chown 10001 <kaust>`.
+`docker-compose.yml` piirab seda, mida konteiner teha ja kasutada saab: 1 GB mälu, tavakasutaja õigused ja 100 MB logisid. Kui määrad `SCRABBLE_LOG_DRIVER=journald`, lähevad teated Linuxi süsteemilogisse ja jäävad alles ka siis, kui konteiner uuega asendatakse. Andmed on Dockeri köites (ingl *volume*). Kui määrad muutujaga `SCRABBLE_DATA` andmete jaoks oma kausta, anna see enne konteineri kasutajale: `chown 10001 <kaust>`.
 
 ### Serveri seaded
 
