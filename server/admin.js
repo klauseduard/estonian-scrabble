@@ -158,7 +158,7 @@ async function refreshWords() {
   } catch { /* keep what is there */ }
 }
 
-document.querySelector("h1").append(...["EESTI", "SCRABBLE"].map((word) => {
+document.querySelector("h1").append(...["EESTI", "SÕNAMÄNG"].map((word) => {
   const tiles = element("span");
   tiles.append(...[...word].map((letter) => element("b", "", letter)));
   return tiles;

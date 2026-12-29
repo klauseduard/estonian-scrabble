@@ -9,7 +9,7 @@ class Language:
 # UI strings for both languages
 STRINGS: Dict[str, Dict[str, str]] = {
     "et": {
-        "window_title": "Eesti Scrabble",
+        "window_title": "Eesti sõnamäng",
         "submit_turn": "Kinnita käik",
         "pass_turn": "Jäta vahele",
         "turn": "Käik",
@@ -39,7 +39,7 @@ STRINGS: Dict[str, Dict[str, str]] = {
         "exchange": "Vaheta",
     },
     "en": {
-        "window_title": "Estonian Scrabble",
+        "window_title": "Estonian word game",
         "submit_turn": "Submit Turn",
         "pass_turn": "Pass Turn",
         "turn": "Turn",

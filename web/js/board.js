@@ -8,9 +8,9 @@ import {
   ESTONIAN_LETTERS,
   PREMIUM_LABELS,
   PREMIUM_DESCRIPTIONS,
-} from "./constants.js?v=20261229m";
-import { keyGroup, letterOf } from "./keys.js?v=20261229m";
-import { tileFace } from "./tile.js?v=20261229m";
+} from "./constants.js?v=20261229n";
+import { keyGroup, letterOf } from "./keys.js?v=20261229n";
+import { tileFace } from "./tile.js?v=20261229n";
 
 /**
  * @typedef {object} BoardState
@@ -125,7 +125,7 @@ export function initBoard(container, callbacks) {
   boardEl = document.createElement("div");
   boardEl.className = "board";
   boardEl.setAttribute("role", "grid");
-  boardEl.setAttribute("aria-label", "Scrabble'i laud, 15 × 15");
+  boardEl.setAttribute("aria-label", "Mängulaud, 15 × 15 ruutu");
 
   for (let row = 0; row < 15; row++) {
     /* Only for a screen reader: it has no box of its own, so the squares stay in the grid of the board */

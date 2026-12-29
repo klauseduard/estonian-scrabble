@@ -62,7 +62,7 @@
 /* ---- The title on the cover, and the tabs that stick out of the pages ---- */
 
 .help__head { flex: none; display: flex; align-items: center; height: 62px; padding-left: 58px; }
-.help__title .wordmark { width: 168px; }
+.help__title .wordmark { width: 162px; }
 .help__close { width: 44px; height: 44px; margin: 0 -4px 0 auto; border: 0; border-radius: 6px; background: none; color: #E9D9BD; font: inherit; font-size: 20px; cursor: pointer; }
 .help__close:hover { color: #FFFFFF; }
 

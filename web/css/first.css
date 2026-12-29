@@ -97,7 +97,7 @@
 .first__page { position: relative; max-width: 480px; margin: 0 auto; padding: 64vw 20px 24px; }
 .first__title { font-size: 30px; font-weight: 600; line-height: 1.15; letter-spacing: -0.015em; color: var(--title); text-shadow: var(--title-shadow); }
 .first__sub { margin-top: 3px; color: var(--muted); }
-.wordmark { display: block; width: 9.45em; height: auto; }
+.wordmark { display: block; width: 11em; height: auto; }
 .first__title--name .wordmark { filter: var(--wordmark, drop-shadow(0 1px 8px rgba(0, 0, 0, 0.7))); }
 .first__title--name + .first__sub { margin-top: 8px; }
 .first h2 { margin-bottom: 10px; font-size: 1.2em; font-weight: 600; line-height: 1.3; }
@@ -354,7 +354,7 @@
   .first__title { font-size: 2.35em; }
   /* Two lines are higher than the old name in one line, and the buttons below must stay on the screen */
   .first__title--name { margin-top: -0.6em; }
-  .wordmark { width: 6.75em; }
+  .wordmark { width: 7.85em; }
   .first__group { margin-top: 1.9em; }
   .doors { margin-top: 1.7em; }
   .door { min-height: 5.6em; }

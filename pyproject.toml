@@ -1,7 +1,7 @@
 [project]
 name = "estonian-scrabble"
 version = "2.0.0"
-description = "Scrabble for the Estonian language, with Hunspell-based word validation"
+description = "A word game for the Estonian language, played with letter tiles on a board"
 readme = "README.md"
 requires-python = ">=3.12"
 

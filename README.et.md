@@ -1,6 +1,6 @@
-# Eesti Scrabble
+# Eesti sõnamäng
 
-Eestikeelne Scrabble, mida mängitakse brauseris: üksi arvuti vastu või kuni neljakesi, igaüks oma seadmes. Üks inimene käivitab serveri ja saadab teistele lingi. Teised ei pea midagi paigaldama ega kontot looma.
+Eestikeelne sõnamäng, mida mängitakse brauseris: üksi arvuti vastu või kuni neljakesi, igaüks oma seadmes. Mängijad laovad tähtedest lauale sõnu, mis ristuvad nagu ristsõnas. Üks inimene käivitab serveri ja saadab teistele lingi. Teised ei pea midagi paigaldama ega kontot looma.
 
 Mäng tunneb eesti sõnade käände- ja pöördevorme. Tähtede valik ja arv, ka õ, ä, ö, ü, š ja ž puhul, vastab eestikeelse Scrabble'i ametlikule tähejaotusele.
 
@@ -80,7 +80,7 @@ Serverit saab seadistada keskkonnamuutujatega.
 4. Kuni käik on kinnitamata, saad tähe tagasi võtta: vajuta laual selle peale.
 5. Kui sõna on valmis, vajuta **Kinnita käik**.
 
-Mäng käib tavaliste Scrabble'i reeglite järgi, ainult tähed on eesti omad. Kui paned ühe käiguga lauale kõik seitse tähte, saad 50 lisapunkti. Reeglid leiad nupu **Abi** alt, kujunduse ja helid nupu **Sätted** alt.
+Tavaline mäng käib Scrabble'i reeglite järgi, tähed on eesti omad. Kui paned ühe käiguga lauale kõik seitse tähte, saad 50 lisapunkti. Reeglid leiad nupu **Abi** alt, kujunduse ja helid nupu **Sätted** alt.
 
 Vormimäng käib samade reeglite järgi, aga lisaks on mängijatel kaks ühist kaarti: ühel on 14 käände, teisel 14 tegusõnavormi lahtrid. Kui paned lauale sõna mõnes neist vormidest, võid selle vormi lahtri märkida ja saad 5, 10 või 15 lisapunkti. Iga lahtrit saab mängu jooksul märkida ainult ühe korra ja punktid lähevad sellele, kes teeb seda esimesena. Tähed F, Š, Z ja Ž ei ole kotis, vaid laua kõrval. Oma käigul võid neist ühe sõnas kasutada.
 
@@ -94,7 +94,7 @@ Saab küll: pildil on mäng, mille inimene võitis 385 : 343. Sõna LUGEJAT, mil
 
 Sõnastikke on kaks ja mõlemad tunnevad sõnade muutevorme.
 
-- **`hunspell`** on LibreOffice'i eesti sõnastik, mida on Scrabble'i jaoks parandatud. Server laadib selle alla esimesel käivitamisel. See sõnastik moodustab liitsõnu ise, ka selliseid, mida keegi ei kasuta. Inimene võib neid lauale panna, arvuti liitsõnu ei kasuta.
+- **`hunspell`** on LibreOffice'i eesti sõnastik, mida on selle mängu jaoks parandatud. Server laadib selle alla esimesel käivitamisel. See sõnastik moodustab liitsõnu ise, ka selliseid, mida keegi ei kasuta. Inimene võib neid lauale panna, arvuti liitsõnu ei kasuta.
 - **`generated`** sisaldab 3,2 miljonit vormi: [Vabamorfi](https://github.com/Filosoft/vabamorf) leksikoni sõnad ja liitsõnad, mida on kasutatud eestikeelses Vikipeedias. See on rangem ja parem, aga tuleb eraldi koostada. Selle sõnastikuga on inimestel ja arvutil lubatud samad sõnad.
 
 [docs/algorithms.md](docs/algorithms.md) (inglise keeles) seletab, kuidas miljonid vormid mahuvad ühte megabaiti ja kuidas arvuti leiab kõik lubatud käigud.
@@ -136,6 +136,6 @@ Kui leiad vea või tahad midagi ette panna, kirjuta sellest [GitHubis](https://g
 
 See on hobiprojekt ja ühtlasi katse programmeerida tehisaru abil. Töölauaversioon valmis 2025. aastal Cursoriga, veebiversioon 2026. aastal Claude Code'iga.
 
-Koodi võib kasutada MIT-litsentsi tingimustel.
+Koodi võib kasutada MIT-litsentsi tingimustel. Scrabble on kaubamärk, mille omanikega see mäng ei ole seotud.
 
 Helid kaustas `web/snd/` on vabalt kasutatavad (CC0). Need on pärit Kenney pakkidest [Casino Audio](https://kenney.nl/assets/casino-audio), [Impact Sounds](https://kenney.nl/assets/impact-sounds) ja [RPG Audio](https://kenney.nl/assets/rpg-audio), klahvide helid aga unicaegames'i pakist [Keyboard Soundpack 1](https://opengameart.org/content/keyboard-soundpack-1-typing-and-single-keystrokes).
