@@ -3,7 +3,7 @@
  * Handles view routing (lobby <-> game) and orchestrates all modules.
  */
 
-import ScrabbleWebSocket from "./websocket.js?v=20261229j";
+import ScrabbleWebSocket from "./websocket.js?v=20261229k";
 import {
   draggedSquare,
   dropTile,
@@ -15,7 +15,7 @@ import {
   showDirection,
   slideTile,
   updateBoard,
-} from "./board.js?v=20261229j";
+} from "./board.js?v=20261229k";
 import {
   chooseReturningLetter,
   clearSupplySelection,
@@ -26,15 +26,15 @@ import {
   isFromSupply,
   showCards,
   updateCard,
-} from "./card.js?v=20261229j";
-import { choose, chooseWithArrows } from "./choice.js?v=20261229j";
-import { initTimeWindow, nameOfTime, timeInWords } from "./time.js?v=20261229j";
-import { dial, formatTime, pointsLost, sandglass, secondsLeft } from "./clock.js?v=20261229j";
-import { stepFor } from "./typing.js?v=20261229j";
-import { newsOf } from "./news.js?v=20261229j";
-import { finishLaying, firstMoveOnTheWay, initLaying, layMove, squaresOnTheWay, startLaying } from "./laying.js?v=20261229j";
-import { BAG_TIME, playArrival, playBag, playSignal, playTile, playTyping, setSound } from "./sound.js?v=20261229j";
-import { sortOf, squaresOf, stands } from "./pairs.js?v=20261229j";
+} from "./card.js?v=20261229k";
+import { choose, chooseWithArrows } from "./choice.js?v=20261229k";
+import { initTimeWindow, nameOfTime, timeInWords } from "./time.js?v=20261229k";
+import { dial, formatTime, pointsLost, sandglass, secondsLeft } from "./clock.js?v=20261229k";
+import { stepFor } from "./typing.js?v=20261229k";
+import { newsOf } from "./news.js?v=20261229k";
+import { finishLaying, firstMoveOnTheWay, initLaying, layMove, squaresOnTheWay, startLaying } from "./laying.js?v=20261229k";
+import { BAG_TIME, playArrival, playBag, playSignal, playTile, playTyping, setSound } from "./sound.js?v=20261229k";
+import { sortOf, squaresOf, stands } from "./pairs.js?v=20261229k";
 import {
   initRack,
   setRackOfPairs,
@@ -52,11 +52,11 @@ import {
   resetRackOrder,
   shuffleRack,
   localToServerIdx,
-} from "./rack.js?v=20261229j";
-import { hideSlip, isSlipOpen, learnForms, toggleSlip } from "./slip.js?v=20261229j";
-import { EVENTS, fieldText, listOf, moveText, shortMoveText, storyOf } from "./story.js?v=20261229j";
-import { addMessage, addStoryMove, atEnd, colourClass, linkWords, typeMessage, typingTimes } from "./talk.js?v=20261229j";
-import { tileFace } from "./tile.js?v=20261229j";
+} from "./rack.js?v=20261229k";
+import { hideSlip, isSlipOpen, learnForms, toggleSlip } from "./slip.js?v=20261229k";
+import { EVENTS, fieldText, listOf, moveText, shortMoveText, storyOf } from "./story.js?v=20261229k";
+import { addMessage, addStoryMove, atEnd, colourClass, linkWords, typeMessage, typingTimes } from "./talk.js?v=20261229k";
+import { tileFace } from "./tile.js?v=20261229k";
 
 /* ------------------------------------------------------------------ */
 /*  State                                                              */
@@ -167,6 +167,7 @@ const TEXT = {
   left: (name) => `${name} lahkus.`,
   youStartNow: (name) => `${name} lahkus. Nüüd alustad mängu sina.`,
   reconnecting: "Ühendus on katkenud. Oota veidi, püüame seda taastada.",
+  rematchGone: "Selles toas enam uuesti mängida ei saa. Vajuta „Lahku“ ja alusta avalehelt uut mängu.",
   roomGone: "Pooleli jäänud mängu ei saa enam jätkata: mängutuba on kustutatud.",
   rejoinGaveUp: "Ühendust ei õnnestunud taastada. Kui ühendus jälle töötab, saad siit edasi mängida.",
   openGame: (others) =>
@@ -436,7 +437,8 @@ async function _connectFromLobby(computer = null) {
 
 /** Keep what opens the seat again: the server gives a token to whoever takes one. */
 function _rememberSeat(msg) {
-  const seat = JSON.stringify({ code: room.code, name: room.players[room.me], token: msg.seat_token });
+  room.seat = { code: room.code, name: room.players[room.me], token: msg.seat_token };
+  const seat = JSON.stringify(room.seat);
   try {
     sessionStorage.setItem(SEAT_KEY, seat);
     localStorage.setItem(LAST_SEAT_KEY, seat);
@@ -548,15 +550,28 @@ function _onSeatMoved() {
 }
 
 /**
- * @param {number} [delay] - After a lost connection, wait a moment: when the
- *   player reloads, the browser closes the connection while the old page still
+ * @param {Seat} seat
+ * @param {object} [options]
+ * @param {number} [options.delay] - After a lost connection, wait a moment: when
+ *   the player reloads, the browser closes the connection while the old page still
  *   runs, and that page must not take the seat from the new one.
+ * @param {boolean} [options.quiet] - The game is over and the result stays on the
+ *   screen, whether this succeeds or not. The seat is only good for another game.
+ * @param {boolean} [options.playAgain] - the player has asked for that game
  */
-function _startRejoin(seat, delay = 0) {
-  rejoin = { seat, deadline: Date.now() + REJOIN_GIVE_UP_MS, timer: null };
+function _startRejoin(seat, { delay = 0, quiet = false, playAgain = false } = {}) {
+  rejoin = { seat, quiet, playAgain, deadline: Date.now() + REJOIN_GIVE_UP_MS, timer: null };
   connectionBanner.textContent = TEXT.reconnecting;
-  connectionBanner.classList.remove("hidden");
+  connectionBanner.classList.toggle("hidden", quiet);
   rejoin.timer = setTimeout(_tryRejoin, delay);
+}
+
+/** Do not wait for the next try, and begin the time to give up again. */
+function _tryRejoinNow() {
+  rejoin.deadline = Date.now() + REJOIN_GIVE_UP_MS;
+  if (rejoin.timer === null) return;  /* a try is on its way */
+  clearTimeout(rejoin.timer);
+  _tryRejoin();
 }
 
 async function _tryRejoin() {
@@ -566,7 +581,7 @@ async function _tryRejoin() {
   const isConnected = (ws && ws.isOpen) || await connectWebSocket();
   if (rejoin !== attempt) return;  /* the player has left meanwhile */
   const { code, name, token } = attempt.seat;
-  if (isConnected) ws.joinRoom(code, name, token);
+  if (isConnected) ws.joinRoom(code, name, token, attempt.quiet && !attempt.playAgain);
   /* A failed connection reports "connection_lost", which schedules the next try */
 }
 
@@ -582,16 +597,22 @@ function _scheduleRejoin() {
 
 /**
  * Stop trying. With a message the player goes back to the lobby, where the
- * room code and the name are filled in for a try by hand.
+ * room code and the name are filled in for a try by hand. A result stays on the
+ * screen, and the message only answers whoever asked for another game.
  * @param {string|null} [message]
  * @param {boolean} [canReturn] - whether the game may still go on
  */
 function _endRejoin(message = null, canReturn = false) {
-  const { seat, timer } = rejoin;
+  const { seat, timer, quiet, playAgain } = rejoin;
   if (timer !== null) clearTimeout(timer);
   rejoin = null;
   connectionBanner.classList.add("hidden");
   if (message === null) return;
+  if (quiet) {
+    ws?.close();  /* it belongs to no room */
+    if (playAgain) showError(message);
+    return;
+  }
   _backToLobby(canReturn);
   nameInput.value = seat.name;
   _setRoomCode(seat.code);
@@ -601,12 +622,7 @@ function _endRejoin(message = null, canReturn = false) {
 /* A phone suspends the page while the player is in another app, so the time
    to give up starts again when the player returns. */
 document.addEventListener("visibilitychange", () => {
-  if (document.visibilityState !== "visible" || !rejoin) return;
-  rejoin.deadline = Date.now() + REJOIN_GIVE_UP_MS;
-  if (rejoin.timer !== null) {
-    clearTimeout(rejoin.timer);
-    _tryRejoin();
-  }
+  if (document.visibilityState === "visible" && rejoin) _tryRejoinNow();
 });
 
 /**
@@ -768,7 +784,11 @@ function _onError(msg) {
     showError(msg.message);
     if (msg.away) _offerAwayPlayers(msg.room_code, msg.away);
   } else if (msg.code === "room_not_found") {
-    _endRejoin(TEXT.roomGone);
+    _endRejoin(rejoin.quiet ? TEXT.rematchGone : TEXT.roomGone);
+  } else if (msg.code === "seat_gone" && rejoin.playAgain) {
+    _tryRejoin();  /* the player asked meanwhile, and joins the others as somebody new */
+  } else if (rejoin.quiet) {
+    _endRejoin(msg.message);
   } else {
     /* The server may still hold the old connection as alive: try again */
     _scheduleRejoin();
@@ -782,7 +802,9 @@ function _onConnectionLost(unanswered) {
   }
   const seat = _savedSeat();
   if (seat) {
-    _startRejoin(seat, 500);
+    _startRejoin(seat, { delay: 500 });
+  } else if (game?.winners) {
+    _startRejoin(room.seat, { delay: 500, quiet: true, playAgain: unanswered?.about === "rematch" });
   } else if (unanswered) {
     showError(TEXT.serverUnreachable);  /* nothing else would tell why the button did nothing */
   }
@@ -836,9 +858,11 @@ function _onPlayerLeft(msg) {
 
 /** Back in a running game. After a lost connection the page still shows it, and what happened meanwhile is news. */
 function _onReconnected(msg) {
+  const playAgain = rejoin?.playAgain;
   room = _newRoom(msg);
   if (rejoin) _endRejoin();
   _rememberSeat(msg);
+  if (playAgain) ws.playAgain();
   /* The server will send a game_state right after, which switches to game view */
 }
 
@@ -893,6 +917,7 @@ function _onMoveRefused(msg) {
 function _onGameOver(msg) {
   /* The result is on the screen, and there is no game to return to */
   _forgetSeat();
+  if (game.winners) return;  /* told before, and then the connection was lost */
   toast.hide();
   _closeSheets();
   infoModal.close();
@@ -2151,11 +2176,14 @@ challengeRefuseBtn.addEventListener("click", () => {
 });
 
 playAgainBtn.addEventListener("click", () => {
-  if (ws && ws.isOpen) {
+  if (rejoin) {
+    rejoin.playAgain = true;
+    _tryRejoinNow();
+  } else if (ws?.isOpen) {
     _startRequest("rematch");
     ws.playAgain();
   } else {
-    _backToLobby();  /* the connection dropped while the result was open */
+    _startRejoin(room.seat, { quiet: true, playAgain: true });
   }
 });
 leaveBtn.addEventListener("click", () => _backToLobby());

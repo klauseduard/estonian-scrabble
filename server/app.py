@@ -87,8 +87,7 @@ async def _lifespan(_app: FastAPI):
 
 
 def _write_games():
-    running = [r for r in room_manager.rooms.values() if r.game is None or not r.game.game_over]
-    saved_games.write(_GAMES_FILE, running)
+    saved_games.write(_GAMES_FILE, room_manager.rooms.values())
 
 
 def _read_games():
@@ -140,7 +139,7 @@ _GAME_TIME_LIMITS = frozenset({300, 600, 900, 1500})
 # but phones also drop the connection while the player is in another app, and
 # the first page offers the way back to a game that was closed in the morning.
 _EMPTY_GAME_SECONDS = 6 * 60 * 60
-_EMPTY_WAITING_SECONDS = 10 * 60
+_EMPTY_WAITING_SECONDS = 10 * 60  # also for a finished game, where only another game can follow
 # So long the seat of a host waits who lost the connection while others are there
 _HOST_AWAY_SECONDS = 3 * 60
 # How long the game waits for a player whose move is challenged
@@ -338,11 +337,13 @@ async def server_stats():
     rooms_playing = 0
 
     for room in room_manager.rooms.values():
-        status = "playing" if room.started else "waiting"
-        if room.started:
-            rooms_playing += 1
-        else:
-            rooms_waiting += 1
+        status = "waiting"
+        if room.is_finished:
+            status = "over"
+        elif room.started:
+            status = "playing"
+        rooms_playing += status == "playing"
+        rooms_waiting += status == "waiting"
         players_total += room.connected_count
         rooms_list.append(
             {
@@ -821,6 +822,11 @@ async def _handle_join_room(ws: WebSocket, data: Dict[str, Any]) -> Room | None:
         return None
     room = room_manager.get_room(room_code)
     seat = room.seat_of(data.get("seat_token")) if room is not None else None
+    if seat is None and data.get("only_seat") is True:
+        # A page with a result lost its connection and wants nothing but its seat. It
+        # hears the same about a room that never existed, so this helps nobody to guess.
+        await _send_error(ws, _ERR_NOT_IN_ROOM, code="seat_gone")
+        return None
     address = limits.address_of(_host_of(ws))
     if seat is None and _guesses.is_used_up(address, _now()):
         # Also for a right code, or the difference would tell which one is right.
@@ -1826,7 +1832,7 @@ def _put_empty_room_on_hold(room: Room):
     """Stop the time in a room that everybody left, and remove it if nobody returns."""
     room.cancel_turn_timer()
     room.stop_clock()
-    if room.game is not None and room.game.game_over:
+    if room.is_finished and room.everybody_left:
         room_manager.remove_room(room.code)
         return
     room.schedule_removal(_seconds_when_empty(room), _remover(room))
@@ -1834,7 +1840,7 @@ def _put_empty_room_on_hold(room: Room):
 
 def _seconds_when_empty(room: Room) -> int:
     """How long the server keeps this room after everybody has left."""
-    return _EMPTY_GAME_SECONDS if room.started else _EMPTY_WAITING_SECONDS
+    return _EMPTY_GAME_SECONDS if room.started and not room.is_finished else _EMPTY_WAITING_SECONDS
 
 
 def _remover(room: Room) -> Callable[[], None]:

@@ -1391,13 +1391,41 @@ class TestRoomSurvivesDisconnect(_RoomScenario):
             self._run(asyncio.sleep(0.05))
         self.assertIs(room_manager.get_room(room.code), room)
 
-    def test_finished_game_is_removed_at_once(self):
-        from server.app import room_manager
-
+    def test_a_finished_game_waits_a_little_for_a_lost_connection(self):
         room, ws = self._start("Alice", "AI")
         room.game.game_over = True
-        self._leave(room, ws["Alice"])
-        self.assertIsNone(room_manager.get_room(room.code))
+        with patch.object(room, "schedule_removal") as schedule:
+            self._leave(room, ws["Alice"])
+        self.assertEqual(schedule.call_args.args[0], app_module._EMPTY_WAITING_SECONDS)
+        self.assertIs(app_module.room_manager.get_room(room.code), room)
+
+    def test_a_finished_game_that_everybody_left_is_removed_at_once(self):
+        room, ws = self._start("Alice", "Bob")
+        room.game.game_over = True
+        for socket in ws.values():
+            self.assertIsNotNone(app_module.room_manager.get_room(room.code))
+            self._run(app_module._cleanup_connection(room, socket, on_purpose=True))
+        self.assertIsNone(app_module.room_manager.get_room(room.code))
+
+    def test_a_page_with_a_result_comes_back_only_to_its_own_seat(self):
+        room, ws = self._start("Alice", "Bob")
+        token = next(p["token"] for p in room.players if p["name"] == "Bob")
+        room.game.game_over = True
+
+        def ask(code):
+            page = _make_ws()
+            data = {"room_code": code, "player_name": "Bob", "seat_token": token, "only_seat": True}
+            self._run(app_module._handle_join_room(page, data))
+            return page
+
+        self._leave(room, ws["Bob"])
+        self.assertEqual(len(self._frames(ask(room.code), "game_over")), 1)
+        # Alice wants another game while the connection of Bob is lost again
+        self._leave(room, room.players[1]["ws"])
+        self._run(app_module._handle_play_again(ws["Alice"], room))
+        for code in (room.code, "ZZZZ"):  # the answer does not tell which room exists
+            self.assertEqual(self._frames(ask(code), "error")[0]["code"], "seat_gone")
+        self.assertEqual([p["name"] for p in room.players], ["Alice"])
 
     def test_time_stands_still_while_nobody_is_connected(self):
         for limits in ({"turn_time_limit": 60}, {"game_time_limit": 600}):
@@ -1750,6 +1778,13 @@ class TestStats(_RoomScenario):
         room.disconnect_player(ws["Bob"])
         self.assertEqual(self._run(server_stats())["players_connected"], 1)
 
+    def test_a_finished_game_is_not_counted_as_playing(self):
+        room, _ws = self._start("Alice", "Bob")
+        room.game.game_over = True
+        stats = self._run(app_module.server_stats())
+        self.assertEqual((stats["rooms_total"], stats["rooms_playing"]), (1, 0))
+        self.assertEqual(stats["rooms"][0]["status"], "over")
+
 
 class TestAdmin(_RoomScenario):
     """The page for the person who runs the server."""
@@ -1794,8 +1829,11 @@ class TestAdmin(_RoomScenario):
         self.assertEqual(self._describe(room, 2100.0)["state"], "playing")
 
     def test_finished_game_is_not_called_playing(self):
-        room, _ws = self._start("Alice", "Bob")
+        room, ws = self._start("Alice", "Bob")
         room.game.game_over = True
+        self.assertEqual(self._describe(room, room.created_at)["state"], "over")
+        for socket in ws.values():
+            self._leave(room, socket)
         self.assertEqual(self._describe(room, room.created_at)["state"], "over")
 
     def test_waiting_room_counts_from_its_creation(self):
