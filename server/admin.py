@@ -17,6 +17,7 @@ from fastapi import APIRouter, Depends, HTTPException
 from fastapi.responses import FileResponse
 from fastapi.security import HTTPBasic, HTTPBasicCredentials
 
+from .results import Results
 from .room import Room, RoomManager
 from .word_log import WordLog, report
 
@@ -26,6 +27,7 @@ logger = logging.getLogger(__name__)
 _basic = HTTPBasic(auto_error=False)
 # Nobody reads more at once, and the best candidates come first
 MAX_WORDS = 300
+MAX_RESULTS = 200
 
 
 def check_password(credentials: Optional[HTTPBasicCredentials] = Depends(_basic)):
@@ -86,7 +88,7 @@ def describe_words(word_log: WordLog, known: Callable[[str], bool]) -> Dict[str,
 
 
 def create_router(
-    room_manager: RoomManager, word_log: WordLog, known: Callable[[str], bool]
+    room_manager: RoomManager, word_log: WordLog, results: Results, known: Callable[[str], bool]
 ) -> APIRouter:
     """The routes of the page; *known* tells whether the word list holds a word."""
     router = APIRouter()
@@ -113,5 +115,17 @@ def create_router(
     @router.get("/admin/words", dependencies=locked)
     def admin_words():  # not async: the file may be long, and the games must go on
         return describe_words(word_log, known)
+
+    @router.get("/admin/results", dependencies=locked)
+    async def admin_results():
+        return {"keeping": results.is_on, "results": results.everything()[:MAX_RESULTS]}
+
+    # DELETE and not POST: another page can send a form here with the password that the
+    # browser remembers, but not this method
+    @router.delete("/admin/results/{result_id}", dependencies=locked)
+    async def remove_result(result_id: str):
+        if not results.remove(result_id):
+            raise HTTPException(404)
+        return {"removed": result_id}
 
     return router

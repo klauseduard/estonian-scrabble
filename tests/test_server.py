@@ -18,6 +18,7 @@ from game.forms import FormIndexUnavailableError
 from game.state import GameState
 from server import app as app_module
 from server.open_move import OpenMove
+from server.results import Results
 from server.room import (
     SECONDS_PER_POINT,
     Room,
@@ -1893,13 +1894,42 @@ class TestAdmin(_RoomScenario):
     def test_every_admin_route_asks_for_the_password(self):
         from server.admin import check_password, create_router
 
-        router = create_router(RoomManager(), WordLog(None), known=lambda word: False)
+        router = create_router(RoomManager(), WordLog(None), Results(None), known=bool)
         self.assertEqual(
             {r.path for r in router.routes},
-            {"/admin", "/admin/page.js", "/admin/page.css", "/admin/games", "/admin/words"},
+            {
+                "/admin",
+                "/admin/page.js",
+                "/admin/page.css",
+                "/admin/games",
+                "/admin/words",
+                "/admin/results",
+                "/admin/results/{result_id}",
+            },
         )
         for route in router.routes:
             self.assertIn(check_password, [d.dependency for d in route.dependencies])
+
+    def test_a_result_with_an_ugly_name_can_be_deleted(self):
+        from fastapi import HTTPException
+
+        from server.admin import create_router
+
+        with tempfile.TemporaryDirectory() as tmp:
+            results = Results(os.path.join(tmp, "results.jsonl"))
+            against = {"people": 0, "easy": 1, "strong": 0}
+            result = {"kind": "classic", "players": 2, "score": 300, "against": against}
+            results.add(result, "Halb nimi")
+            router = create_router(RoomManager(), WordLog(None), results, known=bool)
+            listed = next(r for r in router.routes if r.path == "/admin/results").endpoint
+            route = next(r for r in router.routes if r.path.endswith("{result_id}"))
+            self.assertEqual(route.methods, {"DELETE"})  # no form of another page can send it
+            told = self._run(listed())["results"]
+            self.assertEqual((told[0]["name"], "day" in told[0]), ("Halb nimi", False))
+            self._run(route.endpoint(told[0]["id"]))
+            self.assertEqual(self._run(listed())["results"], [])
+            with self.assertRaises(HTTPException):
+                self._run(route.endpoint(told[0]["id"]))
 
     def test_page_tells_the_words_that_players_missed(self):
         from server.admin import MAX_WORDS, describe_words

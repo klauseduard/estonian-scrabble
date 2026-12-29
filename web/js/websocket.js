@@ -139,6 +139,11 @@ class ScrabbleWebSocket {
     });
   }
 
+  /** Put the result of the finished game into the tables, under this name. */
+  addResult(playerName) {
+    this.send({ action: "add_result", player_name: playerName });
+  }
+
   /** Another game with the same people, after a game is over. */
   playAgain() {
     this.send({ action: "play_again" });

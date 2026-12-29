@@ -34,3 +34,5 @@ td a:hover { text-decoration-color: currentColor; }
 tr.approved td:first-child { color: #f0ce8b; }
 .settled { margin-top: 14px; color: #cdbfa9; }
 @media (max-width: 700px) { th:not(:first-child) { width: 20%; } th, td { padding-right: 10px; } td:first-child { overflow-wrap: anywhere; } li { grid-template-columns: repeat(3, minmax(0, 1fr)); } li > div:first-child { grid-column: 1 / -1; } }
+table button { min-height: 32px; padding: 0 12px; border: 1px solid rgba(255, 220, 170, 0.35); border-radius: 6px; background: none; color: inherit; font: inherit; font-size: 13.5px; cursor: pointer; }
+table button:hover, table button:focus-visible { border-color: #f0ce8b; color: #f0ce8b; }

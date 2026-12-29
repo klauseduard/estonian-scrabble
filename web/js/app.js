@@ -3,7 +3,7 @@
  * Handles view routing (lobby <-> game) and orchestrates all modules.
  */
 
-import ScrabbleWebSocket from "./websocket.js?v=20261229n";
+import ScrabbleWebSocket from "./websocket.js?v=20261229t";
 import {
   draggedSquare,
   dropTile,
@@ -15,7 +15,7 @@ import {
   showDirection,
   slideTile,
   updateBoard,
-} from "./board.js?v=20261229n";
+} from "./board.js?v=20261229t";
 import {
   chooseReturningLetter,
   clearSupplySelection,
@@ -26,15 +26,15 @@ import {
   isFromSupply,
   showCards,
   updateCard,
-} from "./card.js?v=20261229n";
-import { choose, chooseWithArrows } from "./choice.js?v=20261229n";
-import { initTimeWindow, nameOfTime, timeInWords } from "./time.js?v=20261229n";
-import { dial, formatTime, pointsLost, sandglass, secondsLeft } from "./clock.js?v=20261229n";
-import { stepFor } from "./typing.js?v=20261229n";
-import { newsOf } from "./news.js?v=20261229n";
-import { finishLaying, firstMoveOnTheWay, initLaying, layMove, squaresOnTheWay, startLaying } from "./laying.js?v=20261229n";
-import { BAG_TIME, playArrival, playBag, playSignal, playTile, playTyping, setSound } from "./sound.js?v=20261229n";
-import { sortOf, squaresOf, stands } from "./pairs.js?v=20261229n";
+} from "./card.js?v=20261229t";
+import { choose, chooseWithArrows } from "./choice.js?v=20261229t";
+import { initTimeWindow, nameOfTime, timeInWords } from "./time.js?v=20261229t";
+import { dial, formatTime, pointsLost, sandglass, secondsLeft } from "./clock.js?v=20261229t";
+import { stepFor } from "./typing.js?v=20261229t";
+import { newsOf } from "./news.js?v=20261229t";
+import { finishLaying, firstMoveOnTheWay, initLaying, layMove, squaresOnTheWay, startLaying } from "./laying.js?v=20261229t";
+import { BAG_TIME, playArrival, playBag, playSignal, playTile, playTyping, setSound } from "./sound.js?v=20261229t";
+import { sortOf, squaresOf, stands } from "./pairs.js?v=20261229t";
 import {
   initRack,
   setRackOfPairs,
@@ -52,11 +52,12 @@ import {
   resetRackOrder,
   shuffleRack,
   localToServerIdx,
-} from "./rack.js?v=20261229n";
-import { hideSlip, isSlipOpen, learnForms, toggleSlip } from "./slip.js?v=20261229n";
-import { EVENTS, fieldText, listOf, moveText, shortMoveText, storyOf } from "./story.js?v=20261229n";
-import { addMessage, addStoryMove, atEnd, colourClass, linkWords, typeMessage, typingTimes } from "./talk.js?v=20261229n";
-import { tileFace } from "./tile.js?v=20261229n";
+} from "./rack.js?v=20261229t";
+import { initResults } from "./results.js?v=20261229t";
+import { hideSlip, isSlipOpen, learnForms, toggleSlip } from "./slip.js?v=20261229t";
+import { EVENTS, fieldText, listOf, moveText, shortMoveText, storyOf } from "./story.js?v=20261229t";
+import { addMessage, addStoryMove, atEnd, colourClass, linkWords, typeMessage, typingTimes } from "./talk.js?v=20261229t";
+import { tileFace } from "./tile.js?v=20261229t";
 
 /* ------------------------------------------------------------------ */
 /*  State                                                              */
@@ -139,7 +140,7 @@ let request = null;
  */
 const NO_ANSWER = new Set([
   "chat", "visibility", "player_joined", "player_left", "player_disconnected", "player_reconnected",
-  "rematch", "challenge", "challenge_resolved", "game_started", "reconnected",
+  "rematch", "challenge", "challenge_resolved", "game_started", "reconnected", "result_offer", "result_added",
 ]);
 
 const DEFAULT_TITLE = "Eesti sõnamäng";
@@ -196,6 +197,15 @@ const TEXT = {
       `Sõnastikus ei ole ${words.length === 1 ? "sõna" : "sõnu"} ${listOf(words)}.`,
   },
   soloName: "Mängija",
+  resultPlace: (place, players, kind) => {
+    const people = { 2: "Kahe", 3: "Kolme", 4: "Nelja" }[players];
+    const game = { classic: "tavalise mängu", forms: "vormimängu", domino: "Doomino" }[kind];
+    const which = ["parim tulemus!", "paremuselt teine tulemus.", "paremuselt kolmas tulemus.",
+      "paremuselt neljas tulemus.", "paremuselt viies tulemus."][place - 1];
+    return `${people} mängijaga ${game} tabelis oleks see ${which}`;
+  },
+  resultAdded: (place) =>
+    `Sinu tulemus on nüüd tabelis ${["esimesel", "teisel", "kolmandal", "neljandal", "viiendal"][place - 1]} kohal.`,
   invite: "Saada teistele link",
   copyLink: "Kopeeri mängu link",
   linkCopied: "Kopeeritud!",
@@ -756,6 +766,12 @@ function _handleMessage(msg, answered) {
     case "challenge_resolved":
       _onChallengeResolved(msg);
       break;
+    case "result_offer":
+      _onResultOffer(msg);
+      break;
+    case "result_added":
+      _onResultAdded(msg);
+      break;
     case "rematch":
       _onRematchStatus(msg);
       break;
@@ -781,6 +797,7 @@ function _onError(msg) {
     if (["room_not_found", "game_started", "room_full"].includes(msg.code)) {
       _setInvited(false);
     }
+    if (msg.code === "result_not_added") resultOffer.querySelector("button").disabled = false;
     showError(msg.message);
     if (msg.away) _offerAwayPlayers(msg.room_code, msg.away);
   } else if (msg.code === "room_not_found") {
@@ -867,6 +884,47 @@ function _onReconnected(msg) {
 }
 
 /** Who wants another game after this one, and who is still missing. */
+/* ---- The tables of the best results ---- */
+
+const resultOffer = document.getElementById("result-offer");
+const resultAdded = document.getElementById("result-added");
+const resultName = document.getElementById("result-name");
+const bestResults = initResults(
+  document.getElementById("results-dialog"),
+  document.getElementById("results-btn"),
+  document.getElementById("kind-row"),
+  _openWindow
+);
+
+/** The result of this player is one of the best: ask whether everybody may see it. */
+function _onResultOffer({ place, players }) {
+  document.getElementById("result-place").textContent = TEXT.resultPlace(place, players, game.state.kind);
+  const { name } = game.state.players[room.me];  /* room.players still has the seats of the waiting room */
+  if (!resultName.value && name !== TEXT.soloName) resultName.value = name;
+  resultOffer.querySelector("button").disabled = false;
+  resultOffer.classList.remove("hidden");
+}
+
+resultOffer.addEventListener("submit", (e) => {
+  e.preventDefault();
+  const name = resultName.value.trim();
+  if (!name) return;
+  resultOffer.querySelector("button").disabled = true;
+  ws.addResult(name);
+});
+
+function _onResultAdded({ place }) {
+  resultAdded.textContent = TEXT.resultAdded(place);
+  resultOffer.classList.add("hidden");
+  resultAdded.classList.remove("hidden");
+  _loadBestResults();
+}
+
+/** The tables open with the one where the game that just ended belongs. */
+function _loadBestResults() {
+  bestResults.load(game.state.kind, game.state.players.length);
+}
+
 function _onRematchStatus(msg) {
   rematchLine.textContent = msg.players.length > 0 ? TEXT.rematch(msg.players) : "";
   rematchLine.classList.remove("game-over-overlay__rematch--error");
@@ -918,6 +976,9 @@ function _onGameOver(msg) {
   /* The result is on the screen, and there is no game to return to */
   _forgetSeat();
   if (game.winners) return;  /* told before, and then the connection was lost */
+  resultOffer.classList.add("hidden");  /* the server asks right after this, if it asks at all */
+  resultAdded.classList.add("hidden");
+  _loadBestResults();
   toast.hide();
   _closeSheets();
   infoModal.close();
@@ -1988,7 +2049,7 @@ function _openDoor(door) {
 }
 document.querySelectorAll("[data-door]").forEach((door) => door.addEventListener("click", () => _openDoor(door.dataset.door)));
 joinDialog.addEventListener("close", () => _setInvited(false));
-for (const dialog of [newDialog, joinDialog, timeDialog]) {
+for (const dialog of [newDialog, joinDialog, timeDialog, document.getElementById("results-dialog")]) {
   dialog.querySelectorAll("[data-close]").forEach((button) => button.addEventListener("click", () => dialog.close()));
 }
 
@@ -2253,7 +2314,7 @@ looksPanel.addEventListener("close", () => looksBtn.setAttribute("aria-expanded"
 document.getElementById("looks-close").addEventListener("click", () => looksPanel.close());
 
 /* A tap beside the window closes it */
-for (const dialog of [infoModal, looksPanel, newDialog, joinDialog, timeDialog]) {
+for (const dialog of [infoModal, looksPanel, newDialog, joinDialog, timeDialog, document.getElementById("results-dialog")]) {
   dialog.addEventListener("click", (e) => {
     if (e.target === dialog) dialog.close();
   });

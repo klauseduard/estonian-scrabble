@@ -31,6 +31,8 @@ from wordlist import make_wordlist
 from . import limits, saved_games
 from .admin import create_router
 from .open_move import OpenMove
+from .results import PATH_ENV as RESULTS_PATH_ENV
+from .results import Results
 from .room import Room, RoomManager, send
 from .serialization import serialize_game_over, serialize_offer
 from .text import encodable, one_line
@@ -107,6 +109,7 @@ def _read_games():
 app = FastAPI(lifespan=_lifespan, docs_url=None, redoc_url=None, openapi_url=None)
 room_manager = RoomManager()
 word_log = WordLog(os.environ.get(PATH_ENV) or None)
+results = Results(os.environ.get(RESULTS_PATH_ENV) or None)
 # Where the games wait during a restart; without a path a restart ends them
 _GAMES_FILE = os.environ.get(saved_games.PATH_ENV) or None
 # How many connections each address has now (see server/limits.py)
@@ -114,6 +117,7 @@ _connections: Counter[str] = Counter()
 # After a restart of the server, each open page asks once for a room that is gone
 _guesses = limits.Allowance(limits.WRONG_CODES_PER_MINUTE / 60, limits.CONNECTIONS_PER_ADDRESS)
 _words_to_log = limits.Allowance(limits.WORDS_PER_DAY / 86400, limits.WORDS_PER_DAY)
+_results_to_add = limits.Allowance(limits.RESULTS_PER_DAY / 86400, limits.RESULTS_PER_DAY)
 _now = time.monotonic
 # The searches of all computers share one thread of Python with the players, so
 # they take turns. More at a time would only make everybody slower.
@@ -188,6 +192,7 @@ _ERR_AUTHOR_AWAY = (
 _ERR_OWN_MOVE = "Oma käiku ei saa vaidlustada"
 _ERR_CHALLENGE_PENDING = "See käik on juba vaidlustatud"
 _ERR_CHALLENGE_OVER = "See vaidlus on juba lõppenud"
+_ERR_RESULT_NOT_ADDED = "Tulemust ei õnnestunud tabelisse lisada."
 _ERR_NOT_CHALLENGED = "Vastata saab ainult see, kelle käik vaidlustati"
 _ERR_TOO_MANY_GAMES = "Praegu on korraga liiga palju mänge. Proovi mõne minuti pärast uuesti."
 _ERR_TOO_MANY_CODES = "Valesid mängukoode on tulnud liiga palju. Oota minut ja proovi uuesti."
@@ -328,6 +333,12 @@ async def seat_status(data: Dict[str, Any] = Depends(_small_json)):
     return {"open": is_open, "started": room.started, "others": others if is_open else []}
 
 
+@app.get("/results")
+async def best_results():
+    """The tables of the best results; empty as long as nobody has added one."""
+    return {"tables": results.tables()}
+
+
 @app.get("/stats")
 async def server_stats():
     """Live server metrics derived from active rooms."""
@@ -363,7 +374,9 @@ async def server_stats():
 
 
 app.include_router(
-    create_router(room_manager, word_log, lambda word: _shared_wordlist().is_valid_word(word))
+    create_router(
+        room_manager, word_log, results, lambda word: _shared_wordlist().is_valid_word(word)
+    )
 )
 
 # Where the public finds the game, such as https://example.org/scrabble/
@@ -506,10 +519,67 @@ async def _turn_timeout(room: Room, player_idx: int, limit: float):
     await _pass(room, "Aeg sai otsa — {} jättis käigu vahele.", timeout=True)
 
 
+async def _offer_results(room: Room):
+    """Ask each person whether their result may stand among the best ones.
+
+    The result waits with the person and not in the game, which ends when somebody
+    wants to play again. Who took a hint has a move of the strong computer in the
+    score, and that would be a table of who asked most often.
+    """
+    scores = serialize_game_over(room.game, room.time_penalties())["scores"]
+    for i in sorted(room.people):
+        person = room.players[i]
+        person.pop("result", None)
+        took_hint = any(m.get("hint") and m.get("seat") == i for m in room.move_history)
+        if took_hint or scores[i]["final_score"] <= 0:
+            continue
+        levels = [room.players[j].get("difficulty") for j in room.ai_players]
+        person["result"] = {
+            "kind": room.kind,
+            "players": room.player_count,
+            "score": scores[i]["final_score"],
+            "against": {
+                "people": len(room.people) - 1,
+                "easy": levels.count("easy"),
+                "strong": len(levels) - levels.count("easy"),
+            },
+        }
+        await _offer_result(person)
+
+
+async def _offer_result(person: Dict[str, Any]):
+    """Offer the place in the table, if this person has a result that is good enough."""
+    result = person.get("result")
+    place = results.place_of(result) if result else None
+    if place is not None and person["ws"] is not None:
+        offer = {"type": "result_offer", "place": place, "players": result["players"]}
+        await send(person["ws"], offer)
+
+
+async def _handle_add_result(ws: WebSocket, room: Room, data: Dict[str, Any]):
+    """The player wants the result in the table, under the name that they gave now."""
+    name = _clean_player_name(data, "")
+    person = next((p for p in room.players + room.viewers if p["ws"] is ws), None)
+    if not name or person is None or "result" not in person:
+        await _send_bad_request(ws, "No result to add, or no name")
+        return
+    address = limits.address_of(_host_of(ws))
+    place = None
+    if not _results_to_add.is_used_up(address, _now()):
+        place = results.add(person["result"], name)
+    if place is None:  # better ones came meanwhile, or the file cannot be written
+        await _send_error(ws, _ERR_RESULT_NOT_ADDED, code="result_not_added")
+        return
+    _results_to_add.count(address, _now())
+    del person["result"]
+    await send(ws, {"type": "result_added", "place": place})
+
+
 async def _go_on(room: Room):
     """What follows every change of the turn: the result, or the next player's time and state."""
     if room.game.game_over:
         await room.broadcast_game_over()
+        await _offer_results(room)
         return
     _arm_turn_timer(room)
     await room.broadcast_game_state()
@@ -876,6 +946,7 @@ async def _handle_join_room(ws: WebSocket, data: Dict[str, Any]) -> Room | None:
                 await _maybe_run_ai_turn(room)  # and so did the computer
             if room.game.game_over:
                 await send(ws, serialize_game_over(room.game, room.time_penalties()))
+                await _offer_result(room.players[player_index])
         return room
 
     if room.started:
@@ -1666,6 +1737,9 @@ async def _dispatch(ws: WebSocket, room: Room | None, data: Dict[str, Any]) -> R
     elif action == "leave_room":
         await _cleanup_connection(room, ws, on_purpose=True)
         return None
+
+    elif action == "add_result":
+        await _handle_add_result(ws, room, data)
 
     elif action == "play_again":
         await _handle_play_again(ws, room)

@@ -8,6 +8,7 @@ What the game does not do, or does less well than it could. Some of it is a deci
 - **A word that waits for approval waits for a lost connection too.** Most players come back. Whoever leaves with the button is no longer waited for. (2026-12-27)
 - **A crash ends the games.** The server writes them to a file only when it stops as planned, and the next start deletes the file. So the names of the players are on the disk for a few seconds, and not for the whole game. A challenge that is open at that moment is dropped, and the word stays. (2026-12-27)
 - **Empty games do not stay for good.** A game that everybody has left can be continued for six hours. When the server has 500 rooms, or one address has 60, an empty one goes earlier.
+- **The tables of the best results prove nothing.** One person can play both sides in two windows, use a program beside the game, or write the name of somebody else. The rules keep out only what the server can see: computers, and players who asked for a hint. Whoever runs the server can delete a result on the page `/admin`. (2026-12-29)
 - **There are no accounts.** A name must differ from the others in the room, but nobody proves who they are, and a letter of another alphabet can look the same.
 
 ## Gaps
