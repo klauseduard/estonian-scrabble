@@ -3,7 +3,7 @@
  * Handles view routing (lobby <-> game) and orchestrates all modules.
  */
 
-import ScrabbleWebSocket from "./websocket.js?v=20261229r";
+import ScrabbleWebSocket from "./websocket.js?v=20261229t";
 import {
   draggedSquare,
   dropTile,
@@ -15,7 +15,7 @@ import {
   showDirection,
   slideTile,
   updateBoard,
-} from "./board.js?v=20261229r";
+} from "./board.js?v=20261229t";
 import {
   chooseReturningLetter,
   clearSupplySelection,
@@ -26,15 +26,15 @@ import {
   isFromSupply,
   showCards,
   updateCard,
-} from "./card.js?v=20261229r";
-import { choose, chooseWithArrows } from "./choice.js?v=20261229r";
-import { initTimeWindow, nameOfTime, timeInWords } from "./time.js?v=20261229r";
-import { dial, formatTime, pointsLost, sandglass, secondsLeft } from "./clock.js?v=20261229r";
-import { stepFor } from "./typing.js?v=20261229r";
-import { newsOf } from "./news.js?v=20261229r";
-import { finishLaying, firstMoveOnTheWay, initLaying, layMove, squaresOnTheWay, startLaying } from "./laying.js?v=20261229r";
-import { BAG_TIME, playArrival, playBag, playSignal, playTile, playTyping, setSound } from "./sound.js?v=20261229r";
-import { sortOf, squaresOf, stands } from "./pairs.js?v=20261229r";
+} from "./card.js?v=20261229t";
+import { choose, chooseWithArrows } from "./choice.js?v=20261229t";
+import { initTimeWindow, nameOfTime, timeInWords } from "./time.js?v=20261229t";
+import { dial, formatTime, pointsLost, sandglass, secondsLeft } from "./clock.js?v=20261229t";
+import { stepFor } from "./typing.js?v=20261229t";
+import { newsOf } from "./news.js?v=20261229t";
+import { finishLaying, firstMoveOnTheWay, initLaying, layMove, squaresOnTheWay, startLaying } from "./laying.js?v=20261229t";
+import { BAG_TIME, playArrival, playBag, playSignal, playTile, playTyping, setSound } from "./sound.js?v=20261229t";
+import { sortOf, squaresOf, stands } from "./pairs.js?v=20261229t";
 import {
   initRack,
   setRackOfPairs,
@@ -52,12 +52,12 @@ import {
   resetRackOrder,
   shuffleRack,
   localToServerIdx,
-} from "./rack.js?v=20261229r";
-import { initResults } from "./results.js?v=20261229r";
-import { hideSlip, isSlipOpen, learnForms, toggleSlip } from "./slip.js?v=20261229r";
-import { EVENTS, fieldText, listOf, moveText, shortMoveText, storyOf } from "./story.js?v=20261229r";
-import { addMessage, addStoryMove, atEnd, colourClass, linkWords, typeMessage, typingTimes } from "./talk.js?v=20261229r";
-import { tileFace } from "./tile.js?v=20261229r";
+} from "./rack.js?v=20261229t";
+import { initResults } from "./results.js?v=20261229t";
+import { hideSlip, isSlipOpen, learnForms, toggleSlip } from "./slip.js?v=20261229t";
+import { EVENTS, fieldText, listOf, moveText, shortMoveText, storyOf } from "./story.js?v=20261229t";
+import { addMessage, addStoryMove, atEnd, colourClass, linkWords, typeMessage, typingTimes } from "./talk.js?v=20261229t";
+import { tileFace } from "./tile.js?v=20261229t";
 
 /* ------------------------------------------------------------------ */
 /*  State                                                              */
@@ -648,7 +648,6 @@ function _backToLobby(canReturn = false) {
   _resetClientState();
   openGame.classList.add("hidden");  /* it may still offer the game that ended here */
   _offerLastGame();
-  bestResults.refresh();
 }
 
 /** Take a message from the server, and with it the end of the request that it answers. */
@@ -918,6 +917,12 @@ function _onResultAdded({ place }) {
   resultAdded.textContent = TEXT.resultAdded(place);
   resultOffer.classList.add("hidden");
   resultAdded.classList.remove("hidden");
+  _loadBestResults();
+}
+
+/** The tables open with the one where the game that just ended belongs. */
+function _loadBestResults() {
+  bestResults.load(game.state.kind, game.state.players.length);
 }
 
 function _onRematchStatus(msg) {
@@ -973,6 +978,7 @@ function _onGameOver(msg) {
   if (game.winners) return;  /* told before, and then the connection was lost */
   resultOffer.classList.add("hidden");  /* the server asks right after this, if it asks at all */
   resultAdded.classList.add("hidden");
+  _loadBestResults();
   toast.hide();
   _closeSheets();
   infoModal.close();
@@ -2694,5 +2700,4 @@ function _refreshLobby() {
   _offerLastGame();
 }
 _refreshLobby();
-bestResults.refresh();
 setInterval(_refreshLobby, 5000);

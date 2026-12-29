@@ -5,7 +5,7 @@ import { againstText, nameOfTable, tableToShow } from "../../web/js/results.js";
 
 const tables = { forms: { 2: [{}], 4: [{}] }, classic: { 3: [{}] } };
 
-test("the window opens with the table that was open, or with the first one", () => {
+test("the window opens with the wanted table, or with the first one", () => {
   assert.deepEqual(tableToShow(tables), { kind: "classic", players: "3" });
   assert.deepEqual(tableToShow(tables, "forms", 4), { kind: "forms", players: "4" });
   assert.deepEqual(tableToShow(tables, "forms", "3"), { kind: "forms", players: "2" });

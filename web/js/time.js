@@ -4,8 +4,8 @@
  * how long a turn can take with it, and lets the player try what happens in the end.
  */
 
-import { choose, chooseWithArrows } from "./choice.js?v=20261229r";
-import { dial, formatTime, pointsLost, sandglass } from "./clock.js?v=20261229r";
+import { choose, chooseWithArrows } from "./choice.js?v=20261229t";
+import { dial, formatTime, pointsLost, sandglass } from "./clock.js?v=20261229t";
 
 /** The limits in seconds, as the server allows them, and the one that is chosen first. */
 export const TIME_LIMITS = {

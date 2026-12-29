@@ -3,7 +3,7 @@
  * players. The window shows one of them, and offers only those that hold something.
  */
 
-import { choose, chooseWithArrows } from "./choice.js?v=20261229r";
+import { choose, chooseWithArrows } from "./choice.js?v=20261229t";
 
 const KINDS = { classic: "Tavaline mäng", forms: "Vormimäng", domino: "Doomino" };
 const HOW_MANY = ["", "ühe ", "kahe ", "kolme "];
@@ -27,7 +27,7 @@ export function nameOfTable(kind, players) {
 }
 
 /**
- * The table to show: the one that was open, or else the first with something in it.
+ * The table to show: the wanted one, or else the first with something in it.
  * @param {object} tables - {kind: {number of players: results}}, as the server sends them
  * @returns {{kind: string, players: string}|null}
  */
@@ -41,10 +41,10 @@ export function tableToShow(tables, kind, players) {
 
 /**
  * @param {HTMLDialogElement} dialog
- * @param {HTMLElement} line - on the first page; it opens the window, and is there only when there are results
+ * @param {HTMLElement} line - below the result of a game; it opens the window, and is there only when there are results
  * @param {HTMLElement} kindRow - the kinds of game, whose pictures the window repeats
  * @param {(dialog: HTMLDialogElement) => void} open
- * @returns {{refresh: () => Promise<void>}}
+ * @returns {{load: (kind: string, players: number) => Promise<void>}} gets the tables, and chooses the one for such a game
  */
 export function initResults(dialog, line, kindRow, open) {
   const kinds = dialog.querySelector(".kinds__row");
@@ -60,11 +60,7 @@ export function initResults(dialog, line, kindRow, open) {
 
   function draw(kind, players) {
     shown = tableToShow(tables, kind, players);
-    line.classList.toggle("hidden", shown === null);
-    if (shown === null) {
-      dialog.close();
-      return;
-    }
+    if (shown === null) return;
     _offer(kinds, "kind", Object.keys(tables), shown.kind);
     _offer(numbers, "players", Object.keys(tables[shown.kind]), shown.players);
     table.caption.textContent = nameOfTable(shown.kind, shown.players);
@@ -78,26 +74,25 @@ export function initResults(dialog, line, kindRow, open) {
     }));
   }
 
-  async function refresh() {
+  async function load(kind, players) {
+    line.classList.add("hidden");
     try {
       const response = await fetch("results");
       if (!response.ok) return;
       ({ tables } = await response.json());
     } catch {
-      return;  /* no answer: keep what is there */
+      return;  /* the result of the game is on the screen, and that is what counts */
     }
-    draw(shown?.kind, shown?.players);
-    const first = tableToShow(tables);
-    if (!first) return;
-    const [best] = tables[first.kind][first.players];
-    line.querySelector(".settings__now").textContent = `${best.name}, ${best.score} ${best.score === 1 ? "punkt" : "punkti"}`;
+    draw(kind, players);
+    if (shown === null) return;
+    const best = tables[kind]?.[players]?.[0];
+    line.querySelector(".results-line__best").textContent =
+      best ? `${best.name}, ${best.score} ${best.score === 1 ? "punkt" : "punkti"}` : "";
+    line.classList.remove("hidden");
   }
 
-  line.addEventListener("click", async () => {
-    await refresh();
-    if (shown) open(dialog);
-  });
-  return { refresh };
+  line.addEventListener("click", () => open(dialog));
+  return { load };
 }
 
 /** Leave only the choices that lead to a table; a single one needs no row. */

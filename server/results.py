@@ -1,4 +1,4 @@
-"""The best results of people, for the page «Parimad tulemused».
+"""The best results of people, for the window «Parimad tulemused» at the end of a game.
 
 Each kind of game and each number of players has a table of its own, because
 their scores cannot be compared: with four players each has half as many turns

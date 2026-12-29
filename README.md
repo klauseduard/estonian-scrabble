@@ -29,7 +29,7 @@ The game knows the inflected forms of Estonian words, and it has the letters õ,
 - **Messages and moves** stand in one list in the order of time. A tap on a played word shows which word it is a form of, with a link to the dictionary [Sõnaveeb](https://sonaveeb.ee).
 - **The move of another player** begins with a knock on the table and is laid tile by tile. All sounds can be switched off.
 - **Settings:** two boards, six surfaces of the table, two looks of the list, and a 3D view for large windows.
-- **Best results:** the game keeps a table of the five best results for each kind of game and each number of players. A result gets there only when the player asks for it, because everybody can see the name. Results of computers do not count, and neither does a game in which the player asked for a hint.
+- **Best results:** at the end of a game the players can see the five best results for each kind of game and each number of players. A result gets there only when the player asks for it, because everybody can see the name. Results of computers do not count, and neither does a game in which the player asked for a hint.
 - **Return:** a reload brings the player back by itself. Later the first page offers the open game with one button. A game that everybody left is kept for six hours. When a new version of the server starts, the games go on after a few seconds.
 
 The interface of the game is in Estonian.

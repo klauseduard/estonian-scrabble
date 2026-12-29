@@ -422,6 +422,10 @@ body {
 .result-offer .field { flex: 1; min-width: 0; height: 44px; font-size: 16px; }
 .result-offer .btn { min-height: 44px; border: 1px solid var(--quiet-border); background: var(--quiet-bg); color: var(--text-light); white-space: nowrap; }
 .result-offer--done { display: block; }
+.results-line { display: flex; align-items: center; gap: 12px; width: 100%; min-height: 46px; margin: 0 0 16px; padding: 0 2px; border: solid rgba(255, 226, 184, 0.18); border-width: 1px 0; background: none; color: inherit; font: inherit; text-align: left; cursor: pointer; }
+.results-line::after { content: ""; flex: none; width: 8px; height: 8px; margin-right: 3px; border: solid var(--text-muted); border-width: 1.5px 1.5px 0 0; transform: rotate(45deg); }
+.results-line:focus-visible { outline: 2px solid var(--text-gold); outline-offset: 2px; }
+.results-line__best { flex: 1; min-width: 0; overflow: hidden; color: var(--text-muted); text-align: right; text-overflow: ellipsis; white-space: nowrap; }
 
 .game-over-overlay__rematch {
   margin: 12px 0;

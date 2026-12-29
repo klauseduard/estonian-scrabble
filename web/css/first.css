@@ -51,7 +51,7 @@
 }
 
 /* By day: the sun on a wooden table, and the page is as pale as paper */
-[data-light="day"] .first {
+[data-light="day"] .first:not(.first--dark) {
   --floor: #EFE3CD;
   --line: #9A7F58;
   --hair: rgba(90, 60, 25, 0.22);
