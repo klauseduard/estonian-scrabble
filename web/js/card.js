@@ -9,8 +9,8 @@
  * bar over the rack shows only the forms that fit.
  */
 
-import { CASE_PARTS, VERB_PARTS, getLetterPoints } from "./constants.js?v=20261229w";
-import { tileFace } from "./tile.js?v=20261229w";
+import { CASE_PARTS, VERB_PARTS, getLetterPoints } from "./constants.js?v=20261230a";
+import { tileFace } from "./tile.js?v=20261230a";
 
 /** The four letters in the order of their places. */
 const FOREIGN_LETTERS = ["f", "š", "z", "ž"];

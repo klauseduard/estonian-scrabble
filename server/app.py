@@ -95,7 +95,8 @@ def _write_games():
 def _read_games():
     """Take over the rooms of the server before. They are empty, and their time goes on."""
     for room in saved_games.read(_GAMES_FILE, _new_game):
-        left = _seconds_when_empty(room) - (time.time() - room.empty_since)
+        # Without that time, one room would cost all the others their games
+        left = _seconds_when_empty(room) - (time.time() - (room.empty_since or time.time()))
         if left <= 0:
             continue
         room_manager.rooms[room.code] = room
@@ -279,7 +280,7 @@ async def public_lobby():
         if (
             room.public
             and not room.started
-            and room.player_count < 4
+            and 0 < room.player_count < 4  # between two games perhaps nobody has a seat
             and room.players[0]["ws"] is not None  # only the host can start the game
             and (room.address is None or shown[room.address] < limits.PUBLIC_PER_ADDRESS)
         ):
@@ -893,6 +894,12 @@ async def _handle_join_room(ws: WebSocket, data: Dict[str, Any]) -> Room | None:
     room = room_manager.get_room(room_code)
     seat = room.seat_of(data.get("seat_token")) if room is not None else None
     if seat is None and data.get("only_seat") is True:
+        viewer = room.return_viewer(data.get("seat_token"), ws) if room is not None else None
+        if viewer is not None:
+            room.cancel_removal()
+            await _send_rematch_status(room)
+            await _offer_result(viewer)
+            return room
         # A page with a result lost its connection and wants nothing but its seat. It
         # hears the same about a room that never existed, so this helps nobody to guess.
         await _send_error(ws, _ERR_NOT_IN_ROOM, code="seat_gone")
@@ -961,7 +968,7 @@ async def _handle_join_room(ws: WebSocket, data: Dict[str, Any]) -> Room | None:
         await _send_error(ws, _ERR_ROOM_FULL, code="room_full")
         return None
 
-    returning = room.take_absent(data.get("seat_token"))
+    returning = room.take_missing(data.get("seat_token"))
     if returning is not None:
         player_name = returning["name"]
     elif room.is_name_taken(player_name):
@@ -975,9 +982,13 @@ async def _handle_join_room(ws: WebSocket, data: Dict[str, Any]) -> Room | None:
     await _send_room_joined(ws, room, player_index)
     await _announce_player(room, player_index)
     if room.rematch_open:
-        # A player who returns completes the group; a new friend does not
-        complete = returning is not None and room.connected_count >= 2
-        await _go_on_with_rematch(room, enough=complete)
+        if returning is None:
+            enough = False  # a new guest does not complete the group
+        elif returning.get("watches"):
+            enough = room.player_count >= 2  # this was the button "Mängi uuesti"
+        else:
+            enough = room.connected_count >= 2 and not returning.get("host_starts")
+        await _go_on_with_rematch(room, enough)
     else:
         await _replace_lost_host(room)
     return room
@@ -1805,18 +1816,21 @@ async def _dispatch(ws: WebSocket, room: Room | None, data: Dict[str, Any]) -> R
 
 async def _leave_rematch(room: Room, ws: WebSocket, on_purpose: bool):
     """Somebody is gone between two games in this room."""
-    index = room.get_player_index(ws)
-    if index is not None:
-        person = room.players[index]
-        room.remove_player(ws)
-        if not on_purpose:
-            # Most likely the phone sleeps or shows another app. The client
-            # returns by itself, so the others go on waiting for this player.
-            room.absent.append(person)
+    was_viewer = room.is_viewer(ws)
+    if not was_viewer and room.get_player_index(ws) is None:
+        return  # the old connection of somebody who is back
+    if not on_purpose:
+        # Most likely the phone sleeps or shows another app. The client returns
+        # by itself, so the others go on waiting, and the first of them can
+        # start without this person.
+        room.set_absent(ws)
+        await _send_rematch_status(room)
+        return
+    room.remove_player(ws)
     room.remove_viewer(ws)
-    # Two people who want to play need no further tap. One person alone with
-    # the computers may prefer to invite somebody else.
-    await _go_on_with_rematch(room, enough=room.connected_count >= 2)
+    # Two people who waited only for this one need no further tap. One person
+    # alone with the computers may prefer to invite somebody else.
+    await _go_on_with_rematch(room, enough=was_viewer and room.connected_count >= 2)
 
 
 async def _cleanup_connection(room: Room | None, ws: WebSocket, on_purpose: bool = False):
@@ -1904,7 +1918,7 @@ async def _stop_waiting_for(room: Room, player_index: int):
 
 def _put_empty_room_on_hold(room: Room):
     """Stop the time in a room that everybody left, and remove it if nobody returns."""
-    room.cancel_turn_timer()
+    room.hold_turn_timer()
     room.stop_clock()
     if room.is_finished and room.everybody_left:
         room_manager.remove_room(room.code)

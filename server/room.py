@@ -89,8 +89,8 @@ class Room:
         self.last_move: Optional[Dict[str, Any]] = None
         self.move_history: List[Dict[str, Any]] = []
         # Between a finished game and the next one in this room, the people who
-        # have pressed "Mängi uuesti" hold the seats. The viewers still look at
-        # the result, and the absent pressed it and then lost the connection.
+        # have pressed "Mängi uuesti" hold the seats. The viewers still look at the
+        # result. The absent lost the connection; one who "watches" was a viewer.
         self.rematch_open: bool = False
         self.viewers: List[Dict[str, Any]] = []
         self.absent: List[Dict[str, Any]] = []
@@ -239,7 +239,7 @@ class Room:
         """
         people = [p for i, p in enumerate(self.players) if i not in self.ai_players]
         self.rematch_open = True
-        self.viewers = [p for p in people if p["ws"] is not None]
+        self.viewers = [{**p, "watches": True} for p in people if p["ws"] is not None]
         self.absent = []
         self.players = [p for i, p in enumerate(self.players) if i in self.ai_players]
         self.index_ai_players()
@@ -274,6 +274,22 @@ class Room:
     def remove_viewer(self, ws: WebSocket):
         """Forget a viewer who left."""
         self.viewers = [v for v in self.viewers if v["ws"] is not ws]
+
+    @property
+    def host_starts(self) -> bool:
+        """Whether nobody is missing between two games, so that the first player has to start.
+
+        That stays so while somebody who already sat there is away for a moment.
+        """
+        return not self.viewers and all(p.get("host_starts") for p in self.absent)
+
+    def set_absent(self, ws: WebSocket):
+        """Wait for somebody who lost the connection between two games."""
+        host_starts = self.host_starts
+        person = next(p for p in self.players + self.viewers if p["ws"] is ws)
+        self.remove_viewer(ws)
+        self.remove_player(ws)
+        self.absent.append({**person, "ws": None, "host_starts": host_starts})
 
     def reconnect_player(self, name: str, ws: WebSocket) -> Optional[int]:
         """Reconnect a disconnected player by name. Return index or None."""
@@ -327,12 +343,25 @@ class Room:
         candidates = itertools.chain([base], (f"{base} {n}" for n in itertools.count(2)))
         return next(name for name in candidates if not self.is_name_taken(name))
 
-    def take_absent(self, token: Any) -> Optional[Dict[str, Any]]:
-        """Who returns with this token between two games. The room then no longer waits for them."""
-        person = next((p for p in self.absent if token and p["token"] == token), None)
-        if person is not None:
-            self.absent.remove(person)
-        return person
+    def take_missing(self, token: Any) -> Optional[Dict[str, Any]]:
+        """Who returns with this token between two games. The room then no longer waits for them.
+
+        A viewer may still have a connection here, dead without the server knowing it yet.
+        """
+        for missing in (self.absent, self.viewers):
+            for person in missing:
+                if token and person["token"] == token:
+                    missing.remove(person)
+                    return person
+        return None
+
+    def return_viewer(self, token: Any, ws: WebSocket) -> Optional[Dict[str, Any]]:
+        """Let somebody who had not asked for another game look at the result again."""
+        if not any(p.get("watches") and p["token"] == token for p in self.absent + self.viewers):
+            return None
+        viewer = {**self.take_missing(token), "ws": ws}
+        self.viewers.append(viewer)
+        return viewer
 
     @property
     def names_away(self) -> List[str]:

@@ -3,7 +3,7 @@
  * players. The window shows one of them, and offers only those that hold something.
  */
 
-import { choose, chooseWithArrows } from "./choice.js?v=20261229w";
+import { choose, chooseWithArrows } from "./choice.js?v=20261230a";
 
 const KINDS = { classic: "Tavaline mäng", forms: "Vormimäng", domino: "Doomino" };
 const HOW_MANY = ["", "ühe ", "kahe ", "kolme "];

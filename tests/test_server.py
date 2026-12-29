@@ -1240,10 +1240,10 @@ class _RoomScenario(unittest.TestCase):
             room.started = True
         return room, sockets
 
-    def _leave(self, room, ws):
+    def _leave(self, room, ws, on_purpose=False):
         from server.app import _cleanup_connection
 
-        self._run(_cleanup_connection(room, ws))
+        self._run(_cleanup_connection(room, ws, on_purpose))
 
     def _join(self, room, name):
         from server.app import _handle_join_room
@@ -1516,6 +1516,29 @@ class TestWaitingRoomSurvivesDisconnect(_RoomScenario):
         self.assertEqual(len(self._run(public_lobby())["rooms"]), 1)
         self._leave(room, ws["Alice"])
         self.assertEqual(self._run(public_lobby())["rooms"], [])
+
+    def test_public_list_works_while_nobody_sits_in_a_room(self):
+        """The only one who wanted another game has gone, and the other looks at the result."""
+        room, ws = self._start("Alice", "Bob", public=True)
+        room.game.game_over = True
+        self._run(app_module._handle_play_again(ws["Alice"], room))
+        self._leave(room, ws["Alice"], on_purpose=True)
+        self.assertEqual(room.players, [])
+        self.assertEqual(self._run(app_module.public_lobby())["rooms"], [])
+
+    def test_a_reload_does_not_give_the_time_of_the_turn_again(self):
+        room, ws = self._start("Alice", "AI", turn_time_limit=60)
+        self._run(self._arm(room))
+        room._turn_deadline -= 40
+        token = room.players[0]["token"]
+        self._leave(room, ws["Alice"])
+        data = {"room_code": room.code, "player_name": "Alice", "seat_token": token}
+        back = _make_ws()
+        self._run(app_module._handle_join_room(back, data))
+        self.assertAlmostEqual(self._last_state(back)["turn_time_remaining"], 20, delta=1)
+
+    async def _arm(self, room):
+        app_module._arm_turn_timer(room)
 
 
 class TestHostWhoIsGone(_RoomScenario):
@@ -2204,10 +2227,10 @@ class TestRematch(_RoomScenario):
     def test_waiting_player_learns_that_nobody_is_left_to_wait_for(self):
         room, ws = self._finish("Alice", "Bob")
         self._again(room, ws["Bob"])
-        self._leave(room, ws["Alice"])
+        self._leave(room, ws["Alice"], on_purpose=True)
         self.assertEqual(self._status(ws["Bob"])["waiting_for"], [])
 
-    def _rejoin(self, room, name):
+    def _rejoin(self, room, name, **more):
         """The client of a dropped player returns by itself."""
         from server.app import _handle_join_room
 
@@ -2215,10 +2238,126 @@ class TestRematch(_RoomScenario):
         with patch(
             "server.app.GameState", side_effect=lambda num_players, **_: _create_game(num_players)
         ):
-            token = next(p["token"] for p in room.absent if p["name"] == name)
-            data = {"room_code": room.code, "player_name": name, "seat_token": token}
+            token = next(p["token"] for p in room.absent + room.viewers if p["name"] == name)
+            data = {"room_code": room.code, "player_name": name, "seat_token": token, **more}
             self._run(_handle_join_room(ws, data))
         return ws
+
+    def _look_again(self, room, name):
+        """The page with the result returns by itself, before its player has pressed anything."""
+        return self._rejoin(room, name, only_seat=True)
+
+    def _two_ask_and_one_looks(self):
+        room, ws = self._finish("Alice", "Bob", "Cid")
+        self._again(room, ws["Alice"])
+        self._again(room, ws["Bob"])
+        return room, ws
+
+    def test_the_game_does_not_start_when_a_viewer_loses_the_connection(self):
+        room, ws = self._two_ask_and_one_looks()
+        self._leave(room, ws["Cid"])
+        self.assertFalse(room.started)
+        self.assertEqual(self._status(ws["Alice"])["waiting_for"], ["Cid"])
+
+    def test_a_viewer_who_returns_still_looks_and_then_completes_the_group(self):
+        room, ws = self._two_ask_and_one_looks()
+        self._leave(room, ws["Cid"])
+        back = self._look_again(room, "Cid")
+        self.assertFalse(room.started)
+        self.assertFalse(self._frames(back, "error"))
+        self.assertEqual(self._status(back)["players"], ["Alice", "Bob"])
+        self.assertEqual(self._status(ws["Alice"])["waiting_for"], ["Cid"])
+        self._again(room, back)
+        self.assertTrue(room.started)
+        self.assertEqual(self._names(room), ["Alice", "Bob", "Cid"])
+
+    def test_a_viewer_can_press_the_button_without_a_connection(self):
+        room, ws = self._two_ask_and_one_looks()
+        self._leave(room, ws["Cid"])
+        self._rejoin(room, "Cid")
+        self.assertTrue(room.started)
+        self.assertEqual(self._names(room), ["Alice", "Bob", "Cid"])
+
+    def test_a_viewer_returns_before_the_server_hears_that_the_connection_is_dead(self):
+        """A phone changes from Wi-Fi to the mobile network."""
+        for looks_first in (True, False):
+            with self.subTest(looks_first=looks_first):
+                room, ws = self._two_ask_and_one_looks()
+                if looks_first:
+                    back = self._look_again(room, "Cid")
+                    self._leave(room, ws["Cid"])  # now the server hears it
+                    self.assertFalse(room.started)
+                    self.assertEqual(self._status(ws["Alice"])["waiting_for"], ["Cid"])
+                    self._again(room, back)
+                else:
+                    back = self._rejoin(room, "Cid")
+                self.assertFalse(self._frames(back, "error"))
+                self.assertTrue(room.started)
+                self.assertEqual(self._names(room), ["Alice", "Bob", "Cid"])
+                game = room.game
+                self._leave(room, ws["Cid"])
+                self.assertIs(room.game, game)
+                self.assertEqual(room.connected_count, 3)
+
+    def test_the_first_can_start_without_a_viewer_who_does_not_return(self):
+        room, ws = self._two_ask_and_one_looks()
+        self._leave(room, ws["Cid"])
+        token = room.absent[0]["token"]
+        self._begin(room, ws["Alice"])
+        self.assertEqual(self._names(room), ["Alice", "Bob"])
+        back = _make_ws()
+        data = {"room_code": room.code, "seat_token": token, "only_seat": True}
+        self._run(app_module._handle_join_room(back, data))
+        self.assertEqual(self._frames(back, "error")[0]["code"], "seat_gone")
+
+    def test_a_viewer_who_returns_can_still_add_the_result(self):
+        room, ws = self._two_ask_and_one_looks()
+        next(v for v in room.viewers if v["name"] == "Cid")["result"] = {"players": 3}
+        self._leave(room, ws["Cid"])
+        with patch.object(app_module.results, "place_of", return_value=2):
+            back = self._look_again(room, "Cid")
+        self.assertEqual(self._frames(back, "result_offer")[0]["place"], 2)
+
+    def _begin(self, room, ws):
+        with patch(
+            "server.app.GameState", side_effect=lambda num_players, **_: _create_game(num_players)
+        ):
+            self._run(app_module._handle_start_game(ws, room))
+
+    def _host_waits_for_a_guest(self):
+        """Bob has left. Alice and the new guest Fia are there, and Alice has invited one more."""
+        room, ws = self._finish("Alice", "Bob")
+        self._again(room, ws["Alice"])
+        self._leave(room, ws["Bob"], on_purpose=True)
+        ws["Fia"], _ = self._join(room, "Fia")
+        self.assertFalse(room.started)
+        return room, ws
+
+    def test_who_returns_to_a_room_that_missed_nobody_does_not_start_the_game(self):
+        for name in ("Alice", "Fia"):
+            with self.subTest(name=name):
+                room, ws = self._host_waits_for_a_guest()
+                self._leave(room, ws[name])
+                self._rejoin(room, name)
+                self.assertFalse(room.started)
+                self.assertEqual(self._names(room), ["Alice", "Fia"])
+
+    def test_nor_when_all_of_them_return(self):
+        room, ws = self._host_waits_for_a_guest()
+        self._leave(room, ws["Fia"])
+        self._leave(room, ws["Alice"])
+        self._rejoin(room, "Alice")
+        back = self._rejoin(room, "Fia")
+        self.assertFalse(room.started)
+        self.assertEqual(self._status(back)["waiting_for"], [])
+
+    def test_nor_when_a_guest_leaves_or_an_old_connection_ends(self):
+        room, ws = self._host_waits_for_a_guest()
+        ws["Gea"], _ = self._join(room, "Gea")
+        self._leave(room, ws["Gea"], on_purpose=True)
+        self.assertFalse(room.started)
+        self._leave(room, _make_ws())
+        self.assertFalse(room.started)
 
     def test_player_whose_connection_dropped_is_waited_for(self):
         """Alice asks for another game and opens another app to write to Bob."""
@@ -2239,7 +2378,7 @@ class TestRematch(_RoomScenario):
         """Bob has left, and Alice opened another app to invite somebody else."""
         room, ws = self._finish("Alice", "Bob", "AI")
         self._again(room, ws["Alice"])
-        self._leave(room, ws["Bob"])
+        self._leave(room, ws["Bob"], on_purpose=True)
         self._leave(room, ws["Alice"])
         back = self._rejoin(room, "Alice")
         self.assertFalse(room.started)
@@ -2273,7 +2412,7 @@ class TestRematch(_RoomScenario):
         with patch(
             "server.app.GameState", side_effect=lambda num_players, **_: _create_game(num_players)
         ):
-            self._leave(room, ws["Cid"])
+            self._leave(room, ws["Cid"], on_purpose=True)
         self.assertTrue(room.started)
 
     def test_viewer_whom_nobody_waited_for_is_told(self):
