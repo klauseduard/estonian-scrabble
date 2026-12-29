@@ -184,8 +184,10 @@
 .door .pic { justify-self: center; height: 50px; }
 .pic { display: block; width: auto; }
 .pictures { position: absolute; }
-.first .key--picture { display: grid; justify-items: center; gap: 6px; padding: 10px 8px; }
-.first .key--picture .pic { width: auto; height: 38px; }
+.opponents { display: grid; gap: 8px; }
+.door.door--short { grid-template-columns: 58px minmax(0, 1fr) auto; gap: 12px; min-height: 66px; padding-block: 8px; }
+.door.door--short .pic { height: 42px; }
+.door:disabled { cursor: progress; opacity: 0.6; }
 [data-with="computer"] .for-others, [data-with="others"] .for-computer { display: none !important; }
 
 /* ---- The kinds of game ---- */

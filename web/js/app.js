@@ -3,7 +3,7 @@
  * Handles view routing (lobby <-> game) and orchestrates all modules.
  */
 
-import ScrabbleWebSocket from "./websocket.js?v=20261229k";
+import ScrabbleWebSocket from "./websocket.js?v=20261229m";
 import {
   draggedSquare,
   dropTile,
@@ -15,7 +15,7 @@ import {
   showDirection,
   slideTile,
   updateBoard,
-} from "./board.js?v=20261229k";
+} from "./board.js?v=20261229m";
 import {
   chooseReturningLetter,
   clearSupplySelection,
@@ -26,15 +26,15 @@ import {
   isFromSupply,
   showCards,
   updateCard,
-} from "./card.js?v=20261229k";
-import { choose, chooseWithArrows } from "./choice.js?v=20261229k";
-import { initTimeWindow, nameOfTime, timeInWords } from "./time.js?v=20261229k";
-import { dial, formatTime, pointsLost, sandglass, secondsLeft } from "./clock.js?v=20261229k";
-import { stepFor } from "./typing.js?v=20261229k";
-import { newsOf } from "./news.js?v=20261229k";
-import { finishLaying, firstMoveOnTheWay, initLaying, layMove, squaresOnTheWay, startLaying } from "./laying.js?v=20261229k";
-import { BAG_TIME, playArrival, playBag, playSignal, playTile, playTyping, setSound } from "./sound.js?v=20261229k";
-import { sortOf, squaresOf, stands } from "./pairs.js?v=20261229k";
+} from "./card.js?v=20261229m";
+import { choose, chooseWithArrows } from "./choice.js?v=20261229m";
+import { initTimeWindow, nameOfTime, timeInWords } from "./time.js?v=20261229m";
+import { dial, formatTime, pointsLost, sandglass, secondsLeft } from "./clock.js?v=20261229m";
+import { stepFor } from "./typing.js?v=20261229m";
+import { newsOf } from "./news.js?v=20261229m";
+import { finishLaying, firstMoveOnTheWay, initLaying, layMove, squaresOnTheWay, startLaying } from "./laying.js?v=20261229m";
+import { BAG_TIME, playArrival, playBag, playSignal, playTile, playTyping, setSound } from "./sound.js?v=20261229m";
+import { sortOf, squaresOf, stands } from "./pairs.js?v=20261229m";
 import {
   initRack,
   setRackOfPairs,
@@ -52,11 +52,11 @@ import {
   resetRackOrder,
   shuffleRack,
   localToServerIdx,
-} from "./rack.js?v=20261229k";
-import { hideSlip, isSlipOpen, learnForms, toggleSlip } from "./slip.js?v=20261229k";
-import { EVENTS, fieldText, listOf, moveText, shortMoveText, storyOf } from "./story.js?v=20261229k";
-import { addMessage, addStoryMove, atEnd, colourClass, linkWords, typeMessage, typingTimes } from "./talk.js?v=20261229k";
-import { tileFace } from "./tile.js?v=20261229k";
+} from "./rack.js?v=20261229m";
+import { hideSlip, isSlipOpen, learnForms, toggleSlip } from "./slip.js?v=20261229m";
+import { EVENTS, fieldText, listOf, moveText, shortMoveText, storyOf } from "./story.js?v=20261229m";
+import { addMessage, addStoryMove, atEnd, colourClass, linkWords, typeMessage, typingTimes } from "./talk.js?v=20261229m";
+import { tileFace } from "./tile.js?v=20261229m";
 
 /* ------------------------------------------------------------------ */
 /*  State                                                              */

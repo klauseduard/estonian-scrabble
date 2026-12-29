@@ -13,37 +13,37 @@
   <meta property="og:locale" content="et_EE">
   <!-- The server gives the picture a full address (first_page in app.py). There is
        no og:url on purpose: it would take the code of the room out of an invitation -->
-  <meta property="og:image" content="img/share.jpg?v=20261229k">
+  <meta property="og:image" content="img/share.jpg?v=20261229m">
   <meta property="og:image:type" content="image/jpeg">
   <meta property="og:image:width" content="1200">
   <meta property="og:image:height" content="630">
   <meta property="og:image:alt" content="Kaltsuvaibal on mängulaud, selle ees riiul klotsidega MÄNGIME. Kiri: Eesti Scrabble. Mängi üksi või kuni neljakesi.">
   <meta name="twitter:card" content="summary_large_image">
   <meta name="theme-color" content="#0f0c0a">
-  <script src="js/daylight.js?v=20261229k"></script>
+  <script src="js/daylight.js?v=20261229m"></script>
   <link rel="icon" href="img/icon.svg?v=20261226x" type="image/svg+xml">
   <link rel="alternate icon" href="img/icon-48.png?v=20261226x" type="image/png" sizes="48x48">
   <link rel="apple-touch-icon" href="img/icon-180.png?v=20261226x">
-  <link rel="stylesheet" href="css/fonts.css?v=20261229k">
-  <link rel="stylesheet" href="css/style.css?v=20261229k">
-  <link rel="stylesheet" href="css/tile.css?v=20261229k">
-  <link rel="stylesheet" href="css/board.css?v=20261229k">
-  <link rel="stylesheet" href="css/table.css?v=20261229k">
-  <link rel="stylesheet" href="css/surface.css?v=20261229k">
-  <link rel="stylesheet" href="css/card.css?v=20261229k">
-  <link rel="stylesheet" href="css/domino.css?v=20261229k">
-  <link rel="stylesheet" href="css/talk.css?v=20261229k">
-  <link rel="stylesheet" href="css/slip.css?v=20261229k">
-  <link rel="stylesheet" href="css/candle.css?v=20261229k">
-  <link rel="stylesheet" href="css/view3d.css?v=20261229k">
-  <link rel="stylesheet" href="css/first.css?v=20261229k">
-  <link rel="stylesheet" href="css/responsive.css?v=20261229k">
-  <link rel="stylesheet" href="css/help.css?v=20261229k">
-  <link rel="stylesheet" href="css/looks.css?v=20261229k">
-  <link rel="stylesheet" href="css/column.css?v=20261229k">
-  <link rel="stylesheet" href="css/clock.css?v=20261229k">
-  <link rel="stylesheet" href="css/window.css?v=20261229k">
-  <link rel="stylesheet" href="css/time.css?v=20261229k">
+  <link rel="stylesheet" href="css/fonts.css?v=20261229m">
+  <link rel="stylesheet" href="css/style.css?v=20261229m">
+  <link rel="stylesheet" href="css/tile.css?v=20261229m">
+  <link rel="stylesheet" href="css/board.css?v=20261229m">
+  <link rel="stylesheet" href="css/table.css?v=20261229m">
+  <link rel="stylesheet" href="css/surface.css?v=20261229m">
+  <link rel="stylesheet" href="css/card.css?v=20261229m">
+  <link rel="stylesheet" href="css/domino.css?v=20261229m">
+  <link rel="stylesheet" href="css/talk.css?v=20261229m">
+  <link rel="stylesheet" href="css/slip.css?v=20261229m">
+  <link rel="stylesheet" href="css/candle.css?v=20261229m">
+  <link rel="stylesheet" href="css/view3d.css?v=20261229m">
+  <link rel="stylesheet" href="css/first.css?v=20261229m">
+  <link rel="stylesheet" href="css/responsive.css?v=20261229m">
+  <link rel="stylesheet" href="css/help.css?v=20261229m">
+  <link rel="stylesheet" href="css/looks.css?v=20261229m">
+  <link rel="stylesheet" href="css/column.css?v=20261229m">
+  <link rel="stylesheet" href="css/clock.css?v=20261229m">
+  <link rel="stylesheet" href="css/window.css?v=20261229m">
+  <link rel="stylesheet" href="css/time.css?v=20261229m">
 </head>
 <body>
 
@@ -56,7 +56,7 @@
 
     <div class="first__page">
       <header class="first__head">
-        <h1 class="first__title first__title--name"><img class="wordmark" src="img/wordmark.svg?v=20261229k" width="222" height="69" alt="Eesti Scrabble"></h1>
+        <h1 class="first__title first__title--name"><img class="wordmark" src="img/wordmark.svg?v=20261229m" width="222" height="69" alt="Eesti Scrabble"></h1>
         <p class="first__sub">Mängi üksi või kuni neljakesi</p>
       </header>
 
@@ -122,9 +122,9 @@
           <label class="check for-others"><input type="checkbox" id="public-toggle"> <span>Avalik mäng<small>Mäng on avalehel näha ja sellega võib liituda igaüks. Kui jätad ruudu märkimata, pääseb mängu ainult lingi või koodiga.</small></span></label>
           <p class="first__error" data-error aria-live="polite"></p>
           <p class="window__line for-computer">Mäng algab kohe, kui valid vastase.</p>
-          <div class="first__pair for-computer">
-            <button id="solo-easy-btn" class="key key--main key--picture"><svg class="pic" viewBox="0 0 48 40" aria-hidden="true"><use href="#pic-book"/></svg>Lihtne vastane</button>
-            <button id="solo-strong-btn" class="key key--main key--picture"><svg class="pic" viewBox="0 0 48 40" aria-hidden="true"><use href="#pic-books"/></svg>Tugev vastane</button>
+          <div class="opponents for-computer">
+            <button type="button" id="solo-easy-btn" class="door door--short"><svg class="pic" viewBox="0 0 48 40" aria-hidden="true"><use href="#pic-book"/></svg><b>Lihtne vastane</b></button>
+            <button type="button" id="solo-strong-btn" class="door door--short"><svg class="pic" viewBox="0 0 48 40" aria-hidden="true"><use href="#pic-books"/></svg><b>Tugev vastane</b></button>
           </div>
           <button id="create-btn" class="key key--main key--wide for-others">Loo mäng</button>
         </div>
@@ -408,7 +408,7 @@
       <!-- A notebook with index tabs (help.css) -->
       <div class="info-modal__card">
         <div class="help__head">
-          <h2 class="help__title"><img class="wordmark" src="img/wordmark.svg?v=20261229k" width="222" height="69" alt="Eesti Scrabble"></h2>
+          <h2 class="help__title"><img class="wordmark" src="img/wordmark.svg?v=20261229m" width="222" height="69" alt="Eesti Scrabble"></h2>
           <button type="button" id="info-close" class="help__close" aria-label="Sulge">✕</button>
         </div>
         <div class="help__tabs" role="tablist" aria-label="Abi">
@@ -543,6 +543,6 @@
     </div>
   </div>
 
-  <script type="module" src="js/app.js?v=20261229k"></script>
+  <script type="module" src="js/app.js?v=20261229m"></script>
 </body>
 </html>
