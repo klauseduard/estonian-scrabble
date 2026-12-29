@@ -3,7 +3,7 @@
  * Handles view routing (lobby <-> game) and orchestrates all modules.
  */
 
-import ScrabbleWebSocket from "./websocket.js?v=20261229v";
+import ScrabbleWebSocket from "./websocket.js?v=20261229w";
 import {
   draggedSquare,
   dropTile,
@@ -15,7 +15,7 @@ import {
   showDirection,
   slideTile,
   updateBoard,
-} from "./board.js?v=20261229v";
+} from "./board.js?v=20261229w";
 import {
   chooseReturningLetter,
   clearSupplySelection,
@@ -26,15 +26,15 @@ import {
   isFromSupply,
   showCards,
   updateCard,
-} from "./card.js?v=20261229v";
-import { choose, chooseWithArrows } from "./choice.js?v=20261229v";
-import { initTimeWindow, nameOfTime, timeInWords } from "./time.js?v=20261229v";
-import { dial, formatTime, pointsLost, sandglass, secondsLeft } from "./clock.js?v=20261229v";
-import { stepFor } from "./typing.js?v=20261229v";
-import { newsOf } from "./news.js?v=20261229v";
-import { finishLaying, firstMoveOnTheWay, initLaying, layMove, squaresOnTheWay, startLaying } from "./laying.js?v=20261229v";
-import { BAG_TIME, playArrival, playBag, playSignal, playTile, playTyping, setSound } from "./sound.js?v=20261229v";
-import { sortOf, squaresOf, stands } from "./pairs.js?v=20261229v";
+} from "./card.js?v=20261229w";
+import { choose, chooseWithArrows } from "./choice.js?v=20261229w";
+import { initTimeWindow, nameOfTime, timeInWords } from "./time.js?v=20261229w";
+import { dial, formatTime, pointsLost, sandglass, secondsLeft } from "./clock.js?v=20261229w";
+import { stepFor } from "./typing.js?v=20261229w";
+import { newsOf } from "./news.js?v=20261229w";
+import { finishLaying, firstMoveOnTheWay, initLaying, layMove, squaresOnTheWay, startLaying } from "./laying.js?v=20261229w";
+import { BAG_TIME, playArrival, playBag, playSignal, playTile, playTyping, setSound } from "./sound.js?v=20261229w";
+import { sortOf, squaresOf, stands } from "./pairs.js?v=20261229w";
 import {
   initRack,
   setRackOfPairs,
@@ -52,12 +52,12 @@ import {
   resetRackOrder,
   shuffleRack,
   localToServerIdx,
-} from "./rack.js?v=20261229v";
-import { initResults } from "./results.js?v=20261229v";
-import { hideSlip, isSlipOpen, learnForms, toggleSlip } from "./slip.js?v=20261229v";
-import { EVENTS, fieldText, listOf, moveText, shortMoveText, storyOf } from "./story.js?v=20261229v";
-import { addMessage, addStoryMove, atEnd, colourClass, linkWords, typeMessage, typingTimes } from "./talk.js?v=20261229v";
-import { tileFace } from "./tile.js?v=20261229v";
+} from "./rack.js?v=20261229w";
+import { initResults } from "./results.js?v=20261229w";
+import { hideSlip, isSlipOpen, learnForms, toggleSlip } from "./slip.js?v=20261229w";
+import { EVENTS, fieldText, listOf, moveText, shortMoveText, storyOf } from "./story.js?v=20261229w";
+import { addMessage, addStoryMove, atEnd, colourClass, linkWords, typeMessage, typingTimes } from "./talk.js?v=20261229w";
+import { tileFace } from "./tile.js?v=20261229w";
 
 /* ------------------------------------------------------------------ */
 /*  State                                                              */
@@ -978,6 +978,7 @@ function _onGameOver(msg) {
   _forgetSeat();
   if (game.winners) return;  /* told before, and then the connection was lost */
   resultOffer.classList.add("hidden");  /* the server asks right after this, if it asks at all */
+  resultName.value = "";  /* somebody else may have played the game before on this page */
   resultAdded.classList.add("hidden");
   _loadBestResults();
   toast.hide();
@@ -2063,7 +2064,11 @@ function _openDoor(door) {
   if (door !== "computer") dialog.querySelector(".name-slot").append(document.getElementById("name-block"));
   _openWindow(dialog);
   /* On a phone the keyboard would cover half of what has just opened */
-  if (door !== "computer" && matchMedia("(pointer: fine)").matches) nameInput.select();  /* and Enter goes on with a kept name */
+  if (door !== "computer" && matchMedia("(pointer: fine)").matches) {
+    /* Whoever wants to join and has a name lacks only the code. Otherwise the name comes first, and Enter goes on with a kept one */
+    const lacksCode = door === "join" && nameInput.value !== "" && roomCodeInput.value === "";
+    (lacksCode ? roomCodeInput : nameInput).select();
+  }
 }
 document.querySelectorAll("[data-door]").forEach((door) => door.addEventListener("click", () => _openDoor(door.dataset.door)));
 joinDialog.addEventListener("close", () => _setInvited(false));
