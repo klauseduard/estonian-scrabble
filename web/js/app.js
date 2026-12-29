@@ -3,7 +3,7 @@
  * Handles view routing (lobby <-> game) and orchestrates all modules.
  */
 
-import ScrabbleWebSocket from "./websocket.js?v=20261229t";
+import ScrabbleWebSocket from "./websocket.js?v=20261229v";
 import {
   draggedSquare,
   dropTile,
@@ -15,7 +15,7 @@ import {
   showDirection,
   slideTile,
   updateBoard,
-} from "./board.js?v=20261229t";
+} from "./board.js?v=20261229v";
 import {
   chooseReturningLetter,
   clearSupplySelection,
@@ -26,15 +26,15 @@ import {
   isFromSupply,
   showCards,
   updateCard,
-} from "./card.js?v=20261229t";
-import { choose, chooseWithArrows } from "./choice.js?v=20261229t";
-import { initTimeWindow, nameOfTime, timeInWords } from "./time.js?v=20261229t";
-import { dial, formatTime, pointsLost, sandglass, secondsLeft } from "./clock.js?v=20261229t";
-import { stepFor } from "./typing.js?v=20261229t";
-import { newsOf } from "./news.js?v=20261229t";
-import { finishLaying, firstMoveOnTheWay, initLaying, layMove, squaresOnTheWay, startLaying } from "./laying.js?v=20261229t";
-import { BAG_TIME, playArrival, playBag, playSignal, playTile, playTyping, setSound } from "./sound.js?v=20261229t";
-import { sortOf, squaresOf, stands } from "./pairs.js?v=20261229t";
+} from "./card.js?v=20261229v";
+import { choose, chooseWithArrows } from "./choice.js?v=20261229v";
+import { initTimeWindow, nameOfTime, timeInWords } from "./time.js?v=20261229v";
+import { dial, formatTime, pointsLost, sandglass, secondsLeft } from "./clock.js?v=20261229v";
+import { stepFor } from "./typing.js?v=20261229v";
+import { newsOf } from "./news.js?v=20261229v";
+import { finishLaying, firstMoveOnTheWay, initLaying, layMove, squaresOnTheWay, startLaying } from "./laying.js?v=20261229v";
+import { BAG_TIME, playArrival, playBag, playSignal, playTile, playTyping, setSound } from "./sound.js?v=20261229v";
+import { sortOf, squaresOf, stands } from "./pairs.js?v=20261229v";
 import {
   initRack,
   setRackOfPairs,
@@ -52,12 +52,12 @@ import {
   resetRackOrder,
   shuffleRack,
   localToServerIdx,
-} from "./rack.js?v=20261229t";
-import { initResults } from "./results.js?v=20261229t";
-import { hideSlip, isSlipOpen, learnForms, toggleSlip } from "./slip.js?v=20261229t";
-import { EVENTS, fieldText, listOf, moveText, shortMoveText, storyOf } from "./story.js?v=20261229t";
-import { addMessage, addStoryMove, atEnd, colourClass, linkWords, typeMessage, typingTimes } from "./talk.js?v=20261229t";
-import { tileFace } from "./tile.js?v=20261229t";
+} from "./rack.js?v=20261229v";
+import { initResults } from "./results.js?v=20261229v";
+import { hideSlip, isSlipOpen, learnForms, toggleSlip } from "./slip.js?v=20261229v";
+import { EVENTS, fieldText, listOf, moveText, shortMoveText, storyOf } from "./story.js?v=20261229v";
+import { addMessage, addStoryMove, atEnd, colourClass, linkWords, typeMessage, typingTimes } from "./talk.js?v=20261229v";
+import { tileFace } from "./tile.js?v=20261229v";
 
 /* ------------------------------------------------------------------ */
 /*  State                                                              */
@@ -910,6 +910,7 @@ resultOffer.addEventListener("submit", (e) => {
   const name = resultName.value.trim();
   if (!name) return;
   resultOffer.querySelector("button").disabled = true;
+  _rememberName(name);
   ws.addResult(name);
 });
 
@@ -1990,10 +1991,27 @@ function _clearLobbyErrors() {
   for (const field of [nameInput, roomCodeInput]) field.removeAttribute("aria-invalid");
 }
 
+/* The browser keeps the last name, so that nobody types it again on another day.
+   A game against the computer asks for none and takes this one. */
+const NAME_KEY = "scrabble-name";
+try {
+  nameInput.value = localStorage.getItem(NAME_KEY) ?? "";
+} catch { /* no storage: the field stays empty */ }
+
+function _rememberName(name) {
+  nameInput.value = name;
+  try {
+    localStorage.setItem(NAME_KEY, name);
+  } catch { /* no storage: the name lasts until the page closes */ }
+}
+
 /** The name on the first page, or null after asking for it. */
 function _requiredName() {
   const name = nameInput.value.trim();
-  if (name) return name;
+  if (name) {
+    _rememberName(name);
+    return name;
+  }
   _lobbyError(TEXT.nameMissing, nameInput);
   return null;
 }
@@ -2045,7 +2063,7 @@ function _openDoor(door) {
   if (door !== "computer") dialog.querySelector(".name-slot").append(document.getElementById("name-block"));
   _openWindow(dialog);
   /* On a phone the keyboard would cover half of what has just opened */
-  if (door !== "computer" && nameInput.value === "" && matchMedia("(pointer: fine)").matches) nameInput.focus();
+  if (door !== "computer" && matchMedia("(pointer: fine)").matches) nameInput.select();  /* and Enter goes on with a kept name */
 }
 document.querySelectorAll("[data-door]").forEach((door) => door.addEventListener("click", () => _openDoor(door.dataset.door)));
 joinDialog.addEventListener("close", () => _setInvited(false));
