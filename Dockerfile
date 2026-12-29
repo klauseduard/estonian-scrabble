@@ -68,5 +68,11 @@ ENV FORWARDED_ALLOW_IPS=*
 # web server in front keeps a log of the requests, and the addresses of the
 # players need not stand in a second one. The log level removes the lines about
 # WebSockets, which --no-access-log leaves in.
+#
+# The web server in front keeps an unused connection for two minutes (the
+# default of Caddy), and uvicorn would close it after 5 seconds. The page asks
+# every 5 seconds whether an open game waits. The question then sometimes met a
+# connection that was just being closed, and the player got the error 502. So
+# uvicorn must wait longer than the web server.
 CMD exec uvicorn server.app:app --host 0.0.0.0 --port ${PORT:-8080} --ws-max-size 4096 \
-    --no-access-log --log-level warning
+    --timeout-keep-alive 150 --no-access-log --log-level warning

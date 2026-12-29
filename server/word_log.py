@@ -97,6 +97,13 @@ class WordLog:
         """All lines of the file; one that broke off, because the disk was full, is left out."""
         if self.path is None or not os.path.exists(self.path):
             return []
-        with open(self.path, encoding="utf-8") as f:
-            parts = [tuple(line.rstrip("\n").split("\t")) for line in f]
-        return [entry for entry in parts if len(entry) == 3 and entry[1] in OUTCOMES]
+        entries = []
+        with open(self.path, "rb") as f:
+            for line in f:
+                try:
+                    entry = tuple(line.decode().rstrip("\n").split("\t"))
+                except UnicodeDecodeError:  # it broke off inside a letter
+                    continue
+                if len(entry) == 3 and entry[1] in OUTCOMES:
+                    entries.append(entry)
+        return entries
