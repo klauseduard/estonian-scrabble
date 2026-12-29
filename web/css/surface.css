@@ -59,7 +59,7 @@
   background: linear-gradient(rgba(255, 215, 0, 0.13), rgba(255, 215, 0, 0.13)), #2a3b4c;
   box-shadow: inset 0 -3px 0 var(--text-gold), 1px 2px 6px rgba(0, 0, 0, 0.3);
 }
-.table:not([data-surface="plain"]) .controls > .key:not(.key--main):not(:disabled) { background: #37495b; }
+.table:not([data-surface="plain"]) :is(.controls, .line) > .key:not(.key--main):not(:disabled) { background: #37495b; }
 .table:not([data-surface="plain"]) .controls > .key:disabled { background: rgba(17, 26, 36, 0.6); }
 .table:not([data-surface="plain"]) .controls > .key--main:disabled { background: #2c3b4a; }
 .table:not([data-surface="plain"]) .line { padding: 0 10px; border-radius: 6px; background: var(--ground, rgba(17, 26, 36, 0.8)); }

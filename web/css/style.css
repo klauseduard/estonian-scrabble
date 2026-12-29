@@ -48,7 +48,7 @@
   /* The game table and the first page */
   --quiet-bg: rgba(255, 255, 255, 0.07);   /* every button but the main one */
   --quiet-border: #64809A;
-  --ask: #F0BE3C;                          /* Vaidlusta, Palu heakskiitu */
+  --ask: #F0BE3C;                          /* Palu heakskiitu */
   --refused: #FFB4AE;
   --turn-bg: rgba(255, 215, 0, 0.1);
 
@@ -206,7 +206,7 @@ body {
 }
 .key--main { background: var(--btn-primary); border-color: transparent; color: var(--btn-text); }
 .key--main:disabled { background: var(--quiet-bg); }
-.key--ask { border-color: var(--ask); background: transparent; color: var(--ask); }
+.key--ask { border-color: var(--ask); color: var(--ask); }
 .key--icon { padding: 0; }
 .key svg { width: 1.6em; height: 1.6em; flex: none; display: block; }
 

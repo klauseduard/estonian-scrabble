@@ -76,12 +76,12 @@
 .bag__label, .room { display: none; }
 /* ---- The line above the rack ---- */
 
-.line { display: flex; align-items: center; gap: 8px; min-width: 0; padding: 0 4px; font-size: 13px; }
+.line { display: flex; align-items: center; gap: 8px; position: relative; z-index: 1; min-width: 0; padding: 0 4px; font-size: 14px; }  /* above the shadow of the board */
 .line__text {
   flex: 1;
   min-width: 0;
-  font-weight: 600;
-  line-height: 1.2;
+  line-height: 1.25;
+  padding-bottom: 1px;  /* the tails of the last line */
   overflow: hidden;
   display: -webkit-box;
   -webkit-box-orient: vertical;
@@ -93,8 +93,8 @@
 .line--good .line__text { color: var(--turn-green); }
 .line--refused .line__text { color: var(--refused); }
 .line .key { flex: none; padding: 0 12px; }
-/* Alone against a computer it comes after every move, so it speaks softly */
-.table--solo #challenge-btn { border-color: var(--quiet-border); color: var(--text-light); font-weight: 400; }
+.line__text :is(.word-link, .line__score) { font-weight: 600; }
+.line__more { display: block; color: var(--text-muted); font-size: 0.93em; }
 
 /* ---- Rack ---- */
 

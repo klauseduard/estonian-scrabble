@@ -48,7 +48,8 @@ test("the list of moves names the longest word first", () => {
   assert.deepEqual(storyOf(move, "classic"), {
     name: "Mari", words: ["kass", "ta", "as"], more: "+50 ⚠ (küsis vihjet)", score: 5,
   });
-  assert.equal(storyOf(word({ claim: adessive([]) }), "forms").more, fieldText(adessive([])));
+  assert.equal(storyOf(word({ claim: adessive([]) }), "forms").more, "+15 alalütlev");
+  assert.equal(storyOf(word({ bonus: 50, claim: adessive(["väi"]) }), "forms").more, "+50 · +15 alalütlev (väi)");
   assert.equal(storyOf(other("pass", { timeout: true, hint: true }), "classic").more, "jättis vahele (aeg sai otsa) (küsis vihjet)");
   assert.deepEqual(
     storyOf({ action: "challenge_accepted", challenger: "Jüri", challenged: "Mari" }, "classic"),
