@@ -1,6 +1,6 @@
 # CLAUDE.md
 
-Estonian Scrabble. The web game is the main version: a FastAPI server in `server/`, the rules in `game/`, and a page in `web/` without a build step. `main.py` and `ui/` are the older desktop game, which uses the same rules.
+Eesti sõnamäng, which was called Estonian Scrabble until December 2026. Scrabble is a trademark of somebody else: the pages of the game do not use the word, and the names inside the code stay. The web game is the main version: a FastAPI server in `server/`, the rules in `game/`, and a page in `web/` without a build step. `main.py` and `ui/` are the older desktop game, which uses the same rules.
 
 This file holds only what the code does not tell. Do not describe the structure of the code here, because such text gets out of date. What concerns one part stands in `.claude/rules/` and loads when you touch that part.
 

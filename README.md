@@ -1,10 +1,10 @@
-# Estonian Scrabble
+# Eesti sõnamäng
 
 [![License: MIT](https://img.shields.io/badge/License-MIT-yellow.svg)](https://opensource.org/licenses/MIT)
 [![Python 3.12](https://img.shields.io/badge/python-3.12-blue.svg)](https://www.python.org/downloads/)
 [![Estonian](https://img.shields.io/badge/language-Estonian-green.svg)](https://en.wikipedia.org/wiki/Estonian_language)
 
-Scrabble in Estonian for the browser: alone against the computer, or with up to four players on their own devices. The players need no account and no installation. One person runs the server and sends the others a link.
+An Estonian word game for the browser: alone against the computer, or with up to four players on their own devices. The players lay letter tiles on a board, and the words cross as in a crossword. The players need no account and no installation. One person runs the server and sends the others a link.
 
 The game knows the inflected forms of Estonian words, and it has the letters õ, ä, ö, ü, š and ž with the official Estonian distribution.
 
@@ -94,7 +94,7 @@ Yes. In the picture a person has won with 385 to 343 points. The word LUGEJAT, w
 
 There are two, and both accept inflected forms:
 
-- **`hunspell`** is the Estonian dictionary of LibreOffice, patched for Scrabble. It is downloaded at the first start.
+- **`hunspell`** is the Estonian dictionary of LibreOffice, patched for this game. It is downloaded at the first start.
 - **`generated`** holds 3.2 million forms from the lexicon of [Vabamorf](https://github.com/Filosoft/vabamorf), with compounds that the Estonian Wikipedia uses. It is stricter and better, and it needs a build of its own.
 
 With the generated list, people and computers play with the same words. With Hunspell the computer leaves out compounds, because that dictionary also builds some that nobody uses. [docs/algorithms.md](docs/algorithms.md) explains how millions of forms fit into 1 MB, and how the computer finds every legal move.
@@ -136,6 +136,6 @@ Report bugs and ideas in [GitHub Issues](https://github.com/klauseduard/estonian
 
 This is a hobby project and an experiment in programming with AI. The desktop version was made with Cursor in 2025, and the web version with Claude Code in 2026.
 
-The code is available under the MIT License.
+The code is available under the MIT License. Scrabble is a trademark, and this game has no connection with its owners.
 
 The sounds in `web/snd/` are in the public domain (CC0). The tiles, the knock and the bag come from the packs [Casino Audio](https://kenney.nl/assets/casino-audio), [Impact Sounds](https://kenney.nl/assets/impact-sounds) and [RPG Audio](https://kenney.nl/assets/rpg-audio) by Kenney. The keys come from [Keyboard Soundpack 1](https://opengameart.org/content/keyboard-soundpack-1-typing-and-single-keystrokes) by unicaegames.

@@ -37,7 +37,7 @@ def check_password(credentials: Optional[HTTPBasicCredentials] = Depends(_basic)
     if not secrets.compare_digest(given.encode(), password.encode()):
         if credentials:  # the first request of a browser has none
             logger.warning("Somebody gave a wrong password for /admin")
-        headers = {"WWW-Authenticate": 'Basic realm="Eesti Scrabble", charset="UTF-8"'}
+        headers = {"WWW-Authenticate": 'Basic realm="admin", charset="UTF-8"'}
         raise HTTPException(401, headers=headers)
 
 
