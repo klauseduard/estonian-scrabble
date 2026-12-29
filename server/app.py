@@ -257,6 +257,15 @@ def _register_types():
 _register_types()
 
 
+def _settings_of(room: Room) -> Dict[str, Any]:
+    """What whoever joins wants to know before the game begins."""
+    return {
+        "turn_time_limit": room.turn_time_limit,
+        "game_time_limit": room.game_time_limit,
+        "hints": room.hints,
+    }
+
+
 @app.get("/lobby")
 async def public_lobby():
     """List public rooms waiting for players, and the kinds of games on offer."""
@@ -277,6 +286,7 @@ async def public_lobby():
                     "host": room.players[0]["name"],
                     "players": room.player_count,
                     "kind": room.kind,
+                    **_settings_of(room),
                 }
             )
     return {"rooms": rooms, "kinds": _playable_kinds()}
@@ -757,6 +767,7 @@ async def _handle_create_room(ws: WebSocket, data: Dict[str, Any]) -> Optional[R
             "players": [p["name"] for p in room.players],
             "kind": room.kind,
             "public": room.public,
+            **_settings_of(room),
             "seat_token": room.players[player_index]["token"],
         },
     )
@@ -776,6 +787,7 @@ async def _send_room_joined(ws: WebSocket, room: Room, player_index: int):
             "ai_players": [room.players[i]["name"] for i in sorted(room.ai_players)],
             "kind": room.kind,
             "public": room.public,
+            **_settings_of(room),
             "seat_token": room.players[player_index]["token"],
         },
     )

@@ -575,6 +575,22 @@ class TestChessClock(unittest.TestCase):
         room.started = True
         return room
 
+    def test_whoever_joins_learns_how_time_is_counted(self):
+        from server.app import _handle_create_room, _handle_join_room, public_lobby, room_manager
+
+        room_manager.rooms.clear()
+        host, guest = _make_ws(), _make_ws()
+        wish = {"player_name": "Alice", "public": True, "game_time_limit": 600, "hints": False}
+        room = self._run(_handle_create_room(host, wish))
+        self._run(_handle_join_room(guest, {"room_code": room.code, "player_name": "Bob"}))
+        expected = {"turn_time_limit": None, "game_time_limit": 600, "hints": False}
+        listed = self._run(public_lobby())["rooms"][0]
+        self.assertEqual({key: listed[key] for key in expected}, expected)
+        for ws, kind in ((host, "room_created"), (guest, "room_joined")):
+            sent = [c.args[0] for c in ws.send_json.call_args_list]
+            frame = next(f for f in sent if f["type"] == kind)
+            self.assertEqual({key: frame[key] for key in expected}, expected, kind)
+
     def test_create_room_accepts_allowed_budgets(self):
         for limit in (300, 600, 900, 1500):
             with self.subTest(limit=limit):
