@@ -1,6 +1,7 @@
 """Games that go on after a restart of the server."""
 
 import asyncio
+import itertools
 import json
 import os
 import stat
@@ -125,6 +126,34 @@ class TestGamesAfterRestart(_Restart):
             self._run(app_module._handle_play_again(page, again))
         self.assertTrue(again.started)
         self.assertFalse(again.game.game_over)
+
+    def test_a_restart_does_not_start_the_next_game(self):
+        """Two have asked for it and the third looks at the result. The order must not matter."""
+        for order in itertools.permutations(("Mari", "Jüri", "Muri")):
+            with self.subTest(order=order):
+                room, ws = self._start("Mari", "Jüri", "Muri")
+                tokens = {p["name"]: p["token"] for p in room.players}
+                room.game.game_over = True
+                for name in ("Mari", "Jüri"):
+                    self._run(app_module._handle_play_again(ws[name], room))
+                tokens.update({p["name"]: p["token"] for p in room.players})
+                again = self._restart(room, {name: ws[name] for name in order})
+                self.assertFalse(again.started)
+                for name in ("Mari", "Jüri"):
+                    self._return(again, name, tokens[name])
+                self.assertFalse(again.started)
+                self.assertEqual(again.missing_for_rematch, ["Muri"])
+                self._return(again, "Muri", tokens["Muri"])
+                self.assertTrue(again.started)
+                self.assertEqual(again.connected_count, 3)
+
+    def test_a_room_without_the_time_when_it_became_empty_does_not_stop_the_start(self):
+        room, ws = self._start("Mari", "Jüri")
+        self._stop(room, ws)
+        room.empty_since = None
+        self._run(self._write())
+        again = self._start_again()[room.code]
+        self.assertAlmostEqual(again.empty_since, time.time(), delta=2)
 
     def test_a_finished_game_that_everybody_left_is_not_kept(self):
         room, ws = self._start("Mari", "Jüri")

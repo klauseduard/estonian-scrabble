@@ -3,7 +3,7 @@
  * Handles view routing (lobby <-> game) and orchestrates all modules.
  */
 
-import ScrabbleWebSocket from "./websocket.js?v=20261229w";
+import ScrabbleWebSocket from "./websocket.js?v=20261230a";
 import {
   draggedSquare,
   dropTile,
@@ -15,7 +15,7 @@ import {
   showDirection,
   slideTile,
   updateBoard,
-} from "./board.js?v=20261229w";
+} from "./board.js?v=20261230a";
 import {
   chooseReturningLetter,
   clearSupplySelection,
@@ -26,15 +26,15 @@ import {
   isFromSupply,
   showCards,
   updateCard,
-} from "./card.js?v=20261229w";
-import { choose, chooseWithArrows } from "./choice.js?v=20261229w";
-import { initTimeWindow, nameOfTime, timeInWords } from "./time.js?v=20261229w";
-import { dial, formatTime, pointsLost, sandglass, secondsLeft } from "./clock.js?v=20261229w";
-import { stepFor } from "./typing.js?v=20261229w";
-import { newsOf } from "./news.js?v=20261229w";
-import { finishLaying, firstMoveOnTheWay, initLaying, layMove, squaresOnTheWay, startLaying } from "./laying.js?v=20261229w";
-import { BAG_TIME, playArrival, playBag, playSignal, playTile, playTyping, setSound } from "./sound.js?v=20261229w";
-import { sortOf, squaresOf, stands } from "./pairs.js?v=20261229w";
+} from "./card.js?v=20261230a";
+import { choose, chooseWithArrows } from "./choice.js?v=20261230a";
+import { initTimeWindow, nameOfTime, timeInWords } from "./time.js?v=20261230a";
+import { dial, formatTime, pointsLost, sandglass, secondsLeft } from "./clock.js?v=20261230a";
+import { stepFor } from "./typing.js?v=20261230a";
+import { newsOf } from "./news.js?v=20261230a";
+import { finishLaying, firstMoveOnTheWay, initLaying, layMove, squaresOnTheWay, startLaying } from "./laying.js?v=20261230a";
+import { BAG_TIME, playArrival, playBag, playSignal, playTile, playTyping, setSound } from "./sound.js?v=20261230a";
+import { sortOf, squaresOf, stands } from "./pairs.js?v=20261230a";
 import {
   initRack,
   setRackOfPairs,
@@ -52,12 +52,12 @@ import {
   resetRackOrder,
   shuffleRack,
   localToServerIdx,
-} from "./rack.js?v=20261229w";
-import { initResults } from "./results.js?v=20261229w";
-import { hideSlip, isSlipOpen, learnForms, toggleSlip } from "./slip.js?v=20261229w";
-import { EVENTS, fieldText, listOf, moveText, shortMoveText, storyOf } from "./story.js?v=20261229w";
-import { addMessage, addStoryMove, atEnd, colourClass, linkWords, typeMessage, typingTimes } from "./talk.js?v=20261229w";
-import { tileFace } from "./tile.js?v=20261229w";
+} from "./rack.js?v=20261230a";
+import { initResults } from "./results.js?v=20261230a";
+import { hideSlip, isSlipOpen, learnForms, toggleSlip } from "./slip.js?v=20261230a";
+import { EVENTS, fieldText, listOf, moveText, shortMoveText, storyOf } from "./story.js?v=20261230a";
+import { addMessage, addStoryMove, atEnd, colourClass, linkWords, typeMessage, typingTimes } from "./talk.js?v=20261230a";
+import { tileFace } from "./tile.js?v=20261230a";
 
 /* ------------------------------------------------------------------ */
 /*  State                                                              */
@@ -927,6 +927,12 @@ function _loadBestResults() {
 }
 
 function _onRematchStatus(msg) {
+  if (rejoin?.quiet) {
+    /* Back at the result, while others have asked for another game already */
+    const { playAgain } = rejoin;
+    _endRejoin();
+    if (playAgain) ws.playAgain();
+  }
   rematchLine.textContent = msg.players.length > 0 ? TEXT.rematch(msg.players) : "";
   rematchLine.classList.remove("game-over-overlay__rematch--error");
   if (game?.state.game_over) _renderActions();  /* the player may be looking at the board */
