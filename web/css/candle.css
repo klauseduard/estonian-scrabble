@@ -55,7 +55,7 @@
 #game-view[data-board="candle"] .player--turn { background: #43331F; box-shadow: inset 0 -3px 0 var(--text-gold), 1px 2px 6px rgba(0, 0, 0, 0.4); }
 #game-view[data-board="candle"] .toast:not(.toast--error) { background: #43331F; }
 
-#game-view[data-board="candle"] .controls > .key:not(.key--main):not(:disabled) { background: var(--quiet-bg); }
+#game-view[data-board="candle"] :is(.controls, .line) > .key:not(.key--main):not(:disabled) { background: var(--quiet-bg); }
 #game-view[data-board="candle"] .controls > .key:disabled { background: rgba(24, 16, 11, 0.66); }
 :is(#game-view[data-board="candle"], body:has(#game-view[data-board="candle"]) .game-over-overlay) :is(.key--main, .btn--primary):not(:disabled) {
   border: 0;

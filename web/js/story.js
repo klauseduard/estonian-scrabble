@@ -4,8 +4,8 @@
  * so tests/page/ tries it without a browser.
  */
 
-import { fieldName, fieldOf } from "./card.js?v=20261229i";
-import { eitherOf } from "./forms.js?v=20261229i";
+import { fieldName, fieldOf } from "./card.js?v=20261229j";
+import { eitherOf } from "./forms.js?v=20261229j";
 
 /** "A", "A ja B", "A, B ja C" */
 export function listOf(words) {
@@ -76,10 +76,9 @@ export function storyOf(move, kind) {
   /* The longest word is the one that the player meant, so it stands first */
   const words = move.words.map((entry) => entry.word).sort((a, b) => b.length - a.length);
   const bonus = move.bonus ? `+${move.bonus}` : "";
-  const marked = move.claim ? fieldText(move.claim) : "";
+  const marked = move.claim ? `+${move.claim.points} ${fieldText(move.claim)}` : "";
   const more = [
-    bonus,
-    marked && bonus ? `· ${marked}` : marked,
+    [bonus, marked].filter(Boolean).join(" · "),
     ...(move.forced ? ["⚠"] : []),
     hint,
   ].filter(Boolean).join(" ");

@@ -3,7 +3,7 @@
  * Handles view routing (lobby <-> game) and orchestrates all modules.
  */
 
-import ScrabbleWebSocket from "./websocket.js?v=20261229i";
+import ScrabbleWebSocket from "./websocket.js?v=20261229j";
 import {
   draggedSquare,
   dropTile,
@@ -15,7 +15,7 @@ import {
   showDirection,
   slideTile,
   updateBoard,
-} from "./board.js?v=20261229i";
+} from "./board.js?v=20261229j";
 import {
   chooseReturningLetter,
   clearSupplySelection,
@@ -26,15 +26,15 @@ import {
   isFromSupply,
   showCards,
   updateCard,
-} from "./card.js?v=20261229i";
-import { choose, chooseWithArrows } from "./choice.js?v=20261229i";
-import { initTimeWindow, nameOfTime, timeInWords } from "./time.js?v=20261229i";
-import { dial, formatTime, pointsLost, sandglass, secondsLeft } from "./clock.js?v=20261229i";
-import { stepFor } from "./typing.js?v=20261229i";
-import { newsOf } from "./news.js?v=20261229i";
-import { finishLaying, firstMoveOnTheWay, initLaying, layMove, squaresOnTheWay, startLaying } from "./laying.js?v=20261229i";
-import { BAG_TIME, playArrival, playBag, playSignal, playTile, playTyping, setSound } from "./sound.js?v=20261229i";
-import { sortOf, squaresOf, stands } from "./pairs.js?v=20261229i";
+} from "./card.js?v=20261229j";
+import { choose, chooseWithArrows } from "./choice.js?v=20261229j";
+import { initTimeWindow, nameOfTime, timeInWords } from "./time.js?v=20261229j";
+import { dial, formatTime, pointsLost, sandglass, secondsLeft } from "./clock.js?v=20261229j";
+import { stepFor } from "./typing.js?v=20261229j";
+import { newsOf } from "./news.js?v=20261229j";
+import { finishLaying, firstMoveOnTheWay, initLaying, layMove, squaresOnTheWay, startLaying } from "./laying.js?v=20261229j";
+import { BAG_TIME, playArrival, playBag, playSignal, playTile, playTyping, setSound } from "./sound.js?v=20261229j";
+import { sortOf, squaresOf, stands } from "./pairs.js?v=20261229j";
 import {
   initRack,
   setRackOfPairs,
@@ -52,11 +52,11 @@ import {
   resetRackOrder,
   shuffleRack,
   localToServerIdx,
-} from "./rack.js?v=20261229i";
-import { hideSlip, isSlipOpen, learnForms, toggleSlip } from "./slip.js?v=20261229i";
-import { EVENTS, fieldText, listOf, moveText, shortMoveText, storyOf } from "./story.js?v=20261229i";
-import { addMessage, addStoryMove, atEnd, colourClass, linkWords, typeMessage, typingTimes } from "./talk.js?v=20261229i";
-import { tileFace } from "./tile.js?v=20261229i";
+} from "./rack.js?v=20261229j";
+import { hideSlip, isSlipOpen, learnForms, toggleSlip } from "./slip.js?v=20261229j";
+import { EVENTS, fieldText, listOf, moveText, shortMoveText, storyOf } from "./story.js?v=20261229j";
+import { addMessage, addStoryMove, atEnd, colourClass, linkWords, typeMessage, typingTimes } from "./talk.js?v=20261229j";
+import { tileFace } from "./tile.js?v=20261229j";
 
 /* ------------------------------------------------------------------ */
 /*  State                                                              */
@@ -945,6 +945,7 @@ function _onChat(msg) {
     _renderUnread();
   }
   if (follow) chatMessages.scrollTop = chatMessages.scrollHeight;
+  if (game) _renderLine(_isMyTurn());  /* on a phone the message may have pushed the last move away */
   if (!msg.system && !isMine) {
     heard.textContent = `${msg.player_name}: ${msg.text}`;
     finishTyping();
@@ -1381,8 +1382,8 @@ function _renderClocks() {
  * What the line says and which of its buttons it needs. All of it comes from
  * the state, so that a reload cannot make a question disappear while the game
  * still waits for the answer.
- * @returns {{text: string, turn?: string, kind?: "good"|"refused", buttons?: HTMLElement[], moves?: object[]}}
- *   *turn* stands before the text and says who plays now, *moves* are those whose words the text names
+ * @returns {{text?: string, turn?: string, kind?: "good"|"refused", buttons?: HTMLElement[], moves?: object[]}}
+ *   *turn* stands before the text and says who plays now, *moves* are what the others did
  */
 function _lineContent(isMyTurn) {
   const { approval, challenge, last_move: lastMove, recent_moves: recent } = game.state;
@@ -1425,24 +1426,42 @@ function _lineContent(isMyTurn) {
   const buttons = lastMove?.challengeable ? [challengeBtn] : [];
   if (game.noHint) return { text: _canExchange() ? TEXT.noHint() : TEXT.noHintNoExchange(), buttons };
   const turn = isMyTurn ? TEXT.yourTurn : TEXT.waiting(game.state.players[game.state.current_player_index].name);
-  if (isMyTurn && recent.length === 1) {
-    return { text: moveText(recent[0], game.state.kind), turn, buttons, moves: recent };
-  }
+  return { turn, buttons, moves: recent };
+}
 
-  const parts = recent.map((move) => `${move.player_name}: ${shortMoveText(move, game.state.kind)}`);
-  return { text: parts.join(" · "), turn, buttons, moves: recent };
+/** Whether the list shows the last *count* moves now; a small phone has no room for it. */
+function _areInList(count) {
+  const first = [...chatMessages.querySelectorAll(".story-move:not([hidden])")].at(-count);
+  if (!first || !_listIsShown()) return false;
+  return first.getBoundingClientRect().top >= chatMessages.getBoundingClientRect().top - 1;
+}
+
+/** What the others did. The list tells it better, so with the list in sight the line says it only aloud. */
+function _movesInLine(moves) {
+  if (moves.length === 0) return [];
+  const { kind, players } = game.state;
+  const [move] = moves;
+  const isOne = moves.length === 1;
+  const all = moves.map((m) => `${m.player_name}: ${shortMoveText(m, kind)}`).join(" · ");
+  if (_areInList(moves.length)) return [_span("only-heard", isOne ? moveText(move, kind) : all)];
+  if (!isOne) return linkWords(all, moves.flatMap((m) => (m.words || []).map((entry) => entry.word)));
+  if (move.action !== "word") return [moveText(move, kind)];
+  const { name, words, more, score } = storyOf(move, kind);
+  const told = (players.length > 2 ? `${name}: ` : "") + words.join(", ").toUpperCase();
+  return [...linkWords(told, words), " ", _span("line__score", score), ...(more ? [" ", _span("line__more", more)] : [])];
 }
 
 function _renderLine(isMyTurn) {
   /* Until their tiles lie on the board, the line keeps what it said before */
   const waits = firstMoveOnTheWay() < Infinity && !isExchangeMode() && request?.about !== "hint";
-  const { text, turn, kind, buttons = [], moves = [] } = waits
-    ? { text: lineText.textContent }
-    : _lineContent(isMyTurn);
-  const whole = [turn, text].filter(Boolean).join(" ");
-  if (lineText.textContent !== whole) {  /* read aloud once */
-    const words = moves.flatMap((move) => (move.words || []).map((entry) => entry.word));
-    lineText.replaceChildren(...(turn ? [_span("line__turn", turn), text && " "] : []), ...linkWords(text, words));
+  const { text = "", turn, kind, buttons = [], moves = [] } = waits ? {} : _lineContent(isMyTurn);
+  if (!waits) {
+    const parts = [...(turn ? [_span("line__turn", turn), " "] : []), text, ..._movesInLine(moves)].filter(Boolean);
+    const said = parts.map((part) => (part.className ?? "") + (part.textContent ?? part)).join("|");
+    if (lineText.dataset.said !== said) {  /* read aloud once */
+      lineText.dataset.said = said;
+      lineText.replaceChildren(...parts);
+    }
   }
   line.classList.toggle("line--mine", isMyTurn);
   line.classList.toggle("line--good", kind === "good");
@@ -2400,9 +2419,12 @@ document.addEventListener("keydown", (e) => {
 
 /* ---- Unread messages ---- */
 
+function _listIsShown() {
+  return chatMessages.offsetParent !== null && getComputedStyle(chatMessages).visibility === "visible";
+}
+
 function _chatIsVisible() {
-  return document.visibilityState === "visible" && chatMessages.offsetParent !== null &&
-    getComputedStyle(chatMessages).visibility === "visible";
+  return document.visibilityState === "visible" && _listIsShown();
 }
 
 /** Whether the few lines below the board of a phone hold all the new messages. */
@@ -2443,6 +2465,7 @@ chatMessages.addEventListener("scroll", () => {
 new ResizeObserver(() => {
   listHeight = chatMessages.clientHeight;
   if (followsNewest) chatMessages.scrollTop = chatMessages.scrollHeight;
+  if (game) _renderLine(_isMyTurn());  /* it tells the last move when the list cannot */
 }).observe(chatMessages);
 
 document.addEventListener("visibilitychange", _markRead);

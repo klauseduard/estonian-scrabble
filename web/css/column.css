@@ -89,9 +89,9 @@
   #game-view .talk { margin: 0; padding: 0.7em 0 0.5em; border-radius: 0; background: none; }
   .talk__part { padding-top: 0; }
   #game-view .line { min-height: 5.1em; margin: 0; padding: 0.35em 0; border-top: 1px solid var(--hair); border-radius: 0; background: none; }
-  .line__text { font-weight: 400; }
+  .line__text { -webkit-line-clamp: 4; }
   .line__turn { display: block; margin: 0; line-height: 1.35; }
-  .line .key { min-height: 2.4em; padding: 0 1em; border-radius: 999px; font-size: 0.93em; }
+  .line .key { min-height: 40px; padding: 0 1em; }
 
   /* ---- The ledge ---- */
 
